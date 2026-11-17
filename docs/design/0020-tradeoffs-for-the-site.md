@@ -1,6 +1,6 @@
 # 0020: Water and power trade-offs for the site: design totals, stored supply scenarios, fuel, storage
 
-Status: **proposed Nov 16, 2026, for Andrew's decisions. Nothing is built.** It comes from a review of how waterledger.org
+Status: **proposed Nov 16, 2026, for Andrew's decisions. Proposal 1 decided by Andrew on Nov 16, 2026 (decisions 1a and 1b as proposed), built for 3.25.0 (model 1.17) on branch `model-1.17-totals`; the rest is not built.** It comes from a review of how waterledger.org
 shows the trade-off between a campus's own water and the water and power it needs off site (Northline repo,
 `docs/design/water-ledger-tradeoffs.md`, with a prototype). Builds on 0008 (power at the grid), 0014 (power supply
 scenarios), 0010 (the standard treatment) and the dry-cooling evidence note (branch `cooling-power-evidence`,
@@ -37,6 +37,8 @@ the packages. Four things don't, and the site can't show them until the packages
 
 ### 1. A design totals object with the peak day, the plant and hourly grid water
 
+**Decided (Andrew, Nov 16, 2026): as proposed, with decisions 1a and 1b as proposed.**
+
 `Site.by_design(designs=("dry", "assist", "hybrid", "towers"), plants=None)` returns, for each design and plant:
 
 - water evaporated at the campus, average day and peak day (`consumed_avg`, `consumed_peak_1in10`, with staff water as
@@ -49,12 +51,12 @@ the packages. Four things don't, and the site can't show them until the packages
 `DesignTotal` gains the new fields with defaults, so 3.x code keeps working (memory: hold to 3.x maturity).
 `comparisons.compare_designs` and `wq.compareDesigns` move together, and `engine.check_parity` covers the new fields.
 
-**Decision 1a:** which grid water is the site's main number. Proposed: the balancing authority's hourly average mix
+**Decision 1a (decided as proposed):** which grid water is the site's main number. Proposed: the balancing authority's hourly average mix
 (`est.grid_water.consumed`), with the state mix kept for the power-source buttons. It is hourly, it has a peak day, and
 it is what the evidence note's section 7 uses. At Gaines Charter Township, 300 MW, pads (model 1.16), the hourly MISO mix gives
 1.72 MGD and the state's annual mix 1.55 MGD, about 10% apart.
 
-**Decision 1b:** whether pads join the default design list. Proposed: yes; it is the starting design.
+**Decision 1b (decided as proposed):** whether pads join the default design list. Proposed: yes; it is the starting design.
 
 **Effort:** small. No rerun; the cells carry everything.
 
