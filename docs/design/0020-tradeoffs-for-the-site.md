@@ -167,6 +167,41 @@ plant first every hour. Industrial CHP averaged a 57% capacity factor in 2011 (E
 **Decision 4b:** forced and planned outages split as above (yes or no), and which grid-connected variants to store.
 Proposed: the split, the current standby scenario, and the limited-connection variant.
 
+### 6. Land, runoff and construction for every on-site plant
+
+Solar and wind have land, runoff and construction through `supply.land.footprint` (0014). A gas plant, fuel cells, storage,
+a substation and a gas lateral have none, so a supply scenario with gas shows its water but not its site. Research:
+Northline `docs/research/onsite-power-land.md` (Nov 16).
+
+- **A plant's site doesn't scale with MW alone.** EIA's consultant (Sargent & Lundy, AEO 2020 and 2025) gives every
+  simple-cycle plant 20 acres and every combined cycle 30 or 60 acres, whatever the size. Proposed form:
+  acres = max(minimum site, acres per MW × installed MW), sampled.
+
+  | Technology | Acres per MW [low, high] | Minimum site | Sources |
+  |---|---|---|---|
+  | Combined cycle, towers | 0.025-0.14 | about 30 acres | EIA/S&L AEO 2020, 2025; NETL 2023 [V] |
+  | Combined cycle, air-cooled condenser | add 0.002-0.005 | | CEC 2018 [V] |
+  | Simple cycle, aeroderivative | 0.09-0.19 | about 20 acres | EIA/S&L [V] |
+  | Simple cycle, frame | 0.05-0.09 | about 20 acres | EIA/S&L [V] |
+  | Reciprocating engines | 0.28-0.47 at 21-36 MW; 0.1-0.3 above 100 MW [A] | about 10 acres | EIA/S&L 2020 [V] |
+  | Fuel cells (solid oxide) | 0.009-0.2 (units alone to a land allowance) | about 2 acres | maker datasheets; EIA/S&L 2020 [V] |
+  | Battery storage, 4 hours | 0.024-0.1 per MW | | EIA/S&L 2024; U-M Graham Institute 2024 [V] |
+  | Substation, 345 kV | 8.5-16.5 acres each | | ComEd land guideline 2026 [V] |
+  | Gas lateral | 6.1 acres a mile permanent (revegetated); 9.1-12.1 a mile in construction | | FERC Upland Plan 2013 [V] |
+
+- **Built share:** no source gives it. Proposed [A]: 0.6-0.8 for gas plant sites and 0.8-1.0 for fuel cell and storage
+  yards, with gravel counted as impervious, as several states count it.
+- **Runoff and construction** go through the shared `waterledger_models.runoff`, as for the campus: annual loads today,
+  with ponds and with no controls, and a year of construction on the whole site.
+- **A lateral's length** is not knowable for a hypothetical site. Report land per mile, with no total.
+- **The prototype** (Northline `prototypes/tradeoffs/detail.html`) shows this now as a marked [A] estimate, using the
+  central values in the site's own runoff functions.
+
+**Decision 6:** the form and ranges above, and whether storage and the substation are added now or with proposal 4.
+
+**Effort:** small to medium. A table of ranges with sources, a function beside `land.footprint`, tests that the areas and
+balances close, and the methods note.
+
 ### 5. Later, listed here so they are not lost
 
 - **A firm non-gas resource (nuclear).** A generic small reactor as a scenario, with towers or dry cooling, reusing
