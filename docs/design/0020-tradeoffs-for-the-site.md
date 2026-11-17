@@ -127,27 +127,45 @@ reads as a straw man.
 
 **Effort:** medium.
 
-### 4b. A grid-connected plant that doesn't carry everything
+### 4b. Grid-connected plants, standby and outages
 
-The grid-connected gas scenario today sizes the plant N+1 for the 1-in-10 hottest hour and runs it first every hour,
-so the grid serves only when two units are out. At Gaines the grid's share comes out 0.4% of the year's MWh at 100 MW,
-0.03% at 300 MW and 0 at 1,000 MW (100 draws). That is one arrangement, not the usual one. Proposed, with the same
-residual rule:
+Research: Northline `docs/research/grid-standby-onsite-plants.md` (Nov 16; [V] read in the document, [S] snippet only).
 
-- **A fixed share:** the plant carries a firm MW (the campus's average load, say), and the grid takes the rest and the
-  peaks. `Gas.firm_mw` already does this; it needs only a stored scenario.
-- **Bridge power:** the plant until a grid connection date, then grid first with the plant as backup. Needs a switch
-  date in the scenario (a year index in the run).
-- **Buying grid power when it's cheaper:** an economic rule (run the plant only in hours above a price or load
-  threshold from EIA-930) [A]. Harder to defend without prices; listed, not proposed for now.
-- **Availability:** unit availability is sampled at 0.90-0.97 [A], with NERC GADS not read. Check it against GADS
-  equivalent availability for combined cycle, turbines and engines before any of these go on the site.
-- **What the site says either way:** the utility may still have to hold capacity for the whole load in case the plant
-  trips, unless the contract makes the campus interruptible. The grid's energy share and its capacity obligation are
-  different numbers.
+**What the current scenario is.** The plant is sized N+1 for the 1-in-10 hottest hour and runs first, so the grid
+serves only when units are out: 0.4% of the year's MWh at 100 MW, 0.03% at 300 MW, 0 at 1,000 MW (Gaines, 100 draws).
+That is utility **standby service**, the arrangement standby tariffs are written for (Michigan: DTE Rider 3; Consumers
+Rate GSG-2, Case U-21870). It is coherent, but it is not what announced grid-connected data center plants mostly do. They
+bridge until the grid connection arrives and then back it up, or supplement a limited connection. One PJM study had
+grid-first campus units running about 40-70 hours a year. No grid-connected data center was found that runs its own
+plant first every hour. Industrial CHP averaged a 57% capacity factor in 2011 (EIA).
 
-**Decision 4b:** which grid-connected variants to store. Proposed: the current one and the fixed share at the average
-load.
+**Proposed:**
+
+- **Keep the scenario and name it standby.** The site now says "grid on standby".
+- **Split availability into forced and planned outages.** Today it is a lumped 0.90-0.97 at random hours, which puts
+  some maintenance in July.
+  - Forced outage rate, sampled by technology [V for CC and turbines]: combined cycle 0.03-0.06 (NERC GADS 2020-2024:
+    4.9%; PJM 3.9%; MISO summer 5.3%); turbines 50 MW and up 0.05-0.10 (GADS 9.0%; PJM 5.2%; MISO 4.7%); aeroderivatives
+    0.08-0.12 (GADS 9.3%); engines 0.01-0.05 (thin data).
+  - Planned outages: 3-8% of the year, placed in spring and fall.
+  - Keep the 48-hour mean forced outage. GADS medians are 21 h (combined cycle) and 31 h (simple cycle), with long tails.
+- **Say plainly that outages are independent, or add a common-mode term.** A gas supply interruption or extreme cold or
+  heat can take several units at once, in the hours the grid is stressed. The 0.03-0.4% grid share is a floor under
+  independence.
+- **Add a test** that reports hours with two or more units out beside the grid share. Arithmetic: with 16 units at 5%
+  unavailability, two or more are out about 19% of hours. The small grid share holds only because the load sits more
+  than one unit below the hot design hour in nearly all of them.
+- **Two more grid-connected variants for later:**
+  - grid first, the plant only for outages and curtailment hours (tens of hours a year);
+  - a limited grid connection, with the plant covering the rest. This uses `Gas.firm_mw`.
+- **Capacity wording for the site.** The utility keeps its wires and the standby contract sized for the whole load, and
+  the campus pays monthly for standby whether it is used or not. MISO plans generating capacity for how often the
+  plant could be short at the system peak (MISO models on-site thermal units as generators with their own forced
+  outage rates; Michigan's zone 7 has 1,073 MW of it), which N+1 makes small unless one failure can take the whole
+  plant down. FERC's June 18, 2026 orders tell MISO to define terms for co-located and on-site generation.
+
+**Decision 4b:** forced and planned outages split as above (yes or no), and which grid-connected variants to store.
+Proposed: the split, the current standby scenario, and the limited-connection variant.
 
 ### 5. Later, listed here so they are not lost
 
