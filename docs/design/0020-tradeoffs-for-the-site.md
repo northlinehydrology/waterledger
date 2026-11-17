@@ -202,6 +202,30 @@ Northline `docs/research/onsite-power-land.md` (Nov 16).
 **Effort:** small to medium. A table of ranges with sources, a function beside `land.footprint`, tests that the areas and
 balances close, and the methods note.
 
+### 7. Levels for electricity in `waterledger.levels`
+
+The site's cards take their water levels from `waterledger.levels` (the water system's share on the peak day, the sewer
+plant's spare room, the withdrawal lines). Electricity has no level, so the card is always information, even for a
+campus that would be a large share of its utility's summer peak. Andrew (Nov 16) asked for the card to flag added load.
+
+Proposed, on the hottest hour's MW (the 1-in-10 hottest hour at full load):
+
+| Level | When | Basis |
+|---|---|---|
+| small | under 100 MW and under 1% of the utility's summer peak | [A] |
+| mid | 100 MW or more, or 1% or more of the summer peak | 100 MW is Michigan's large-load line (Consumers Rate GPD Large Load Customer Provision, MPSC Case U-21859, Nov 6, 2025; DTE's U-22061 pending) [V]; 1% [A] |
+| large | 5% or more of the utility's summer peak | [A]: a large part of the margin utilities keep for hot days; a planning reserve figure (MISO's PRM) would be the better basis and should replace it once read |
+
+- **With an on-site plant on grid standby:** the same level, since the utility keeps its wires and standby service
+  sized for the whole load.
+- **Off the grid:** information only.
+- **States other than Michigan:** a state's large-load line where its tariffs set one, otherwise the shares alone, with
+  "rules not reviewed" as for water.
+- **The levels never change the estimate** (memory: estimates true to physics).
+- **The prototype** (Northline `prototypes/tradeoffs/page.html`) uses these values now.
+
+**Decision 7:** the thresholds, and whether to base the large level on MISO's planning reserve margin.
+
 ### 5. Later, listed here so they are not lost
 
 - **A firm non-gas resource (nuclear).** A generic small reactor as a scenario, with towers or dry cooling, reusing
