@@ -127,6 +127,28 @@ reads as a straw man.
 
 **Effort:** medium.
 
+### 4b. A grid-connected plant that doesn't carry everything
+
+The grid-connected gas scenario today sizes the plant N+1 for the 1-in-10 hottest hour and runs it first every hour,
+so the grid serves only when two units are out. At Gaines the grid's share comes out 0.4% of the year's MWh at 100 MW,
+0.03% at 300 MW and 0 at 1,000 MW (100 draws). That is one arrangement, not the usual one. Proposed, with the same
+residual rule:
+
+- **A fixed share:** the plant carries a firm MW (the campus's average load, say), and the grid takes the rest and the
+  peaks. `Gas.firm_mw` already does this; it needs only a stored scenario.
+- **Bridge power:** the plant until a grid connection date, then grid first with the plant as backup. Needs a switch
+  date in the scenario (a year index in the run).
+- **Buying grid power when it's cheaper:** an economic rule (run the plant only in hours above a price or load
+  threshold from EIA-930) [A]. Harder to defend without prices; listed, not proposed for now.
+- **Availability:** unit availability is sampled at 0.90-0.97 [A], with NERC GADS not read. Check it against GADS
+  equivalent availability for combined cycle, turbines and engines before any of these go on the site.
+- **What the site says either way:** the utility may still have to hold capacity for the whole load in case the plant
+  trips, unless the contract makes the campus interruptible. The grid's energy share and its capacity obligation are
+  different numbers.
+
+**Decision 4b:** which grid-connected variants to store. Proposed: the current one and the fixed share at the average
+load.
+
 ### 5. Later, listed here so they are not lost
 
 - **A firm non-gas resource (nuclear).** A generic small reactor as a scenario, with towers or dry cooling, reusing
