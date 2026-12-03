@@ -23,6 +23,10 @@
                                       package doesn't download them
 
 Run after `waterledger build-state` (which fills the cache): `waterledger snapshot OH --out DIR`.
+
+`--no-cells` writes the same files without the ERA5 cells (no cells/, no cell fields on the places, no weather or correction
+in the manifest) for local use before the cell runs, such as northline-data's trackers, which read only places, supply and
+energy. Its manifest says `"no_cells": true` and `publish` refuses it; the full snapshot is written again once the cells are run.
 """
 import datetime, hashlib, json, os
 
@@ -107,7 +111,7 @@ def _oldest_download():
     return datetime.date.fromtimestamp(min(times)).isoformat() if times else None
 
 
-def write(state, out, date=None, checks=None, runs_dir=None):
+def write(state, out, date=None, checks=None, runs_dir=None, no_cells=False):
     """Write the snapshot for `state` under out/<ST>/<date>/ from the cached layers and the ERA5 cells' runs (`runs_dir`, default
     CACHE/era5/runs/model1.8; every cell the state's places use must have one); returns the snapshot folder."""
     from waterledger.national import cells, climate as nc
@@ -131,7 +135,10 @@ def write(state, out, date=None, checks=None, runs_dir=None):
              "county_fips": r.county_fips, "lat": round(float(r.lat), 5), "lon": round(float(r.lon), 5), "division": cd.get(r.county_fips)}
             for r in pl.itertuples()]
     # each place's ERA5 cell, from the same rounded point era5 run used (design 0004); the cells' results go in cells/
-    at, cell_files, weather, correction = cells.write(folder, rows, runs_dir)
+    if no_cells:                                  # local use before the cell runs: no cell fields, nothing to publish
+        at, cell_files, weather, correction = {r["geoid"]: {} for r in rows}, None, None, None
+    else:
+        at, cell_files, weather, correction = cells.write(folder, rows, runs_dir)
     _write(os.path.join(folder, "places.json"), {"places": [{**r, **at[r["geoid"]]} for r in rows]})
 
     sy = supply.water_systems(state)
@@ -185,5 +192,7 @@ def write(state, out, date=None, checks=None, runs_dir=None):
                             "energy": "HIFLD retail service territories (PNNL), EIA-861, Siddik et al. 2024", "wateruse": wu_source},
                 "water_use_years": wu_years, "inputs_downloaded_since": _oldest_download(), "files": files, "inputs": inputs, "checks": checks,
                 "cells": cell_files, "cell_rule": {"land_at_least": era5.LAND}, "weather": weather, "correction": correction}
+    if no_cells:
+        manifest["no_cells"] = True
     _write(os.path.join(folder, "manifest.json"), manifest)
     return folder

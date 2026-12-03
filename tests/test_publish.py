@@ -1,5 +1,5 @@
 """waterledger publish with a folder for the bucket and no network: it sends a checked snapshot whole, manifest and latest.json last,
-and refuses an unchecked snapshot or a date already published."""
+and refuses an unchecked snapshot, one written without cells or a date already published."""
 import json, os
 
 import pytest
@@ -8,12 +8,13 @@ from waterledger.national import publish as P
 from waterledger_data import r2
 
 
-def _snapshot(root, checks=True):
+def _snapshot(root, checks=True, no_cells=False):
     d = root / "WI" / "2026-11-06"
     (d / "cells").mkdir(parents=True)
     (d / "places.json").write_text("[]")
     (d / "cells" / "42.50_-88.00.json").write_text("{}")
-    (d / "manifest.json").write_text(json.dumps({"model_version": "1.8", "checks": {"coverage": {}} if checks else None}))
+    (d / "manifest.json").write_text(json.dumps({"model_version": "1.8", "checks": {"coverage": {}} if checks else None,
+                                                 **({"no_cells": True} if no_cells else {})}))
     return root
 
 
@@ -58,6 +59,13 @@ def test_refuses_a_date_already_published(tmp_path):
 def test_refuses_a_snapshot_not_checked(tmp_path):
     with pytest.raises(SystemExit, match="check-snapshot"):
         P.publish("WI", str(_snapshot(tmp_path / "snap", checks=False)), store=Recording(str(tmp_path / "b")), get=_web())
+
+
+def test_refuses_a_snapshot_written_without_cells(tmp_path):
+    store = Recording(str(tmp_path / "b"))
+    with pytest.raises(SystemExit, match="no-cells"):
+        P.publish("WI", str(_snapshot(tmp_path / "snap", no_cells=True)), store=store, get=_web())
+    assert store.sent == []
 
 
 def test_a_failed_file_stops_it_before_the_manifest(tmp_path):

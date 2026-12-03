@@ -82,6 +82,7 @@ def main(argv=None):
     sn.add_argument("state")
     sn.add_argument("--out", required=True)
     sn.add_argument("--date", default=None)
+    sn.add_argument("--no-cells", action="store_true", help="without the ERA5 cells, before their runs: local use only, publish refuses it")
     e5 = sub.add_parser("era5", help="the cooling runs on each place's ERA5 cell (design 0004): cells, fetch, run part by part, or check")
     e5.add_argument("action", choices=["cells", "fetch", "run", "check"],
                     help="cells: the parts and what is done; fetch: a part's weather only; run: fetch, correct and run; "
@@ -121,7 +122,7 @@ def main(argv=None):
             print(write_mi(a.out, a.date))
         else:
             from waterledger.national.snapshot import write
-            print(write(a.state, a.out, a.date))
+            print(write(a.state, a.out, a.date, no_cells=a.no_cells))
         return
     if a.cmd == "build-state":
         if a.state.lower() in STATES:                     # a state with its own data (Michigan) builds from that, not the national tier
