@@ -9,6 +9,7 @@
     runs                 the Monte Carlo at one location, shared by every water user: draws, loads, daily statistics, grid water, names
     gas                  new gas plants (combined cycle, turbines, engines, fuel cells): output, fuel and water hour by hour (design 0014)
     supply               power supply scenarios: new PV and wind generation, their land and runoff, and what serves a user's load (0014)
+    thermal              a thermal power plant as a water user, its generation set from outside: energy and water balances tied each step (design 0026)
     grid                 water at the power plants supplying any user's electricity, hourly, at grid level (design 0008)
     runoff              runoff, sediment, nutrients, salt and fuel from a developed site
     hydrology            screening hydrology: curve-number storm runoff, Theis drawdown, Glover stream depletion
@@ -19,9 +20,9 @@ MODEL_VERSION is Water Ledger's model version (the numbers); __version__ is the 
 They change independently. Every published estimate names the model version that produced it. One model version covers every
 water user type; MODELS says which types a version changes and whether the states' snapshots are rebuilt for it.
 """
-from waterledger_models import battery, datacenter, gas, grid, hydrology, quantile_mapping, runoff, runs, supply, weather
+from waterledger_models import battery, datacenter, gas, grid, hydrology, quantile_mapping, runoff, runs, supply, thermal, weather
 
-__all__ = ["battery", "datacenter", "gas", "grid", "hydrology", "quantile_mapping", "runoff", "runs", "supply", "weather", "MODEL_VERSION", "MODELS", "snapshot_model"]
+__all__ = ["battery", "datacenter", "gas", "grid", "hydrology", "quantile_mapping", "runoff", "runs", "supply", "thermal", "weather", "MODEL_VERSION", "MODELS", "snapshot_model"]
 MODEL_VERSION = "1.17"
 
 # Each model version from 1.12 names the water user types whose numbers it changes and the model version of the snapshots it reads.

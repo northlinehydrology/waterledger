@@ -1,0 +1,11 @@
+# ThermalPlantBmi config for CSDMS bmi-tester: a 500 MW coal steam plant on a cooling pond (the one cooling that keeps state), one day of
+# hourly steps, inputs set through set_value.
+technology: steam
+fuel: coal
+cooling: pond
+capacity_mw: 500
+time_step: 3600
+end_time: 86400
+parameters:
+  area_m2: 8000000
+  depth_m: 5
