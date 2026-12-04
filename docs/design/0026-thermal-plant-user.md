@@ -256,7 +256,7 @@ synthetic hourly weather, central parameters, 100 MW of IT. **None of these mode
 | assist (pads) | same | −0.4% to +0.6% (weighted +0.1%) | up to 0.3% |
 | outside air | heat rejected −0.6% to 0% of electricity | −0.8% to +0.3% (weighted −0.3%), on 2,450 kJ/kg | up to 0.1% |
 | dry | same as towers | no evaporation | none |
-| lake (`LakeCoolingBmi`) | passes: the return carries all the heat at the rise (ratio 1.000000) | forced evaporation's latent heat is 36-64% of electricity, and its 2.45 MJ/kg is −1.9% to +0.2% off L(T) | **Counted twice if a ledger books both.** The return equals the withdrawal at the full rise, and the forced evaporation is reported beside it. Sensible + latent comes to 136-164% of electricity. The gas plant's lake design and this plant instead subtract the evaporation from the return. |
+| lake (`LakeCoolingBmi`) | passes: the return carries all the heat at the rise (ratio 1.000000) | forced evaporation's latent heat is 36-64% of electricity, and its 2.45 MJ/kg is −1.9% to +0.2% off L(T) | **Was counted twice if a ledger booked both; fixed Dec 3 (Andrew: nothing is ever double counted).** The return equaled the withdrawal at the full rise, with the forced evaporation beside it: sensible + latent came to 136-164% of electricity. Now the component books it once, as the gas plant's lake design and this plant do: consumption = forced evaporation, return = withdrawal − it, and the return's rise leaves the heat less the latent heat (new outputs: consumption, the outfall's rise, heat, sensible and latent heat). Sensible + latent = electricity to 1e-9, held by a test. Withdrawal and forced evaporation don't change, and no Water Ledger number reads the component's return. |
 | cooling pond (`CoolingPondBmi`) | the pond's surface sheds the campus's heat with the sun's and the air's | its 2.45 MJ/kg is −0.5% to +0.6% off L(T_pond) | Consumption is all the pond's evaporation (Nov 26); forced evaporation is 21% of it over 120 summer days. The natural part isn't the campus's electricity, so a `heat:` ledger needs it outside the campus's equation. |
 
 What the ledger needs from this:
@@ -264,7 +264,7 @@ What the ledger needs from this:
   must be defined to include it.
 - The constant latent heats are within about 1% except in freezing hours. Making them L(T) would change the evaporation slightly, which
   changes estimates, so it is Andrew's call.
-- The lake component's return and forced evaporation need one treatment before a ledger reads both.
+- The lake component's return and forced evaporation needed one treatment before a ledger reads both: done Dec 3 (above).
 
 ## Not in this round
 

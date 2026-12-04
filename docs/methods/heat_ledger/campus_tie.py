@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 from compare_bmi_outputs import weather  # noqa: E402
 
 from waterledger_models import heat_rejection as hr  # noqa: E402
-from waterledger_models.datacenter import lake  # noqa: E402
+from waterledger_models.datacenter.bmi import LakeCoolingBmi  # noqa: E402
 from waterledger_models.datacenter import physics as model  # noqa: E402
 from waterledger_models.ponds.bmi import CoolingPondBmi  # noqa: E402
 from waterledger_models.thermal.physics import latent_heat  # noqa: E402
@@ -70,20 +70,23 @@ def datacenter(design, tdb, rh):
 
 
 def lake_case():
-    p = {k: (a + b) / 2 for k, (a, b) in lake.RANGES.items()}
-    t = np.linspace(2, 24, 365)
-    heat_w = 100e6 * p["utilization"] * p["heat_factor"]
-    q = lake.withdrawal_m3s(100.0, p["utilization"], p["heat_factor"], p["rise_c"])
-    sensible = q * 1000.0 * 4186.0 * p["rise_c"]
-    evap = lake.forced_evaporation_m3s(100.0, p["utilization"], p["heat_factor"], t, p["wind_mph"], p["evap_error"])
-    latent_lv = evap * 1000.0 * 2.45e6
-    latent_t = evap * 1000.0 * latent_heat(t)
-    return ["lake (LakeCoolingBmi):",
-            f"  sensible heat in the return (return x rho cp x rise) over electricity: {sensible / heat_w:.6f}",
-            f"  forced evaporation x rho x L(T_lake) over electricity: {rng(latent_t / heat_w)}; with the model's 2.45 MJ/kg it is "
-            f"{rng(latent_lv / latent_t - 1)} off L(T)",
-            f"  sensible + latent over electricity: {rng((sensible + latent_t) / heat_w)}: the return keeps all the heat and the forced "
-            "evaporation is reported beside it (return = withdrawal), so a ledger booking both counts the evaporated share twice"]
+    m = LakeCoolingBmi()
+    m.initialize({"it_capacity_mw": 100})
+    rows = []
+    for t in np.linspace(2, 24, 365):
+        m.set_value("lake_water_surface__temperature", np.array([t]))
+        m.update()
+        rows.append({k: m.get_value(k, np.empty(1))[0] for k in m.get_output_var_names()})
+    g = lambda k: np.array([r[k] for r in rows])      # noqa: E731
+    heat = g("water_user__heat_power")
+    w, c, r = g("data_center_cooling_water__withdrawal_volume_flux"), g("data_center_cooling_water__consumption_volume_flux"), g(
+        "data_center_cooling_water__return_volume_flux")
+    sensible = r * 1000.0 * 4186.0 * g("data_center_cooling_water__return_temperature_rise") / 1e6
+    latent = g("lake_water__forced_evaporation_volume_flux") * 1000.0 * latent_heat(np.linspace(2, 24, 365)) / 1e6
+    return ["lake (LakeCoolingBmi), booked once since Dec 3 (the return less the forced evaporation, at the rise that leaves its heat):",
+            f"  withdrawal - consumption - return: {np.abs(w - c - r).max():.2e} m3/s at most",
+            f"  sensible (return x rho cp x return rise) + latent (forced evaporation x rho x L(T_lake)) over electricity: {rng((sensible + latent) / heat - 1)}",
+            f"  latent over electricity: {rng(latent / heat)}"]
 
 
 def pond_case(tdb, rh, days=120):

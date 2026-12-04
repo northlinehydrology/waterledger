@@ -72,9 +72,7 @@ GAL_M3 = ot.GAL_M3
 GAL_MWH = 3600.0 * GAL_M3                # m3 s-1 per MW to gal/MWh
 
 
-def latent_heat(t_c):
-    """Latent heat of vaporization of water at t_c, J kg-1: FAO-56 (Allen et al. 1998), Annex 3, Eq. 3-1: 2.501 - 2.361e-3 T MJ kg-1."""
-    return 2.501e6 - 2361.0 * t_c
+latent_heat = hr.latent_heat               # J kg-1 at t_c: FAO-56 Annex 3 Eq. 3-1, shared with the campus models' heat accounting
 
 
 TECHNOLOGIES = ("steam", "cc", "ct", "engine")

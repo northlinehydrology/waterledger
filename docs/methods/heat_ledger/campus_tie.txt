@@ -26,10 +26,10 @@ outside_air:
   evaporation x rho x L(T_water) against the model's latent heat: evaporation is -0.80% to +0.26% (evaporation-weighted mean -0.30%) off what its latent heat drives (model latent per gallon 9.2743 MJ, at T_water 18.9-29.9 C)
   latent heat over heat rejected: +3.89% to +22.26% (mean +9.31%) of hours wet; never above 1: True
   blowdown's sensible heat above a 15 C intake over electricity: -0.00% to +0.11% (mean +0.00%); it is not in the model's heat balance
-lake (LakeCoolingBmi):
-  sensible heat in the return (return x rho cp x rise) over electricity: 1.000000
-  forced evaporation x rho x L(T_lake) over electricity: +35.64% to +63.86% (mean +50.31%); with the model's 2.45 MJ/kg it is -1.85% to +0.23% (mean -0.82%) off L(T)
-  sensible + latent over electricity: +135.64% to +163.86% (mean +150.31%): the return keeps all the heat and the forced evaporation is reported beside it (return = withdrawal), so a ledger booking both counts the evaporated share twice
+lake (LakeCoolingBmi), booked once since Dec 3 (the return less the forced evaporation, at the rise that leaves its heat):
+  withdrawal - consumption - return: 0.00e+00 m3/s at most
+  sensible (return x rho cp x return rise) + latent (forced evaporation x rho x L(T_lake)) over electricity: -0.00% to +0.00% (mean +0.00%)
+  latent over electricity: +35.64% to +63.86% (mean +50.31%)
 cooling pond (CoolingPondBmi, a data center's heat):
   its 2.45 MJ/kg against L(T_pond): evaporation is -0.46% to +0.63% (mean -0.20%) off what its latent heat drives (pond 15.1-26.4 C)
   consumption is all the pond's evaporation (Andrew, Nov 26): forced evaporation is 21% of it over these days; the natural part is driven by the sun and the air, not the campus's electricity

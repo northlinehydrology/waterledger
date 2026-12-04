@@ -61,8 +61,17 @@ The pond is a BMI component only, not a design in the runs, the snapshots or the
     point is reported beside tier 1's factors for all 24 cases (`physics.tier1_comparison`, `docs/methods/heat_ledger/tier1_comparison.csv`,
     design 0026), and a test holds the table.
   - A pond's volume carries in `get_state`/`set_state`. The CSDMS bmi-tester runs on it in CI (`tests/bmi/thermal.yaml`).
-- `docs/methods/heat_ledger/campus_tie.py`: the same latent heat and electricity ties run on the existing campus cooling models, read
-  only (results in design 0026). No model was changed.
+- `docs/methods/heat_ledger/campus_tie.py`: the same latent heat and electricity ties run on the existing campus cooling models (results in
+  design 0026).
+- **`LakeCoolingBmi` books its forced evaporation once** (Andrew, Dec 3: nothing is ever double counted). The return was the whole withdrawal
+  at the full rise with the forced evaporation reported beside it, so a heat ledger reading both counted the evaporated heat twice (136-164%
+  of the electricity). Now consumption is the forced evaporation, the return is the withdrawal less it, and
+  `data_center_cooling_water__return_temperature_rise` is the rise that leaves the heat less the latent heat. New outputs:
+  `data_center_cooling_water__consumption_volume_flux`, `data_center_cooling_water__outfall_temperature_rise` (the exchangers' rise, what a
+  permit reads), `water_user__heat_power`, `water_user__sensible_heat_to_water_power` and `water_user__latent_heat_to_water_power` (at
+  L(T_lake), FAO-56). A test holds withdrawal = consumption + return and sensible + latent = the campus's heat. The withdrawal and the
+  forced evaporation don't change; no Water Ledger estimate reads the component's return.
+- `heat_rejection.latent_heat(t)`: L(T) from FAO-56, shared by the heat accounting (the water models keep their constants).
 
 ## 3.29.0 (Nov 26, 2026; model 1.17)
 
