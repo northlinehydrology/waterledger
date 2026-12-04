@@ -1,8 +1,9 @@
 """The heat ledger's ties (design 0026; Basin Ledger's power design, Dec 3, 2026) run on the existing campus cooling models, which this
-script reads and does not change:
+script reads:
 
-  1. electricity in = heat rejected (the heat ledger takes all of a campus's electricity to leave as heat [A]);
-  2. evaporation x latent heat of vaporization at the water's temperature = the latent heat the model sends to evaporation;
+  1. electricity in = heat rejected: latent + sensible heat to water + heat to air, the air's with the fans' heat and less the outside air's
+     (physics.heat_accounting, Dec 3);
+  2. evaporation x latent heat of vaporization at the water's temperature = the latent heat booked (L(T), FAO-56, Dec 3);
   3. sensible heat to water: what the returns carry above the intake.
 
 Models: the data center cooling water model (CoolingWaterBmi's physics) in each design; the lake (LakeCoolingBmi); the cooling pond with a data
@@ -36,34 +37,25 @@ def rng(x, weights=None):
 def datacenter(design, tdb, rh):
     twb = hr.wet_bulb(tdb, rh)
     p = {**model.with_plant(model.central_parameters()), "design_db": hr.design_dry_bulb(tdb)}
-    power, heat = model.hourly_heat_power(tdb, twb, design, p, rh)
-    s = model._rate_parts(tdb, twb, design, p, rh, heat)
-    out_s, out_l = model.hourly_outside_air_heat(tdb, twb, p, rh)
+    o = model.hourly_limited(tdb, twb, design, p, np.inf, rh)
+    a = model.heat_accounting(o, twb, design, p, INTAKE_C)
+    power = a["electricity"]
     lines = [f"{design}:"]
-    lines.append(f"  heat rejected over electricity - 1: {rng(heat / power - 1)}; annual {100 * (heat.sum() / power.sum() - 1):+.2f}%")
-    lines.append(f"  outside air's heat over electricity (sensible + latent at the coil): {rng((out_s + out_l) / power)}")
-    evap = np.asarray(s["evap"]) * np.ones_like(tdb)
-    wet = evap > 0
+    lines.append(f"  heat removed through the water or coil over electricity - 1: {rng(o['removed'] / power - 1)} (the fans' heat and the outside air's make the gap)")
+    lines.append(f"  the campus equation, electricity - (latent + sensible + air) over electricity: "
+                 f"{np.abs(power - a['latent'] - a['sensible'] - a['air']).max() / power.min():.1e} at most")
+    lines.append(f"  fans' heat over electricity: {rng(a['fans'] / power)}; outside air's heat brought in: {rng(a['outside_air'] / power)}")
+    wet = o["evap"] > 0
     if wet.any():
-        # the model's latent heat per gallon evaporated, against rho x L(T) at the water's temperature
-        if design in ("towers", "hybrid"):
-            per_gal = hr.HFG * hr.LB_GAL / hr.KWH_BTU * 3.6e6                       # J: 1050 Btu/lb x 8.34 lb/gal
-            t_w = twb + p["tower_approach"] + 0.5 * p["range_f"] / 1.8             # the fill's mean water temperature
-        elif design == "assist":
-            per_gal = hr.HFG * hr.LB_GAL / hr.KWH_BTU * 3.6e6
-            t_w = twb                                                              # the pads' water, about the wet-bulb
-        else:
-            per_gal = hr.LATENT_KJ * 1000.0 * hr.KG_GAL                            # 2,450 kJ/kg x 3.785 kg/gal
-            t_w = twb
-        ratio = per_gal / (hr.KG_GAL * latent_heat(t_w))
-        lines.append(f"  evaporation x rho x L(T_water) against the model's latent heat: evaporation is {rng(1 / ratio[wet] - 1, evap[wet])} off "
-                     f"what its latent heat drives (model latent per gallon {per_gal / 1e6:.4f} MJ, at T_water {t_w[wet].min():.1f}-{t_w[wet].max():.1f} C)")
-        latent_share = evap * per_gal / 3.6e6 / heat
-        lines.append(f"  latent heat over heat rejected: {rng(latent_share[wet])} of hours wet; never above 1: {bool(np.all(latent_share <= 1 + 1e-12))}")
-        blow = np.asarray(s["blow"]) * np.ones_like(tdb)
-        t_blow = model.blowdown_temperature(twb, design, p)
-        sens = blow * hr.KG_GAL * 4186.0 * (t_blow - INTAKE_C) / 3.6e6 / power
-        lines.append(f"  blowdown's sensible heat above a {INTAKE_C:.0f} C intake over electricity: {rng(sens)}; it is not in the model's heat balance")
+        t_w = model.evaporation_temperature(twb, design, p)
+        # the tie: latent heat booked = evaporation x rho x L(T_water), every hour, freezing ones too
+        tie = a["latent"][wet] / (o["evap"][wet] * hr.KG_GAL * latent_heat(t_w[wet]) / 3.6e6) - 1
+        lines.append(f"  latent heat against evaporation x rho x L(T_water): {rng(tie)} (T_water {t_w[wet].min():.1f}-{t_w[wet].max():.1f} C)")
+        const = hr.HFG * hr.LB_GAL / hr.KWH_BTU * 3.6e6 if design != "outside_air" else hr.LATENT_KJ * 1000.0 * hr.KG_GAL
+        lines.append(f"  the water model's constant latent heat against L(T_water) (it sets the evaporation, unchanged): "
+                     f"{rng(const / (hr.KG_GAL * latent_heat(t_w[wet])) - 1, o['evap'][wet])}")
+        lines.append(f"  latent heat over electricity: {rng(a['latent'][wet] / power[wet])}; blowdown's sensible heat above a {INTAKE_C:.0f} C intake: "
+                     f"{rng(a['sensible'] / power)}")
     else:
         lines.append("  no evaporation")
     return lines

@@ -246,8 +246,9 @@ What this says:
 
 ## Across the models: the same ties on the campus cooling models
 
-`docs/methods/heat_ledger/campus_tie.py` reads the existing models and changes nothing. Its output is in `campus_tie.txt`: a year of
-synthetic hourly weather, central parameters, 100 MW of IT. **None of these models was changed.** Each result is a question for Andrew.
+`docs/methods/heat_ledger/campus_tie.py` runs the ties on the campus models. Its output is in `campus_tie.txt`: a year of synthetic hourly
+weather, central parameters, 100 MW of IT. The table is what the first run found, with no model changed. Andrew's answers (Dec 3) follow it:
+the lake books its forced evaporation once, and the campus equation gains its missing terms with L(T). No water number changed in either.
 
 | Model | Electricity in = heat rejected | Evaporation × ρ L(T) = latent heat | Sensible heat |
 |---|---|---|---|
@@ -259,12 +260,21 @@ synthetic hourly weather, central parameters, 100 MW of IT. **None of these mode
 | lake (`LakeCoolingBmi`) | passes: the return carries all the heat at the rise (ratio 1.000000) | forced evaporation's latent heat is 36-64% of electricity, and its 2.45 MJ/kg is −1.9% to +0.2% off L(T) | **Was counted twice if a ledger booked both; fixed Dec 3 (Andrew: nothing is ever double counted).** The return equaled the withdrawal at the full rise, with the forced evaporation beside it: sensible + latent came to 136-164% of electricity. Now the component books it once, as the gas plant's lake design and this plant do: consumption = forced evaporation, return = withdrawal − it, and the return's rise leaves the heat less the latent heat (new outputs: consumption, the outfall's rise, heat, sensible and latent heat). Sensible + latent = electricity to 1e-9, held by a test. Withdrawal and forced evaporation don't change, and no Water Ledger number reads the component's return. |
 | cooling pond (`CoolingPondBmi`) | the pond's surface sheds the campus's heat with the sun's and the air's | its 2.45 MJ/kg is −0.5% to +0.6% off L(T_pond) | Consumption is all the pond's evaporation (Nov 26); forced evaporation is 21% of it over 120 summer days. The natural part isn't the campus's electricity, so a `heat:` ledger needs it outside the campus's equation. |
 
-What the ledger needs from this:
-- The campus equation `electricity in = sensible + latent + air` needs a term for the outside air's heat (both signs), or the heat to air
-  must be defined to include it.
-- The constant latent heats are within about 1% except in freezing hours. Making them L(T) would change the evaporation slightly, which
-  changes estimates, so it is Andrew's call.
-- The lake component's return and forced evaporation needed one treatment before a ledger reads both: done Dec 3 (above).
+What the ledger needed, and what was done (Andrew, Dec 3):
+- **The campus equation closes.** `physics.heat_accounting` books each hour as electricity = latent + sensible heat to water + heat to air,
+  where heat to air is the tower's or coil's heat to air, plus the heat rejection fans' heat (straight to the exhaust), less the heat the
+  outside air brought in (either sign). Under it is the model's own energy balance, power + the outside air's heat = heat removed + the
+  fans' heat, which now carries both terms by name (`physics.hourly_heat_parts`; `hourly_limited` returns `fans` and `outside_air`).
+  `CoolingWaterBmi` reports the five terms (`water_user__latent_heat_to_water_power`, `__sensible_`, `water_user__heat_to_air_power`,
+  `data_center__fan_heat_power`, `data_center__outside_air_heat_power`) and takes the makeup water's temperature as an input (15 C [A] by
+  default). The equation closes to 6e-16 of electricity every hour in every design; tests hold it, with water limits binding.
+- **Latent heat at L(T).** The latent term is the evaporation × ρ × L at the water's temperature where it evaporates (the fill's mean for
+  towers and hybrid, the pads' for assist and outside air; `heat_rejection.latent_heat`, FAO-56), so freezing hours tie as warm ones do:
+  the tie is exact every hour, −8 to 37 C. The evaporation itself still comes from the models' constants (1,050 Btu/lb, 2,450 kJ/kg), so
+  **no campus water number moves**: a test holds water and electricity equal to the bit. What L(T) does is move heat between the latent and
+  air terms by up to 3.2% of the latent heat in freezing hours.
+- **The lake** books its forced evaporation once (above).
+- Blowdown's sensible heat above the makeup's temperature is now a term of its own; it was outside the model's heat balance.
 
 ## Not in this round
 
@@ -289,5 +299,5 @@ What the ledger needs from this:
 4. **Once-through consumption.** Downstream forced evaporation is booked at the plant, and the return carries the rest of the heat, as tier 1
    and USGS book it. The alternative is to leave it to the reach heat balance. Basin Ledger's reach balance doesn't remove water today, so
    booking it here is the only place it is counted.
-5. **The campus ties** (above): the outside air's term in the campus equation, L(T) in the campus models, and the lake component's double
-   count. Nothing was changed.
+5. **The campus ties. Decided (Andrew, Dec 3):** the campus equation gains the fans' and the outside air's heat and takes latent heat at
+   L(T); the lake books its forced evaporation once. Done, with no water number changed (above).

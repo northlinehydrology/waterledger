@@ -56,6 +56,15 @@ Water limits, dry mode and return water (design 0006):
                                                                                 intake's mass, every step
     output  water_user_water__withdrawal_volume_flux, __gain_ (condensate), __consumption_, __return_, water_user__electric_power
                                                                                 the water-user names, the same values as the names above
+The campus's heat (design 0026; Andrew, Dec 3), so a heat ledger closes: electricity = latent + sensible heat to water + heat to air
+    input   water_user_intake_water__temperature                       degC     the makeup water as it arrives (default 15 C [A])
+    output  water_user__latent_heat_to_water_power                     MW       evaporation x density x L(T) at the water's temperature (FAO-56)
+    output  water_user__sensible_heat_to_water_power                   MW       blowdown or pad bleed above the makeup's temperature
+    output  water_user__heat_to_air_power                              MW       the rest: the tower's or coil's heat to air, plus the fans'
+                                                                                heat, less the outside air's
+    output  data_center__fan_heat_power                                MW       the heat rejection fans' heat, straight to the exhaust air
+    output  data_center__outside_air_heat_power                        MW       heat the ventilation air brings in (negative: takes out)
+    These are the heat accounting only: no water number moves.
 Under a limit the heat still goes: a hybrid's wet mode or assist's pads give up evaporative duty to the dry coolers and chillers, at more
 electricity, and a towers plant, with no dry side, sheds the load it can't cool (waterledger_models.datacenter.physics.hourly_limited). With no
 limit and dry mode off, every output above is what it was in 3.10.0, to the bit. Dry capacity needs the location's design dry-bulb (design_db),
@@ -90,6 +99,7 @@ INPUTS = {
     LIMIT: "m3 s-1",
     DRY_MODE: "1",
     **{INTAKE.format(k): "kg m-3" for k in CONSTITUENTS},
+    "water_user_intake_water__temperature": "degC",
 }
 HUMIDITY = ("relative", "specific")
 OUTPUTS = {
@@ -104,6 +114,11 @@ OUTPUTS = {
     "water_user_return_water__temperature": "degC",
     **{RETURN_MASS.format(k): "kg s-1" for k in CONSTITUENTS},
     **{UNRETURNED_MASS.format(k): "kg s-1" for k in CONSTITUENTS},
+    "water_user__latent_heat_to_water_power": "MW",
+    "water_user__sensible_heat_to_water_power": "MW",
+    "water_user__heat_to_air_power": "MW",
+    "data_center__fan_heat_power": "MW",
+    "data_center__outside_air_heat_power": "MW",
 }
 # The water-user names every user model reports (Basin Ledger's roles), the same values as the data center names above; condensate is the gain.
 ALIASES = {
@@ -424,6 +439,7 @@ class CoolingWaterBmi(ScalarPointBmi):
         for v in self._values.values():
             v[:] = 0.0
         self._values[LIMIT][0] = np.inf
+        self._values["water_user_intake_water__temperature"][0] = model.INTAKE_C
         self._set.clear()
 
     def _load_forcing(self):
@@ -467,6 +483,13 @@ class CoolingWaterBmi(ScalarPointBmi):
             c_in = out[INTAKE.format(k)][0]
             out[RETURN_MASS.format(k)][0] = c_in * (sewer + sw * staff_back)
             out[UNRETURNED_MASS.format(k)][0] = c_in * (drift + left + sw * (1.0 - staff_back))
+        # the campus's heat (design 0026): electricity = latent + sensible heat to water + heat to air, the air's including the fans' heat
+        # and less what the outside air brought in; latent at L(T). The cooling's only: staff water's heat is not in it [A]
+        a = model.heat_accounting(o, twb, self._design, p, out["water_user_intake_water__temperature"][0])
+        for name, key in (("water_user__latent_heat_to_water_power", "latent"), ("water_user__sensible_heat_to_water_power", "sensible"),
+                          ("water_user__heat_to_air_power", "air"), ("data_center__fan_heat_power", "fans"),
+                          ("data_center__outside_air_heat_power", "outside_air")):
+            out[name][0] = it(a[key][0])
         for alias, name in ALIASES.items():
             out[alias][0] = out[name][0]
 

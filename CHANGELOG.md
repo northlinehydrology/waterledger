@@ -72,6 +72,11 @@ The pond is a BMI component only, not a design in the runs, the snapshots or the
   L(T_lake), FAO-56). A test holds withdrawal = consumption + return and sensible + latent = the campus's heat. The withdrawal and the
   forced evaporation don't change; no Water Ledger estimate reads the component's return.
 - `heat_rejection.latent_heat(t)`: L(T) from FAO-56, shared by the heat accounting (the water models keep their constants).
+- **The campus's heat equation closes** (Andrew, Dec 3; design 0026). `datacenter.physics.heat_accounting` books each hour as electricity =
+  latent + sensible heat to water + heat to air, the air's term carrying the heat rejection fans' heat and less the heat outside air brings in
+  (either sign); latent heat is the evaporation at L(T) of its water, so freezing hours tie. `hourly_heat_parts` gives the fans' and outside
+  air's heat by name, and `hourly_limited` returns them. `CoolingWaterBmi` adds the five heat outputs and an input for the makeup water's
+  temperature (default 15 C [A]). No water number and no electricity number changes (a test holds them to the bit).
 
 ## 3.29.0 (Nov 26, 2026; model 1.17)
 
