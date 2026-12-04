@@ -362,7 +362,8 @@ engine, on once-through, tower, pond or dry cooling, generating what the grid di
 step closes its energy balance (fuel heat = electricity + heat to water, sensible and latent, + heat to air + stack) and its
 water balance, and ties them. The weather sets a tower's evaporation, warm cooling water lowers its efficiency, and a limit on
 the water (flow, withdrawal, consumption, a discharge permit) lowers what it can generate: it reports curtailment apart from
-derating, and the capacity it has for the next window. At the design point its water per MWh is tier 1's.
+derating, and the capacity it has for the next window. It runs on the fleet's operating heat rates, and its water per MWh
+at the design point is reported beside tier 1's published factors, not fitted to them.
 
 Every component has `get_state()` and `set_state(text)` (after CSDMS bmi PR #112): the whole state as one JSON string, exact
 to the bit. A component initialized the same way carries on from it, so scenarios can start from a shared warm-up. A state is

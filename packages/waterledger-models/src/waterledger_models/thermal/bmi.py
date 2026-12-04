@@ -11,7 +11,6 @@ Configuration (a YAML file, or the same keys as a dict passed to initialize):
     fuel: coal | gas | oil | nuclear              (default the technology's first: physics.FUELS)
     cooling: once_through | tower | pond | dry | none   (default the technology's first: physics.COOLING)
     capacity_mw: 500                              (net capacity at the design point, MW)
-    factors: tier1 | physics                      (default tier1: water per MWh at the design point is tier 1's, physics.design_point)
     permit_temperature_c: 32                      (a discharge temperature permit, C [A]; default none; the input below can change it)
     time_step: 3600, end_time: 31536000           (seconds)
     humidity: relative | specific                 (which humidity inputs it reads; default relative)
@@ -142,7 +141,7 @@ class ThermalPlantBmi(ScalarPointBmi):
         cap = float(cfg.get("capacity_mw", 500.0))
         if not cap > 0:
             raise ValueError("capacity_mw must be above 0")
-        self._p = tp.parameters(tech, fuel, cooling, cap, cfg.get("parameters"), cfg.get("factors", "tier1"))
+        self._p = tp.parameters(tech, fuel, cooling, cap, cfg.get("parameters"))
         self._humidity = cfg.get("humidity", "relative")
         if self._humidity not in HUMIDITY:
             raise ValueError(f"humidity must be one of {HUMIDITY}")

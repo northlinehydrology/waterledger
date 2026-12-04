@@ -56,9 +56,10 @@ The pond is a BMI component only, not a design in the runs, the snapshots or the
     derating. `power_plant__available_capacity_fraction` is for the grid's next window.
   - With its efficiency term off, the once-through limit is van Vliet et al. 2012's Eq. 3b exactly (a test). Miara et al. 2017's
     efficiency loss is there for comparison (`physics.miara_efficiency_loss`).
-  - At the design point (ISO), water per MWh equals tier 1's factor for the technology and cooling (`factors: tier1`, default), by one
-    solved term per role. Solved terms outside their plausible ranges are listed in `p["calibration"]` and in design 0026; `factors:
-    physics` keeps the sourced defaults.
+  - It runs on the fleet's 2024 operating heat rates by prime mover and fuel (EIA-923; `docs/methods/heat_ledger/fleet_heat_rates.py`) and
+    its sourced physics. Nothing is solved to meet a published factor (Andrew, Dec 3: the balance wins). Its water per MWh at the design
+    point is reported beside tier 1's factors for all 24 cases (`physics.tier1_comparison`, `docs/methods/heat_ledger/tier1_comparison.csv`,
+    design 0026), and a test holds the table.
   - A pond's volume carries in `get_state`/`set_state`. The CSDMS bmi-tester runs on it in CI (`tests/bmi/thermal.yaml`).
 - `docs/methods/heat_ledger/campus_tie.py`: the same latent heat and electricity ties run on the existing campus cooling models, read
   only (results in design 0026). No model was changed.

@@ -1,8 +1,10 @@
 """ThermalPlantBmi (design 0026): every plant closes its energy and water balances every step, and the two are tied (latent heat to the
 evaporated water at its temperature, sensible heat to the return and the pond's storage); the weather sets a tower's split; warm cooling water
 costs efficiency; water limits power through the energy balance, apart from derating; the once-through limit is van Vliet et al.'s with the
-efficiency held; and at the design point each plant's water per MWh is tier 1's."""
+efficiency held; the plant runs on the fleet's operating heat rates; and its water per MWh at the design point is reported beside tier 1's
+factors, with nothing solved to meet them (Andrew, Dec 3: the balance wins)."""
 import ast
+import csv
 import itertools
 import math
 import pathlib
@@ -20,10 +22,10 @@ POND = {"area_m2": 4e6, "depth_m": 4.0}
 PLANTS = [(t, f, c) for t in tp.TECHNOLOGIES for f in tp.FUELS[t] for c in tp.COOLING[t]]
 
 
-def _plant(t, f, c, cap=500.0, factors="tier1", parameters=None, **cfg):
+def _plant(t, f, c, cap=500.0, parameters=None, **cfg):
     m = T.ThermalPlantBmi()
     params = {**(POND if c == "pond" else {}), **(parameters or {})}
-    m.initialize({"technology": t, "fuel": f, "cooling": c, "capacity_mw": cap, "factors": factors, "parameters": params, **cfg})
+    m.initialize({"technology": t, "fuel": f, "cooling": c, "capacity_mw": cap, "parameters": params, **cfg})
     return m
 
 
@@ -106,50 +108,46 @@ def test_tier1_factors_are_the_methods_table():
         assert mk[key] == value, key
 
 
-PARITY = [(t, f, c) for t, f, c in PLANTS if tp.tier1_key(t, f, c) is not None]
+def _csv(name):
+    return list(csv.DictReader(open(ROOT / "docs/methods/heat_ledger" / name, encoding="utf-8")))
 
 
-@pytest.mark.parametrize("plant", PARITY, ids=["-".join(x) for x in PARITY])
-def test_at_the_design_point_water_per_mwh_is_tier_1s(plant):
-    """Factor parity (design 0026): full load at the design point gives tier 1's water per MWh. A pond's withdrawal is its makeup, while
-    tier 1's pond withdrawal counts the water drawn through the condenser from the pond (the circulation), so it is held on circulation."""
-    m = _plant(*plant)
-    d = m._p["design"]
-    o = _step(m, **{T.DISPATCH: 500.0, T.TEMP: d["tdb"], T.RH: d["rh"], T.INTAKE_T: d["intake_c"], T.WIND: d["wind_ms"]})
-    consumed, withdrawn = tp.TIER1[tp.tier1_key(*plant)]
-    per_mwh = lambda x: x * tp.GAL_MWH / o["power_plant__electric_power_output"]      # noqa: E731
-    assert o["power_plant__electric_power_output"] == pytest.approx(500.0)
-    assert o["power_plant__efficiency_factor"] == pytest.approx(1.0)
-    assert per_mwh(o["water_user_water__consumption_volume_flux"]) == pytest.approx(consumed, rel=1e-9)
-    if plant[2] != "pond":
-        assert per_mwh(o["water_user_water__withdrawal_volume_flux"]) == pytest.approx(withdrawn, rel=1e-9)
+def test_heat_rates_are_the_fleets_2024_operating_rates():
+    """physics.HEAT_RATE is fleet_heat_rates.py's table (EIA-923 2024, fuel for electricity over net generation)."""
+    rows = {(r["technology"], r["fuel"]): float(r["heat_rate_btu_kwh"]) for r in _csv("fleet_heat_rates.csv")}
+    assert rows == tp.HEAT_RATE
 
 
-# The solved design terms outside their plausible ranges (physics.PLAUSIBLE): tier 1's factors that the physics can meet only by stretching a
-# term. Written out so that a change to either side shows here. Design 0026 has the numbers and what each means.
-OUTSIDE = {
-    ("steam", "coal", "tower"): {"tower_share"}, ("steam", "gas", "tower"): {"tower_share"}, ("steam", "oil", "tower"): {"tower_share"},
-    ("steam", "coal", "pond"): {"evap_scale"}, ("steam", "gas", "pond"): {"evap_scale"}, ("steam", "oil", "pond"): {"evap_scale"},
-    ("steam", "nuclear", "pond"): {"evap_scale"}, ("cc", "gas", "pond"): {"evap_scale"},
-    ("steam", "coal", "once_through"): {"evap_scale"}, ("steam", "nuclear", "once_through"): {"evap_scale"}, ("steam", "gas", "once_through"): {"evap_scale"},
-    ("steam", "oil", "once_through"): {"evap_scale"}, ("cc", "gas", "once_through"): {"evap_scale", "rise_k"},
-    ("cc", "oil", "once_through"): {"evap_scale", "rise_k"}, ("cc", "oil", "tower"): {"tower_share"},
-}
+def test_nothing_is_solved_to_meet_a_published_factor():
+    for plant in PLANTS:
+        p = tp.parameters(*plant, 500.0, POND if plant[2] == "pond" else None)
+        assert (p["evap_scale"], p["coc"], p["rise_k"]) == (1.0, tp.DEFAULTS["coc"], tp.DEFAULTS["rise_k"])
+        assert p["process_gal_mwh"] == (tp.PROCESS_COAL if plant[:2] == ("steam", "coal") else 0.0)
 
 
-def test_the_design_terms_outside_their_ranges_are_these():
-    found = {}
-    for plant in PARITY:
-        cal = tp.parameters(*plant, 500.0, POND if plant[2] == "pond" else None)["calibration"]
-        out = {k for k, (_, _, _, inside) in cal.items() if not inside}
-        if out:
-            found[plant] = out
-    assert found == OUTSIDE
+def test_the_comparison_with_tier_1_is_the_reported_table():
+    """The balance at the design point against tier 1's factors (docs/methods/heat_ledger/tier1_comparison.csv; design 0026 has what each gap
+    means). Every case with a tier-1 row is in it, and a change on either side shows here."""
+    table = {(r["technology"], r["fuel"], r["cooling"]): r for r in _csv("tier1_comparison.csv")}
+    rows = tp.tier1_comparison()
+    assert len(rows) == len(table) == 24
+    for r in rows:
+        t = table[(r["technology"], r["fuel"], r["cooling"])]
+        for k in ("consumed", "withdrawn", "circulation", "tier1_consumed", "tier1_withdrawn"):
+            assert r[k] == pytest.approx(float(t[k]), abs=0.5), k
+        assert r["consumed_gap"] == pytest.approx(float(t["consumed_gap"]), abs=5e-4) and t["reason"]
 
 
-def test_physics_factors_leave_the_design_terms_alone():
-    p = tp.parameters("steam", "coal", "tower", 500.0, factors="physics")
-    assert p["evap_scale"] == 1.0 and p["coc"] == tp.DEFAULTS["coc"] and p["calibration"] == {}
+def test_the_design_point_is_the_plants_own_step():
+    """design_water is the BMI's step at the design point: the same water per MWh either way."""
+    for plant in (("steam", "coal", "tower"), ("steam", "nuclear", "once_through"), ("cc", "gas", "pond")):
+        m = _plant(*plant)
+        d = m._p["design"]
+        o = _step(m, **{T.DISPATCH: 500.0, T.TEMP: d["tdb"], T.RH: d["rh"], T.INTAKE_T: d["intake_c"], T.WIND: d["wind_ms"]})
+        per_mwh = lambda x: x * tp.GAL_MWH / o["power_plant__electric_power_output"]      # noqa: E731
+        dw = tp.design_water(m._p)
+        assert per_mwh(o["water_user_water__consumption_volume_flux"]) == pytest.approx(dw["consumed"], rel=1e-9)
+        assert per_mwh(o["water_user_water__withdrawal_volume_flux"]) == pytest.approx(dw["withdrawn"], rel=1e-9)
 
 
 def _tower(t, rh, **cfg):
@@ -167,13 +165,13 @@ def test_weather_sets_a_towers_split():
     by_rh = [_tower(30, rh, **base)["water_user_water__evaporation_volume_flux"] for rh in (20, 40, 60, 80, 95)]
     assert all(b < a for a, b in zip(by_rh, by_rh[1:]))
     # hot, very dry air: the share passes 1, the air is cooled, heat to air is negative, and the balances still close (test above)
-    assert _tower(40, 15, factors="physics", **base)["water_user__heat_to_air_power"] < 0
+    assert _tower(40, 15, **base)["water_user__heat_to_air_power"] < 0
 
 
 def test_the_split_runs_near_rutbergs_at_its_humidity():
     """At 60% relative humidity, where Rutberg's dry-bulb relation was fitted, the air-side balance runs 0.03-0.08 below it from 10 to 35 C
     (Rutberg's fit was for 40 C water coming in, hotter than this tower's)."""
-    p = tp.parameters("steam", "nuclear", "tower", 500.0, factors="physics")
+    p = tp.parameters("steam", "nuclear", "tower", 500.0)
     for t in (10, 15, 20, 25, 30, 35):
         gap = float(hr.evaporative_ratio(t)) - tp.tower_split(float(t), 60.0, p)[0]
         assert 0.02 < gap < 0.085, t
@@ -242,7 +240,7 @@ def test_the_once_through_limit_is_van_vliets_with_the_efficiency_held(beta):
     """van Vliet et al. 2012 SI Eq. 3b (Koch and Vogele 2009) is the water limit with the efficiency fixed: with beta 0, unlimited pumps and the
     design rise out of the way, the plant's available capacity is theirs. With beta on, it is lower by the efficiency term alone."""
     params = {"pump_margin": math.inf, "rise_k": 1e9, **({} if beta is None else {"beta": beta})}
-    p = tp.parameters("steam", "nuclear", "once_through", 1000.0, params, factors="physics")
+    p = tp.parameters("steam", "nuclear", "once_through", 1000.0, params)
     heat_per_mw = tp.energy(p, 1000.0, 1.0, 1.0, 1000.0)["cooling"] / 1000.0
     for t_w, river in ((26.0, 60.0), (29.0, 60.0), (30.0, 40.0)):
         r = tp.step(p, 1000.0, tp.conditions(p, 25.0, 60.0, t_w, river=river, permit_c=32.0))
@@ -260,10 +258,10 @@ def test_miaras_efficiency_loss_is_zero_to_20c_and_grows():
 
 def test_a_consumption_cap_on_a_tower_binds_harder_on_hot_dry_hours():
     m = _plant("steam", "nuclear", "tower")
-    mild = _step(m, **{T.DISPATCH: 500.0, T.TEMP: 15.0, T.RH: 70.0, T.CONSUMPTION_LIMIT: 0.3})
-    hot = _step(m, **{T.DISPATCH: 500.0, T.TEMP: 36.0, T.RH: 25.0, T.CONSUMPTION_LIMIT: 0.3})
+    mild = _step(m, **{T.DISPATCH: 500.0, T.TEMP: 15.0, T.RH: 70.0, T.CONSUMPTION_LIMIT: 0.25})
+    hot = _step(m, **{T.DISPATCH: 500.0, T.TEMP: 36.0, T.RH: 25.0, T.CONSUMPTION_LIMIT: 0.25})
     for o in (mild, hot):
-        assert o["water_user_water__consumption_volume_flux"] == pytest.approx(0.3, rel=1e-6)
+        assert o["water_user_water__consumption_volume_flux"] == pytest.approx(0.25, rel=1e-6)
     assert hot["power_plant__electric_power_output"] < mild["power_plant__electric_power_output"]
 
 
@@ -275,7 +273,9 @@ def test_dry_cooling_loses_capacity_past_the_back_pressure_alarm():
     assert all(b < a for a, b in zip(thermal, thermal[1:]))
     assert all(o["power_plant__curtailed_electric_power"] == 0.0 for o in rows)        # the air's limit is derating, not a water limit
     assert p["alarm_c"] - 44.0 < p["itd_k"]
-    assert rows[-1]["water_user_water__withdrawal_volume_flux"] == pytest.approx(rows[-1]["power_plant__electric_power_output"] * 2.0 / tp.GAL_MWH)
+    # dry: no cooling water, only coal's scrubber and boiler water
+    assert rows[-1]["water_user_water__withdrawal_volume_flux"] == pytest.approx(rows[-1]["power_plant__electric_power_output"] * tp.PROCESS_COAL
+                                                                               / tp.GAL_MWH)
 
 
 def test_a_pond_draws_down_under_a_limit_then_curtails():
@@ -298,7 +298,7 @@ def test_a_combustion_turbine_uses_no_water_and_sends_its_heat_up_the_stack():
 
 
 @pytest.mark.parametrize("cfg", [{"technology": "boiler"}, {"technology": "steam", "fuel": "hydrogen"}, {"technology": "ct", "cooling": "tower"},
-                                 {"technology": "steam", "cooling": "pond"}, {"parameters": {"bogus": 1.0}}, {"factors": "both"},
+                                 {"technology": "steam", "cooling": "pond"}, {"parameters": {"bogus": 1.0}},
                                  {"capacity_mw": 0}, {"humidity": "dew"}])
 def test_bad_configurations_raise(cfg):
     with pytest.raises(ValueError):

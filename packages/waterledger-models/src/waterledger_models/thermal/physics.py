@@ -51,11 +51,9 @@ heat to the water, and heat to air is negative. At 60% relative humidity, the hu
 package's other towers use, heat_rejection), it runs 0.03-0.08 below that relation from 10 to 35 C: Rutberg's fit was for 40 C water coming
 in, hotter than this tower's at those temperatures.
 
-**The design point and tier 1.** At the design conditions (DESIGN), a plant's water per MWh equals the factor tier 1 uses for its
-technology and cooling (TIER1). One term per role is solved for it, and nothing else moves (design_point): the scale on the cooling's
-evaporative share, the tower's cycles of concentration, the once-through rise, and non-cooling water for dry cooling. Each solved value is
-checked against its plausible range, and values outside it are reported (`p["calibration"]`), never hidden. `factors: physics` leaves them at
-the defaults instead.
+**The balance wins over published factors** (Andrew, Dec 3). The plant runs on the fleet's operating heat rates (HEAT_RATE) and its sourced
+physics; no term is solved to hit a published factor. Its water per MWh at the design conditions (DESIGN) is set beside tier 1's factor for its
+technology and cooling (TIER1) by tier1_comparison(), with the gap; design 0026 gives the likely reason for each.
 
 All values are per step, at the step's rates: MW and m3 s-1. Sources: SOURCES and the comments; [A] marks an assumption.
 """
@@ -84,11 +82,14 @@ FUELS = {"steam": ("coal", "gas", "oil", "nuclear"), "cc": ("gas", "oil"), "ct":
 COOLING = {"steam": ("once_through", "tower", "pond", "dry"), "cc": ("once_through", "tower", "pond", "dry"), "ct": ("none",),
            "engine": ("dry", "tower")}
 
-# Net heat rate at full load, Btu/kWh HHV: EIA Electric Power Annual 2023, Table 8.2, average tested heat rates by prime mover and energy source,
-# 2023. HHV: EIA's thermal factors are gross (Monthly Energy Review, Appendix A).
-HEAT_RATE = {("steam", "coal"): 10020.0, ("steam", "gas"): 10285.0, ("steam", "oil"): 10314.0, ("steam", "nuclear"): 10452.0,
-             ("cc", "gas"): 7549.0, ("cc", "oil"): 9696.0, ("ct", "gas"): 11010.0, ("ct", "oil"): 13088.0,
-             ("engine", "gas"): 8900.0, ("engine", "oil"): 10506.0}
+# Net heat rate, Btu/kWh HHV: the fleet's average operating heat rate in 2024, fuel for electricity over net generation by prime mover and fuel,
+# EIA-923 2024 Page 1, utilities and independent power producers without combined heat and power, the basis of EIA's Electric Power Annual
+# Table 8.1 (docs/methods/heat_ledger/fleet_heat_rates.py; a test holds the two equal). By fuel it gives Table 8.1's 2023 values within 2%.
+# HHV: EIA's thermal factors are gross (Monthly Energy Review, Appendix A). It is the fleet's rate as run, part load included; the plant takes
+# it as its full-load rate, and a turbine's or engine's part-load term (gas.physics) adds to it [A]. The combined cycle on oil rests on 1.4 TWh.
+HEAT_RATE = {("steam", "coal"): 10775.0, ("steam", "gas"): 11103.0, ("steam", "oil"): 11421.0, ("steam", "nuclear"): 10445.0,
+             ("cc", "gas"): 7168.0, ("cc", "oil"): 8638.0, ("ct", "gas"): 11352.0, ("ct", "oil"): 13544.0,
+             ("engine", "gas"): 9394.0, ("engine", "oil"): 10227.0}
 # Share of fuel heat lost before the condenser and the busbar. Steam boilers: stack loss (1 - boiler efficiency; USGS SIR 2013-5188 Table 3,
 # p. 20: bituminous 89.0%, natural gas 86.0%, residual oil 89.2%) plus equipment loss, 2% of total heat (Eq. 2, p. 18). Nuclear has no stack,
 # only the 2%. A combined cycle's is NETL B31A's: 1 - (condenser 390.6 + gross 740) / 1,354.9 MW HHV (Rev. 4a, Exhibits 5-9 and 5-16).
@@ -118,10 +119,10 @@ DEFAULTS = {
     "drift": 0.000125,           # tower: drift over circulating flow (heat_rejection.EQUIPMENT's central: EPA WaterSense, AP-42 13.4)
     "itd_k": 25.0,               # dry: condensing temperature above the dry-bulb at design (Maulbetsch and DiFilippo 2006, p. 14)
     "alarm_c": ALARM_C,          # dry: condensing temperature at the back-pressure alarm (EPRI 1007688)
-    "evap_scale": 1.0,           # scale on the cooling's evaporative share; solved at the design point from tier 1 (design_point)
-    "coc": 4.5,                  # tower: cycles of concentration (Miara et al. 2017 SI: 4.5, range 2-10); solved from tier 1
-    "rise_k": 10.0,              # once-through and pond: the condenser's design rise, K [A]; once-through's solved from tier 1
-    "process_gal_mwh": 0.0,      # non-cooling consumption, gal/MWh: coal steam 66.7 (SOURCES), others 0, dry's solved from tier 1
+    "evap_scale": 1.0,           # scale on the cooling's evaporative share [A: 1, the physics as sourced]
+    "coc": 4.5,                  # tower: cycles of concentration (Miara et al. 2017 SI: 4.5, range 2-10)
+    "rise_k": 10.0,              # once-through and pond: the condenser's design rise, K [A]
+    "process_gal_mwh": 0.0,      # non-cooling consumption, gal/MWh: coal steam 66.7 (SOURCES), others 0
     "pond_coc": 4.0,             # pond: cycles of concentration it is held to (ponds.physics default) [A]
     "pond_min_share": 0.3,       # pond: lowest workable volume over the operating volume (ponds.physics default) [A]
     "area_m2": math.nan,         # pond: surface area, m2 (required for a pond)
@@ -133,14 +134,13 @@ DEFAULTS = {
     "permit_rise_k": math.inf,   # once-through: permitted rise of the outfall over the intake, K [A: a permit's; none by default]
     "wind_ms": 10.0 / ot.MPH_PER_MS,   # once-through and pond: wind when none is set (once_through.RANGES' middle, 10 mph)
 }
-PROCESS_COAL = 57.5 + 9.2               # gal/MWh: FGD makeup and boiler makeup, NETL Baseline Rev. 4a B11A (Exhibit 4-24)
+PROCESS_COAL = 57.5 + 9.2               # gal/MWh: FGD makeup and boiler makeup, NETL Baseline Rev. 4a B11A (Exhibit 4-24); not cooling, so dry too
 # The design point: ISO air, the reference NETL's balances and gas.physics' NETL check use; intake water at the air's temperature [A]; full load.
 DESIGN = {"tdb": 15.0, "rh": 60.0, "intake_c": 15.0, "wind_ms": 10.0 / ot.MPH_PER_MS}
 
-# Tier 1's factors by technology and cooling, gal/MWh (consumed, withdrawn): Macknick et al. 2012 medians (Table 2 consumption, Table 3
-# withdrawal), exactly as tier 1 fills and checks with them (docs/methods/power_water/states.py, MK; a test holds the two equal). Steam on oil
-# takes the gas steam row, as tier 1 maps petroleum; a combined cycle on oil the gas one's. The dry rows for steam are tier 1's [A]. Turbines
-# and engines have no row (Macknick et al. have none), so they keep their physics.
+# The published factors by technology and cooling that tier 1 has used, gal/MWh (consumed, withdrawn): Macknick et al. 2012 medians (Table 2
+# consumption, Table 3 withdrawal), for the comparison (tier1_comparison). Steam on oil takes the gas steam row, as tier 1 maps petroleum; a
+# combined cycle on oil the gas one's. The dry rows for steam are tier 1's [A]. Turbines and engines have no row (Macknick et al. have none).
 TIER1 = {
     ("nuclear", "once"): (269, 44350), ("nuclear", "tower"): (672, 1101), ("nuclear", "pond"): (610, 7050),
     ("coal", "once"): (250, 36350), ("coal", "tower"): (687, 1005), ("coal", "pond"): (545, 12225),
@@ -148,16 +148,9 @@ TIER1 = {
     ("gas_steam", "once"): (240, 35000), ("gas_steam", "tower"): (826, 1203), ("gas_steam", "pond"): (545, 12225),
     ("coal", "dry"): (2, 2), ("gas_steam", "dry"): (2, 2), ("nuclear", "dry"): (2, 2),
 }
-# Plausible ranges for the solved design terms. A solved value outside its range is reported (p["calibration"]), not changed.
-PLAUSIBLE = {
-    "evap_scale_once": (0.79, 1.21),     # USGS's error on the evaporative share of returned heat (SIR 2013-5188 p. 29; once_through.RANGES)
-    "tower_share": (0.5, 1.0),           # a tower's latent share at ISO with the scale: at most 1, heat to air not negative at 15 C [A]
-    "coc": (2.0, 10.0),                  # Miara et al. 2017 SI
-    "rise_k": (5.0, 15.0),               # a condenser's design rise [A]
-}
 
 SOURCES = {
-    "heat_rate": "EIA Electric Power Annual 2023, Table 8.2 (tested, by prime mover and energy source)",
+    "heat_rate": "EIA-923 2024 Page 1, fuel for electricity over net generation by prime mover and fuel, sectors 1-2 (EIA EPA Table 8.1's basis)",
     "stack_share": "USGS SIR 2013-5188 (Diehl et al.), Table 3 boiler efficiencies and Eq. 2 equipment loss; NETL Baseline Rev. 4a B31A",
     "aux_share": "NETL Baseline Rev. 4a B11A and B31A; gas.physics; others [A]",
     "beta": "Durmayaz and Sogut 2006; Attia 2015 (nuclear); Henry and Pratson 2016 via Meng and Sanders 2019 (fossil) [A within it]",
@@ -166,7 +159,7 @@ SOURCES = {
     "forced_evaporation": "USGS SIR 2013-5188 Eqs. 10-20, Ward (1980) wind function (once_through)",
     "process_water": "NETL Baseline Rev. 4a Exhibit 4-24 (B11A: FGD 57.5, boiler makeup 9.2 gal/MWh); NETL DOE/NETL-402/080108 Fig. 4-2",
     "dry_limit": "EPRI 1007688 (2005) pp. 3-3, 3-4; Maulbetsch and DiFilippo 2006 p. 14",
-    "tier1": "Macknick et al. 2012 Tables 2 and 3 medians, as tier 1 uses them (docs/methods/power_water/states.py MK)",
+    "tier1": "Macknick et al. 2012 Tables 2 and 3 medians (docs/methods/power_water/states.py MK), for comparison only",
 }
 
 
@@ -239,20 +232,17 @@ def tier1_key(technology, fuel, cooling):
     return key if key in TIER1 else None
 
 
-def parameters(technology, fuel, cooling, capacity_mw, given=None, factors="tier1"):
-    """A plant's parameters: the sourced and assumed defaults, gas.physics' air-side relations for turbines and engines, the overrides in
-    `given` (a `design` dict among them replaces DESIGN's values), and with factors="tier1" the design point solved from TIER1 where the plant
-    has a row (design_point). Overrides of a solved term win over the solve."""
+def parameters(technology, fuel, cooling, capacity_mw, given=None):
+    """A plant's parameters: the sourced and assumed defaults, gas.physics' air-side relations for turbines and engines, and the overrides in
+    `given` (a `design` dict among them replaces DESIGN's values)."""
     check(technology, fuel, cooling)
-    if factors not in ("tier1", "physics"):
-        raise ValueError("factors must be 'tier1' or 'physics'")
     given = dict(given or {})
     design = {**DESIGN, **(given.pop("design", None) or {})}
     p = {**DEFAULTS, "technology": technology, "fuel": fuel, "cooling": cooling, "capacity_mw": float(capacity_mw),
          "heat_rate": HEAT_RATE[(technology, fuel)], "aux_share": AUX_SHARE[(technology, fuel)],
          "stack_share": STACK_SHARE["cc" if technology == "cc" else fuel], "steam_share": steam_share(technology, cooling),
          "beta": BETA[fuel] if technology == "steam" else BETA["gas"],
-         "process_gal_mwh": PROCESS_COAL if (technology, fuel) == ("steam", "coal") and cooling != "dry" else 0.0,
+         "process_gal_mwh": PROCESS_COAL if (technology, fuel) == ("steam", "coal") else 0.0,
          "flow_design": math.inf}
     if technology in ("cc", "ct", "engine"):
         g = gp.central_parameters(technology, gp.DESIGNS[technology][0])
@@ -268,13 +258,6 @@ def parameters(technology, fuel, cooling, capacity_mw, given=None, factors="tier
     p["design"] = design
     twb = float(hr.wet_bulb(np.array([design["tdb"]]), np.array([design["rh"]]))[0])
     p["t_design"] = design["intake_c"] if cooling in ("once_through", "pond") else (twb + p["approach_k"] if cooling == "tower" else design["tdb"])
-    p["calibration"] = {}
-    key = tier1_key(technology, fuel, cooling) if factors == "tier1" else None
-    if key is not None:
-        for k, v in design_point(p, *TIER1[key]).items():
-            if k not in given:
-                p[k] = v
-        p["calibration"] = "pending"
     # the condenser's heat and flow at design, full load: dry cooling's limit and the circulating pumps scale from them
     w = conditions(p, design["tdb"], design["rh"], design["intake_c"], wind_ms=design["wind_ms"])
     q = energy(p, p["capacity_mw"], 1.0, 1.0, p["capacity_mw"])["cooling"]
@@ -282,55 +265,40 @@ def parameters(technology, fuel, cooling, capacity_mw, given=None, factors="tier
     p["flow_design"] = q * 1e6 / (RHO * CP * p["rise_k"])
     if cooling == "pond":                     # the pond at design runs above its natural temperature: that is its design medium
         p["t_design"] = _medium(p, w, q)
-    p["calibration"] = _check_calibration(p, w) if p["calibration"] == "pending" else {}
     return p
 
 
-def design_point(p, consumed, withdrawn):
-    """The terms that make the plant's water per MWh at the design point equal tier 1's (module docstring): {name: value}. p must hold the
-    design (parameters does this)."""
+def design_water(p):
+    """The plant's water per MWh at full load at its design point, gal/MWh: {"consumed", "withdrawn", "circulation", "share"} (share: the
+    cooling's latent share of its heat)."""
     d = p["design"]
-    base = {**p, "evap_scale": 1.0}
-    w = conditions(base, d["tdb"], d["rh"], d["intake_c"], wind_ms=d["wind_ms"])
-    e = energy(base, base["capacity_mw"], 1.0, 1.0, base["capacity_mw"])
-    per_mw = lambda m3s: m3s * GAL_MWH / base["capacity_mw"]      # noqa: E731
-    c = base["cooling"]
-    if c == "dry":
-        return {"process_gal_mwh": float(consumed)}
-    o = cool(base, e["cooling"], w)
-    process = base["process_gal_mwh"]
-    evap, drift = per_mw(o["evaporation"]), per_mw(o["drift"])
-    scale = (consumed - process - drift) / evap
-    out = {"evap_scale": scale}
-    if c == "tower":
-        tower = withdrawn - process
-        evap_s = evap * scale
-        out["coc"] = tower / (tower - evap_s)
-    elif c == "once_through":
-        out["rise_k"] = e["cooling"] * 1e6 / (RHO * CP * (withdrawn - process) / GAL_MWH * base["capacity_mw"])
-    return out
+    w = conditions(p, d["tdb"], d["rh"], d["intake_c"], wind_ms=d["wind_ms"])
+    r = step(p, p["capacity_mw"], w)
+    per_mwh = lambda m3s: m3s * GAL_MWH / r["output"]      # noqa: E731
+    return {"consumed": per_mwh(r["consumption"]), "withdrawn": per_mwh(r["withdrawal"]), "circulation": per_mwh(r["circulation"]),
+            "share": r["share"]}
 
 
-def _check_calibration(p, w):
-    """Each solved term with its range, and whether it is inside: {name: (value, low, high, inside)}."""
-    key = tier1_key(p["technology"], p["fuel"], p["cooling"])
-    if key is None or p["cooling"] == "dry":
-        return {}
-    out = {}
-    c = p["cooling"]
-    if c == "tower":
-        share = w["split"] * p["evap_scale"]
-        lo, hi = PLAUSIBLE["tower_share"]
-        out["tower_share"] = (share, lo, hi, lo <= share <= hi)
-        lo, hi = PLAUSIBLE["coc"]
-        out["coc"] = (p["coc"], lo, hi, lo <= p["coc"] <= hi)
-    else:
-        lo, hi = PLAUSIBLE["evap_scale_once"]
-        out["evap_scale"] = (float(p["evap_scale"]), lo, hi, bool(lo <= p["evap_scale"] <= hi))
-        if c == "once_through":
-            lo, hi = PLAUSIBLE["rise_k"]
-            out["rise_k"] = (p["rise_k"], lo, hi, lo <= p["rise_k"] <= hi)
-    return out
+def tier1_comparison(pond=None):
+    """Each plant with a tier-1 row, its balance at the design point beside the published factor: a list of dicts with technology, fuel,
+    cooling, consumed and withdrawn (the balance), circulation (the condenser's flow), share (the cooling's latent share), tier1_consumed and
+    tier1_withdrawn, and the gaps (balance over factor, minus 1). A pond's withdrawal is its makeup; tier 1's pond factors mix plants that
+    report makeup with plants that report circulation (design 0026), so the circulation is given beside it. `pond` sets the pond's area and
+    depth (default 4 km2, 4 m; its forced evaporation doesn't depend on them at the design point's natural temperature)."""
+    rows = []
+    for t in TECHNOLOGIES:
+        for f in FUELS[t]:
+            for c in COOLING[t]:
+                key = tier1_key(t, f, c)
+                if key is None:
+                    continue
+                p = parameters(t, f, c, 500.0, (pond or {"area_m2": 4e6, "depth_m": 4.0}) if c == "pond" else None)
+                d = design_water(p)
+                tc, tw = TIER1[key]
+                rows.append({"technology": t, "fuel": f, "cooling": c, "consumed": d["consumed"], "withdrawn": d["withdrawn"],
+                             "circulation": d["circulation"], "share": d["share"], "tier1_consumed": float(tc), "tier1_withdrawn": float(tw),
+                             "consumed_gap": d["consumed"] / tc - 1.0, "withdrawn_gap": d["withdrawn"] / tw - 1.0})
+    return rows
 
 
 def conditions(p, tdb, rh, intake_c, river=math.inf, wind_ms=None, volume=None, dt=3600.0, permit_c=math.inf, withdrawal_limit=math.inf,

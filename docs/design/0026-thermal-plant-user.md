@@ -80,7 +80,8 @@ receives. T_water is:
 
    One term has both effects. At part load the plant burns more fuel per MWh and rejects more heat. At full fuel it makes less.
 3. **Fuel and heat.**
-   - fuel = net × heat rate / the efficiency factor. Heat rates are EIA Electric Power Annual 2023 Table 8.2, tested by prime mover and fuel.
+   - fuel = net × heat rate / the efficiency factor. Heat rates are the fleet's 2024 operating rates by prime mover and fuel (EIA-923;
+     "The balance against tier 1's factors" below).
    - Stack and other losses are a share of fuel:
      - steam: 1 − boiler efficiency + 2% equipment loss (USGS SIR 2013-5188 Table 3 and Eq. 2): coal 0.13, gas 0.16, oil 0.128, nuclear 0.02;
      - combined cycle: NETL B31A's 0.166.
@@ -140,12 +141,12 @@ Predictions were written before building, in the shared notes, `p2-predictions.m
 
 | Piece | Predicted | Result |
 |---|---|---|
-| Weather sets the split | hotter or drier: more evaporation, less heat to air; humid: the reverse; share past 1 in hot dry air | **As predicted.** Nuclear tower with physics factors at 15 C/60%: 0.74. With tier 1's scale it is 0.876 at 15 C/60%, 0.95 at 30 C/90%, 1.12 at 30 C/30% (heat to air −109 MW of 500), and 1.26 at 38 C/20%. Consumption runs 517-976 gal/MWh from 0 C/80% to 38 C/20%. Against Rutberg the scratch estimate was "within 0.05"; the built relation runs 0.03-0.08 below it (the exit air's latent heat at its temperature; Rutberg's hot inlet water). |
+| Weather sets the split | hotter or drier: more evaporation, less heat to air; humid: the reverse; share past 1 in hot dry air | **As predicted.** Nuclear tower at 15 C/60%: 0.74. With the scale tier 1's factor needed (since removed) it was 0.876 at 15 C/60%, 0.95 at 30 C/90%, 1.12 at 30 C/30% (heat to air −109 MW of 500), and 1.26 at 38 C/20%. Consumption runs 517-976 gal/MWh from 0 C/80% to 38 C/20%. Against Rutberg the scratch estimate was "within 0.05"; the built relation runs 0.03-0.08 below it (the exit air's latent heat at its temperature; Rutberg's hot inlet water). |
 | Warm water costs efficiency | lower efficiency, more fuel and heat per MWh, less capacity; small against a tower's split | **Direction as predicted; size not.** Nuclear once-through from 15 to 25 C intake: efficiency 0.955, heat to water per MWh 1.96 → 2.10, capacity 1000 → 955 MW, booked as derating. On a nuclear tower at 450 MW from 15 to 30 C at 60% RH, the split adds 128 gal/MWh and the efficiency term 79 more (672 → 800 → 879). The efficiency term isn't small: it is about 60% of the split's effect (decision 2). |
 | Water limits power | river, caps and permit cut capacity; once-through falls to zero at the permit; a tower cap binds harder on hot dry hours | **As predicted.** Half the river flow at the bound rise gives half the output. Capacity reaches 0 at the permit temperature. Under a consumption cap a tower makes less on a hot dry hour than a mild one. A pond draws down to 30% under a limit, then curtails. |
 | The two compound | capacity falls faster than either alone | **As predicted.** Nuclear once-through under a 32 C permit: 650 MW at 25 C and 364 at 28 C, against 697 and 398 with the efficiency held. |
 | van Vliet's curve | reproduced with the efficiency term off; lower with it on | **As predicted, exactly.** With β = 0, unlimited pumps and the design rise out of the way, available capacity equals van Vliet et al.'s Eq. 3b to 1e-9. With β on, it is lower. |
-| Factor parity | holds; coal towers may need non-cooling water the heat can't drive | **Holds by construction, and the coal tower was the tip of it.** See the next section: 15 of 24 tier-1 cases need a term outside its plausible range. |
+| Factor parity | holds; coal towers may need non-cooling water the heat can't drive | **Held by construction at first, with 15 of 24 tier-1 cases needing a term outside its plausible range.** Andrew decided the balance wins (Dec 3): parity is now a reported comparison. See "The balance against tier 1's factors". |
 | Campus models | latent tie within 1%; electricity ≠ heat by the outside air; the lake counted twice | **As predicted, with one more**: in freezing hours, towers are 3% off. See "Across the models". |
 
 ## How the derating curves relate, so nothing is counted twice
@@ -172,62 +173,76 @@ efficiency term. Here they are explicit, and separate.
   output, and the dispatch is their sum with the output. The available capacity for the next window has both in. The capacity before
   water limits is reported beside it, so a reader can split them.
 
-## Factor parity: what tier 1 asks of the physics
+## The balance against tier 1's factors (Andrew, Dec 3: the balance wins)
 
-At the design point the plant's water per MWh equals tier 1's factor for its technology and cooling. Tier 1 fills and checks with the
-Macknick et al. 2012 medians (`docs/methods/power_water/states.py`, `MK`). `thermal.physics.TIER1` copies them, and a test holds the two
-equal.
+Built first with one term per role solved to meet tier 1's factor at the design point, 15 of 24 cases needed a term outside its plausible
+range. Andrew decided (Dec 3) that the balance wins over the published factors. So nothing is solved: the plant runs on the fleet's real
+efficiency and its sourced physics, and its water per MWh at the design point is reported beside the factor, with the gap and its likely
+reason. `physics.tier1_comparison()` gives the table, `docs/methods/heat_ledger/tier1_comparison.py` writes it to `tier1_comparison.csv` with
+the reasons in full, and a test holds the plant to it.
 
-The design point is ISO air (15 C, 60% RH; NETL's and `gas.physics`' reference), intake water at 15 C [A], 10 mph wind and full load.
-One term per role is solved for the factor, and nothing else moves:
+**Fleet efficiency.** Heat rates are the fleet's 2024 average operating rates by prime mover and fuel: fuel for electricity over net
+generation, EIA-923 Page 1, utilities and independent producers without combined heat and power, which is the basis of EIA's Electric Power
+Annual Table 8.1 (`docs/methods/heat_ledger/fleet_heat_rates.py`). By fuel they come within 2% of Table 8.1's 2023 values (coal 10,777 against
+10,745; gas 7,754 against 7,721; nuclear 10,445 against 10,452). EIA publishes no operating rate by prime mover, so this is computed. The
+rate is the fleet's as run, part load included, and the plant takes it as its full-load rate [A].
 
-| Role | Solved term | Plausible range |
-|---|---|---|
-| consumption, tower | scale on the latent share | the share × scale between 0.5 and 1 at the design point [A] |
-| consumption, once-through and pond | scale on the evaporative share | 0.79-1.21 (USGS's error, SIR 2013-5188 p. 29) |
-| withdrawal, tower | cycles of concentration | 2-10 (Miara et al. 2017 SI) |
-| withdrawal, once-through | design rise | 5-15 K [A] |
-| consumption, dry | non-cooling water | none |
+| Btu/kWh | Steam coal | Steam gas | Steam oil | Nuclear | CC gas | CC oil | CT gas | CT oil | Engine gas | Engine oil |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Fleet, operating, 2024 (now) | 10,775 | 11,103 | 11,421 | 10,445 | 7,168 | 8,638 | 11,352 | 13,544 | 9,394 | 10,227 |
+| Tested, EPA Table 8.2, 2023 (before) | 10,020 | 10,285 | 10,314 | 10,452 | 7,549 | 9,696 | 11,010 | 13,088 | 8,900 | 10,506 |
 
-A test holds parity for every tier-1 case. It holds the pond's on consumption only: tier 1's pond withdrawal counts the water drawn through
-the condenser from the pond, which here is `circulation`, while the withdrawal is the makeup (decision 3). Another test holds the exact list
-of solved terms outside their ranges, so any change on either side shows. `factors: physics` keeps the defaults instead, and the plant then
-runs on its sourced physics alone.
+The combined cycle on oil rests on 1.4 TWh. Coal's non-cooling water (66.7 gal/MWh, NETL B11A) now goes with every coal plant, dry ones too:
+it was left off dry cooling only so the dry term could be solved.
 
-What the physics gives against tier 1 at the design point (gal/MWh consumed / withdrawn), and the solved terms (outside their range in bold):
+**Predicted, then run** (shared notes, `p2b-predictions.md`):
+- Heat rates: coal up 5-8% (**+7.5%**), gas steam up 10-25% (**+8%**), oil steam up 20-40% (**+11%**), combustion turbine up 3-8% (**+3%**),
+  nuclear unchanged (**−0.1%**). Combined cycle up 1-3%: **wrong direction, −5%**. The tested average weights every unit's capacity; the
+  operating rate weights generation, which the newest, most efficient units carry. Engines "about the same": **+6%**.
+- Water per MWh moves with the condenser heat: coal **+11%** (predicted +11%), gas steam **+13%** (predicted +20-40%), nuclear **0**, combined
+  cycle **−11%** (predicted +3%).
+- Towers: the gap to tier 1 shrinks for coal (500 → 556 against 687) and gas steam (435 → 493 against 826), as predicted. The combined cycle
+  tower now agrees (240 → 213 against 205); predicted to stay above.
+- Once-through: the balance's consumption was already above tier 1's, and the gap grows for coal and gas steam, as predicted.
 
-| Plant | Tier 1 | Physics | Solved |
-|---|---|---|---|
-| coal steam, tower | 687 / 1,005 | 500 / 619 | **share 1.06**, cycles 2.91 |
-| gas steam, tower | 826 / 1,203 | 435 / 554 | **share 1.41**, cycles 3.16 |
-| nuclear, tower | 672 / 1,101 | 568 / 723 | share 0.88, cycles 2.53 |
-| combined cycle, tower | 205 / 255 | 240 / 305 | share 0.63, cycles 4.87 |
-| coal steam, once-through | 250 / 36,350 | 372 / 34,081 | **scale 0.60**, rise 9.4 K |
-| gas steam, once-through | 240 / 35,000 | 306 / 34,102 | **scale 0.78**, rise 9.7 K |
-| nuclear, once-through | 269 / 44,350 | 400 / 44,535 | **scale 0.67**, rise 10.0 K |
-| combined cycle, once-through | 100 / 11,380 | 169 / 18,798 | **scale 0.59**, **rise 16.5 K** |
-| coal steam, pond | 545 / 12,225 | 374 / 476 | **scale 1.56** |
-| gas steam, pond | 545 / 12,225 | 308 / 410 | **scale 1.77** |
-| nuclear, pond | 610 / 7,050 | 402 / 537 | **scale 1.52** |
-| combined cycle, pond | 240 / 5,950 | 169 / 226 | **scale 1.42** |
-| any, dry | 2 / 2 | 0 / 0 | non-cooling water 2 |
+At the design point (ISO air, 15 C / 60%; intake 15 C; 10 mph; full load), gal/MWh:
 
-Oil steam takes the gas steam row, and oil combined cycles the gas one's, as tier 1 maps them. Those cases are also outside their ranges
-(steam: the same terms; combined cycle on a tower at share 0.38, and on once-through at scale 0.36 and rise 27 K).
+| Plant | Cooling | Consumed: balance / factor (gap) | Withdrawn: balance / factor (gap) | Likely reason |
+|---|---|---|---|---|
+| coal steam | once-through | 411 / 250 (+64%) | 38,454 / 36,350 (+6%) | downstream evaporation left out of reports |
+| coal steam | tower | 556 / 687 (-19%) | 690 / 1,005 (-31%) | within the heat (share 0.94 meets it); above Macknick's own subcritical and supercritical rows |
+| coal steam | pond | 413 / 545 (-24%) | 529 / 12,225 (-96%); circulation 38,388 | natural evaporation in the factor; withdrawal mixes makeup and circulation |
+| coal steam | dry | 67 / 2 (+3235%) | 67 / 2 (+3235%) | NGCC's dry row copied [A]; coal's scrubber water in the balance |
+| gas steam | once-through | 347 / 240 (+45%) | 38,677 / 35,000 (+10%) | downstream evaporation left out of reports |
+| gas steam | tower | 493 / 826 (-40%) | 628 / 1,203 (-48%) | **beyond the heat**: needs a latent share of 1.24 |
+| gas steam | pond | 349 / 545 (-36%) | 466 / 12,225 (-96%); circulation 38,677 | natural evaporation in the factor; withdrawal mixes makeup and circulation |
+| gas steam | dry | 0 / 2 (-100%) | 0 / 2 (-100%) | NGCC's dry row copied [A] |
+| oil steam | once-through | 385 / 240 (+60%) | 42,889 / 35,000 (+22%) | downstream evaporation left out of reports |
+| oil steam | tower | 547 / 826 (-34%) | 696 / 1,203 (-42%) | **beyond the heat** (gas steam's row) |
+| oil steam | pond | 388 / 545 (-29%) | 517 / 12,225 (-96%); circulation 42,889 | natural evaporation in the factor; withdrawal mixes makeup and circulation |
+| oil steam | dry | 0 / 2 (-100%) | 0 / 2 (-100%) | NGCC's dry row copied [A] |
+| nuclear | once-through | 399 / 269 (+48%) | 44,489 / 44,350 (+0%) | downstream evaporation left out of reports |
+| nuclear | tower | 567 / 672 (-16%) | 722 / 1,101 (-34%) | within the heat (share 0.88): warmer, drier sites than ISO |
+| nuclear | pond | 402 / 610 (-34%) | 536 / 7,050 (-92%); circulation 44,489 | natural evaporation in the factor; withdrawal mixes makeup and circulation |
+| nuclear | dry | 0 / 2 (-100%) | 0 / 2 (-100%) | NGCC's dry row copied [A] |
+| combined cycle, gas | once-through | 150 / 100 (+50%) | 16,681 / 11,380 (+47%) | downstream evaporation left out of reports; withdrawal implies a 15 K rise |
+| combined cycle, gas | tower | 213 / 205 (+4%) | 271 / 255 (+6%) | agrees |
+| combined cycle, gas | pond | 150 / 240 (-37%) | 200 / 5,950 (-97%); circulation 16,681 | natural evaporation in the factor; withdrawal mixes makeup and circulation |
+| combined cycle, gas | dry | 0 / 2 (-100%) | 0 / 2 (-100%) | NGCC's dry row copied [A] |
+| combined cycle, oil | once-through | 223 / 100 (+123%) | 24,849 / 11,380 (+118%) | downstream evaporation left out of reports |
+| combined cycle, oil | tower | 317 / 205 (+55%) | 403 / 255 (+58%) | oil CC on the gas row; 1.4 TWh heat rate |
+| combined cycle, oil | pond | 224 / 240 (-7%) | 299 / 5,950 (-95%); circulation 24,849 | natural evaporation in the factor; withdrawal mixes makeup and circulation |
+| combined cycle, oil | dry | 0 / 2 (-100%) | 0 / 2 (-100%) | NGCC's dry row copied [A] |
 
 What this says:
-- **Towers.**
-  - Coal and gas steam towers in tier 1 evaporate more water than their condenser heat can drive at ISO. Coal needs a latent share of
-    1.06 even after NETL's 66.7 gal/MWh of scrubber and boiler water. Gas steam needs 1.41.
-  - Macknick's own subcritical and supercritical coal rows (479 and 493 consumed) sit near this physics. The generic row tier 1 uses (687)
-    does not, and Macknick et al. note their sources include FGD water inconsistently (p. 4).
-  - The nuclear and combined cycle towers fit.
-- **Once-through.** Tier 1 consumes less than USGS's forced evaporation gives at 15 C and 10 mph: scales 0.59-0.78, below USGS's 0.79
-  floor. The combined cycle's withdrawal also implies a 16.5 K rise.
-- **Ponds.** Tier 1 consumes 1.4-1.8 times the plant's forced evaporation. That fits tier 1 counting all of a pond's evaporation,
-  natural and forced, as Andrew decided for `CoolingPondBmi` (Nov 26). Here the plant books only what its heat drives (decision 3).
-- **The scaled share is fixed, then moves with the weather.** A nuclear tower at tier 1's factor passes a share of 1 on warm hours (1.03
-  at 30 C/60%). With `factors: physics` it is 0.87 there.
+- **One published factor breaks the energy balance**: the gas steam tower (and oil steam, which tier 1 maps to it). 826 gal/MWh needs a latent
+  share of 1.24 at ISO: more evaporation than the condenser heat at the fleet's heat rate drives. The coal tower factor no longer breaks it
+  at the fleet heat rate (share 0.94 against 1.06 at the tested rate), though it still sits well above Macknick's own subcritical (479) and
+  supercritical (493) rows.
+- **The others are inside the heat**, and differ for reasons of accounting: ponds' factors count natural evaporation; once-through factors
+  come from reports that often leave out downstream evaporation; tower withdrawals reflect lower cycles than 4.5.
+- Tier 1 itself uses these factors only where a plant's report is flagged or missing, and for the bottom-up range and the coal and nuclear
+  options (`states.py`, `fuels.py`). Step 2 (below) checks tier 1's own numbers against the balance.
 
 ## Across the models: the same ties on the campus cooling models
 
@@ -262,20 +277,15 @@ What the ledger needs from this:
 
 ## Decisions for Andrew
 
-1. **Parity against Macknick's generic medians.** Parity holds by construction, but 15 of 24 tier-1 cases need a solved term outside its
-   range. The most telling is the coal tower, which needs a latent share above 1 at ISO. Options:
-   - (a) keep parity on tier 1's table as is (built);
-   - (b) move tier 1's coal tower fill to Macknick's subcritical or supercritical rows (479/587, 493/634). That is a change to tier 1's
-     tables and its estimates;
-   - (c) define the design point at the cooling system's rating conditions (warmer), where the tower cases come closer: nuclear 675
-     consumed against 672 at 30 C/60%.
+1. **Parity against Macknick's generic medians. Decided (Andrew, Dec 3): the balance wins.** Nothing is solved to meet a published factor;
+   the plant runs on the fleet's operating heat rates, and the comparison is reported (above). Tier 1's own factors are checked against the
+   balance in step 2.
 2. **The efficiency term.** β 0.45%/K (nuclear) and 0.25%/K (fossil), linear, on the medium above design. Miara's TP2M is steeper.
    Henry and Pratson measured almost no wet-bulb effect on recirculating fossil units (−0.06 to +0.04 points per C). Should towers carry a
    smaller β?
 3. **Ponds.** The plant books only its forced evaporation, so that its latent heat comes from its fuel. `CoolingPondBmi` books all of it
    (Nov 26). For a pond plant in a coupled run, should Basin Ledger feed this plant's condenser heat to a `CoolingPondBmi` (all the
-   evaporation, storage, heat, rain), and keep this pond for parity and screening? And should pond withdrawal parity be held on
-   circulation, as tier 1's pond withdrawal appears to be?
+   evaporation, storage, heat, rain), and keep this pond for screening?
 4. **Once-through consumption.** Downstream forced evaporation is booked at the plant, and the return carries the rest of the heat, as tier 1
    and USGS book it. The alternative is to leave it to the reach heat balance. Basin Ledger's reach balance doesn't remove water today, so
    booking it here is the only place it is counted.
