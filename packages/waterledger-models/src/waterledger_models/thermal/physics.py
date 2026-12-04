@@ -147,6 +147,22 @@ TIER1 = {
     ("coal", "dry"): (2, 2), ("gas_steam", "dry"): (2, 2), ("nuclear", "dry"): (2, 2),
 }
 
+# Macknick et al. 2012's ranges for the same rows, gal/MWh: ((min, median, max) consumed (Table 2), (min, median, max) withdrawn (Table 3)), as
+# printed (iopscience.iop.org/article/10.1088/1748-9326/7/4/045802, read Dec 4, 2026). A reference check only (Andrew, Dec 4: balance values
+# everywhere, Macknick kept as a reference, never a source and never fitted to; reference_check()). Rows Macknick doesn't print take the row
+# tier 1 took [A]: gas steam ponds the generic coal pond's, steam on dry cooling the NGCC dry row's.
+MACKNICK = {
+    ("nuclear", "tower"): ((581, 672, 845), (800, 1101, 2600)), ("nuclear", "once"): ((100, 269, 400), (25000, 44350, 60000)),
+    ("nuclear", "pond"): ((560, 610, 720), (500, 7050, 13000)),
+    ("coal", "tower"): ((480, 687, 1100), (500, 1005, 1200)), ("coal", "once"): ((100, 250, 317), (20000, 36350, 50000)),
+    ("coal", "pond"): ((300, 545, 700), (300, 12225, 24000)),
+    ("ngcc", "tower"): ((130, 205, 300), (150, 255, 283)), ("ngcc", "once"): ((20, 100, 100), (7500, 11380, 20000)),
+    ("ngcc", "pond"): ((240, 240, 240), (5950, 5950, 5950)), ("ngcc", "dry"): ((0, 2, 4), (0, 2, 4)),
+    ("gas_steam", "tower"): ((662, 826, 1170), (950, 1203, 1460)), ("gas_steam", "once"): ((95, 240, 291), (10000, 35000, 60000)),
+    ("gas_steam", "pond"): ((300, 545, 700), (300, 12225, 24000)),
+    ("coal", "dry"): ((0, 2, 4), (0, 2, 4)), ("gas_steam", "dry"): ((0, 2, 4), (0, 2, 4)), ("nuclear", "dry"): ((0, 2, 4), (0, 2, 4)),
+}
+
 SOURCES = {
     "heat_rate": "EIA-923 2024 Page 1, fuel for electricity over net generation by prime mover and fuel, sectors 1-2 (EIA EPA Table 8.1's basis)",
     "stack_share": "USGS SIR 2013-5188 (Diehl et al.), Table 3 boiler efficiencies and Eq. 2 equipment loss; NETL Baseline Rev. 4a B31A",
@@ -267,14 +283,29 @@ def parameters(technology, fuel, cooling, capacity_mw, given=None):
 
 
 def design_water(p):
-    """The plant's water per MWh at full load at its design point, gal/MWh: {"consumed", "withdrawn", "circulation", "share"} (share: the
-    cooling's latent share of its heat)."""
+    """The plant's water per MWh at full load at its design point, gal/MWh: {"consumed", "withdrawn", "circulation", "share", "plant_only"}
+    (share: the cooling's latent share of its heat; plant_only: the consumption less the evaporation a once-through return's heat drives
+    downstream, which is the plant's non-cooling water; the consumption itself for the other coolings. A pond's consumption here is the
+    forced evaporation alone, never the pond's natural evaporation)."""
     d = p["design"]
     w = conditions(p, d["tdb"], d["rh"], d["intake_c"], wind_ms=d["wind_ms"])
     r = step(p, p["capacity_mw"], w)
     per_mwh = lambda m3s: m3s * GAL_MWH / r["output"]      # noqa: E731
+    downstream = r["evaporation"] if p["cooling"] == "once_through" else 0.0
     return {"consumed": per_mwh(r["consumption"]), "withdrawn": per_mwh(r["withdrawal"]), "circulation": per_mwh(r["circulation"]),
-            "share": r["share"]}
+            "share": r["share"], "plant_only": per_mwh(r["consumption"] - downstream)}
+
+
+def heat_limit(p):
+    """The most water per MWh the plant's heat can evaporate at its design point, gal/MWh: all of the condenser's heat leaving as latent heat
+    (a latent share of 1), plus drift and non-cooling water. No annual climate in the U.S. drives a tower's share to 1: the hottest, driest
+    (24 C and 30%, about Phoenix's year) gives 0.88, which leaves room for warm water's efficiency loss and part load. Tier 1 flags a plant
+    report above it (docs/methods/power_water/states.py, design 0026)."""
+    d = design_water(p)
+    if d["share"] <= 0:
+        return d["consumed"]
+    fixed = p["process_gal_mwh"] + (p["drift"] * d["circulation"] if p["cooling"] == "tower" else 0.0)
+    return (d["consumed"] - fixed) / d["share"] + fixed
 
 
 def tier1_comparison(pond=None):
@@ -296,6 +327,39 @@ def tier1_comparison(pond=None):
                 rows.append({"technology": t, "fuel": f, "cooling": c, "consumed": d["consumed"], "withdrawn": d["withdrawn"],
                              "circulation": d["circulation"], "share": d["share"], "tier1_consumed": float(tc), "tier1_withdrawn": float(tw),
                              "consumed_gap": d["consumed"] / tc - 1.0, "withdrawn_gap": d["withdrawn"] / tw - 1.0})
+    return rows
+
+
+def _position(x, lo, hi):
+    return "inside" if lo <= x <= hi else ("below" if x < lo else "above")
+
+
+def reference_check(pond=None):
+    """The balance's water per MWh at its design point beside Macknick et al.'s range for the same row (MACKNICK; Andrew, Dec 4: a reference
+    check, which never changes a number). One dict per plant with a tier-1 row and per quantity ("consumed", "withdrawn"):
+
+      full        the balance's value: a once-through plant's includes the downstream evaporation its return's heat drives; a pond's is the
+                  forced evaporation only, since the natural evaporation needs the pond's own area (tier 1 keeps Macknick's median, which
+                  counts it, for ponds: `tier1`)
+      plant_only  like for like with Macknick's plant reports: once-through without the downstream evaporation; the same as full otherwise
+                  (withdrawal is all at the intake)
+      tier1       what tier 1 uses: full, or Macknick's median for ponds
+      mk_min, mk_median, mk_max, position (of plant_only: inside, below or above), gap (plant_only / median - 1), full_position
+    """
+    rows = []
+    for c in tier1_comparison(pond):
+        t, f, cool = c["technology"], c["fuel"], c["cooling"]
+        key = tier1_key(t, f, cool)
+        p = parameters(t, f, cool, 500.0, (pond or {"area_m2": 4e6, "depth_m": 4.0}) if cool == "pond" else None)
+        d = design_water(p)
+        for i, q in enumerate(("consumed", "withdrawn")):
+            lo, med, hi = MACKNICK[key][i]
+            full = d[q]
+            only = d["plant_only"] if q == "consumed" else full
+            rows.append({"technology": t, "fuel": f, "cooling": cool, "macknick_row": "/".join(key), "quantity": q, "full": full,
+                         "plant_only": only, "tier1": float(med) if cool == "pond" else full, "mk_min": float(lo), "mk_median": float(med),
+                         "mk_max": float(hi), "position": _position(only, lo, hi), "full_position": _position(full, lo, hi),
+                         "gap": only / med - 1.0 if med else math.inf})
     return rows
 
 

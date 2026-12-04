@@ -138,6 +138,62 @@ def test_the_comparison_with_tier_1_is_the_reported_table():
         assert r["consumed_gap"] == pytest.approx(float(t["consumed_gap"]), abs=5e-4) and t["reason"]
 
 
+def test_macknick_is_a_reference_check_with_a_reason_for_every_value_outside_it():
+    """Andrew, Dec 4: Macknick et al. 2012 is a reference check on the balance, never a source. docs/methods/heat_ledger/reference_check.csv
+    is the plant's reference_check(), and a balance value outside Macknick's range (plant-only, or the full value where tier 1 uses it)
+    carries a stated reason."""
+    table = {(r["technology"], r["fuel"], r["cooling"], r["quantity"]): r for r in _csv("reference_check.csv")}
+    rows = tp.reference_check()
+    assert len(rows) == len(table) == 48
+    for r in rows:
+        t = table[(r["technology"], r["fuel"], r["cooling"], r["quantity"])]
+        for k in ("full", "plant_only", "tier1", "mk_min", "mk_median", "mk_max"):
+            assert r[k] == pytest.approx(float(t[k]), abs=0.05), k
+        assert (r["position"], r["full_position"]) == (t["position"], t["full_position"])
+        assert (r["mk_min"], r["mk_median"], r["mk_max"]) == tuple(map(float, tp.MACKNICK[tuple(r["macknick_row"].split("/"))][r["quantity"] == "withdrawn"]))
+        assert r["mk_min"] <= r["mk_median"] <= r["mk_max"]
+        tier1_outside = r["full_position"] != "inside" and r["cooling"] != "pond"
+        if r["position"] != "inside" or tier1_outside:
+            assert t["reason"].strip(), f"outside Macknick's range with no reason: {r['technology']} {r['fuel']} {r['cooling']} {r['quantity']}"
+        # like for like: only a once-through plant's consumption leaves anything out, and what it leaves out is the downstream evaporation
+        if r["cooling"] == "once_through" and r["quantity"] == "consumed":
+            assert r["plant_only"] == pytest.approx(tp.PROCESS_COAL if r["fuel"] == "coal" else 0.0, abs=1e-6)
+        else:
+            assert r["plant_only"] == r["full"]
+
+
+def test_every_power_option_outside_macknicks_range_says_why():
+    """Each state's coal and nuclear option (reference_check_options.csv) against the same mix of Macknick's rows: one outside names its rows."""
+    rows = _csv("reference_check_options.csv")
+    assert len(rows) == 2 * len(_csv_tables("state_fuel_water_2024.csv"))
+    for r in rows:
+        if r["position"] != "inside":
+            assert r["reason"].strip(), (r["state"], r["fuel"], r["quantity"])
+        assert float(r["mk_min"]) <= float(r["mk_median"]) + 0.05 <= float(r["mk_max"]) + 0.1
+
+
+def test_the_reference_check_never_changes_a_number(monkeypatch):
+    """Macknick's table feeds no number: the balance and its heat limit are the same with Macknick's and tier 1's published factors scaled ten
+    times, and tier 1's factor for every row the balance has is the balance's (docs/methods/power_water/states.py factor)."""
+    cases = {pl: tp.parameters(*pl, 500.0, POND if pl[2] == "pond" else None) for pl in PLANTS}
+    before = {pl: (tp.design_water(p), tp.heat_limit(p)) for pl, p in cases.items()}
+    monkeypatch.setattr(tp, "MACKNICK", {k: tuple(tuple(10 * x for x in q) for q in v) for k, v in tp.MACKNICK.items()})
+    monkeypatch.setattr(tp, "TIER1", {k: tuple(10 * x for x in v) for k, v in tp.TIER1.items()})
+    for pl, p in cases.items():
+        assert (tp.design_water(p), tp.heat_limit(p)) == before[pl]
+    monkeypatch.syspath_prepend(str(ROOT / "docs/methods/power_water"))
+    import states
+    for tech, (t, f) in states.THERMAL.items():
+        for cool, c in states.BALANCED_COOL.items():
+            d = before[(t, f, c)][0]
+            assert states.factor(tech, cool) == (round(d["consumed"], 1), round(d["withdrawn"], 1)), (tech, cool)
+        assert states.factor(tech, "pond") == states.MK[(tech, "pond")]        # ponds: Macknick's median, natural evaporation included
+
+
+def _csv_tables(name):
+    return list(csv.DictReader(open(ROOT / "packages/waterledger-data/src/waterledger_data/tables" / name, encoding="utf-8")))
+
+
 def test_the_design_point_is_the_plants_own_step():
     """design_water is the BMI's step at the design point: the same water per MWh either way."""
     for plant in (("steam", "coal", "tower"), ("steam", "nuclear", "once_through"), ("cc", "gas", "pond")):
