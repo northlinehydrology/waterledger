@@ -41,6 +41,28 @@ The pond is a BMI component only, not a design in the runs, the snapshots or the
     the solids release.
   - Water, heat and mass close every step (`tests/test_tailings_pond.py`).
 
+- **A thermal power plant as a water user, `thermal.bmi.ThermalPlantBmi`** (design 0026; round P2 of Basin Ledger's power design). Its
+  generation is set from outside (`power_plant__electric_power`, the grid's dispatch). A new component; nothing existing changes.
+  - Steam (coal, gas, oil, nuclear), combined cycle, combustion turbine and engine plants, on once-through, tower, pond or dry cooling.
+  - Every step it closes an energy balance (fuel heat, HHV = electricity + sensible and latent heat to water + heat to air + stack) and a
+    water balance (withdrawal + gain = consumption + return + storage change). Tests tie them every step: latent heat = evaporation x
+    density x L(T) at the water's temperature (FAO-56), and sensible heat = the return's (and a pond's storage's) above the intake.
+  - The weather sets a tower's split between evaporation and warm air, by an air-side heat and mass balance: more evaporation on hot, dry
+    hours.
+  - Warm cooling water lowers the steam cycle's efficiency (0.45%/K nuclear, 0.25%/K fossil), so the plant burns more per MWh and rejects
+    more heat. At full fuel it makes less; that is reported as derating.
+  - Water limits power: a withdrawal or consumption cap, a share of the river, the pumps, a discharge temperature permit or a permitted rise
+    caps the heat the water takes. The output is solved on the energy balance, and the shortfall is reported as curtailment, apart from
+    derating. `power_plant__available_capacity_fraction` is for the grid's next window.
+  - With its efficiency term off, the once-through limit is van Vliet et al. 2012's Eq. 3b exactly (a test). Miara et al. 2017's
+    efficiency loss is there for comparison (`physics.miara_efficiency_loss`).
+  - At the design point (ISO), water per MWh equals tier 1's factor for the technology and cooling (`factors: tier1`, default), by one
+    solved term per role. Solved terms outside their plausible ranges are listed in `p["calibration"]` and in design 0026; `factors:
+    physics` keeps the sourced defaults.
+  - A pond's volume carries in `get_state`/`set_state`. The CSDMS bmi-tester runs on it in CI (`tests/bmi/thermal.yaml`).
+- `docs/methods/heat_ledger/campus_tie.py`: the same latent heat and electricity ties run on the existing campus cooling models, read
+  only (results in design 0026). No model was changed.
+
 ## 3.29.0 (Nov 26, 2026; model 1.17)
 
 waterledger and waterledger-data. Which plant treats a place's sewage and where its water comes from, from who serves whom (design 0023). No model

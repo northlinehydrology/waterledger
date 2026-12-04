@@ -357,6 +357,13 @@ The settled tailings lock water in their pores, counted as consumption, and fill
 the operating capacity is released, or held to the crest with zero discharge. Under a limit the mill processes only what its
 water allows and reports what it lost.
 
+`waterledger_models.thermal.bmi.ThermalPlantBmi` is a thermal power plant (design 0026): steam, combined cycle, turbine or
+engine, on once-through, tower, pond or dry cooling, generating what the grid dispatches (`power_plant__electric_power`). Each
+step closes its energy balance (fuel heat = electricity + heat to water, sensible and latent, + heat to air + stack) and its
+water balance, and ties them. The weather sets a tower's evaporation, warm cooling water lowers its efficiency, and a limit on
+the water (flow, withdrawal, consumption, a discharge permit) lowers what it can generate: it reports curtailment apart from
+derating, and the capacity it has for the next window. At the design point its water per MWh is tier 1's.
+
 Every component has `get_state()` and `set_state(text)` (after CSDMS bmi PR #112): the whole state as one JSON string, exact
 to the bit. A component initialized the same way carries on from it, so scenarios can start from a shared warm-up. A state is
 refused by a component set up differently.

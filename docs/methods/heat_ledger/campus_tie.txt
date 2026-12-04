@@ -1,0 +1,36 @@
+dry:
+  heat rejected over electricity - 1: -2.72% to +2.09% (mean -1.25%); annual -1.19%
+  outside air's heat over electricity (sensible + latent at the coil): -2.56% to +2.09% (mean -0.85%)
+  no evaporation
+assist:
+  heat rejected over electricity - 1: -2.72% to +2.12% (mean -1.25%); annual -1.19%
+  outside air's heat over electricity (sensible + latent at the coil): -2.56% to +2.12% (mean -0.85%)
+  evaporation x rho x L(T_water) against the model's latent heat: evaporation is -0.42% to +0.64% (evaporation-weighted mean +0.11%) off what its latent heat drives (model latent per gallon 9.2391 MJ, at T_water 18.9-29.9 C)
+  latent heat over heat rejected: +16.73% to +58.25% (mean +34.63%) of hours wet; never above 1: True
+  blowdown's sensible heat above a 15 C intake over electricity: -0.00% to +0.33% (mean +0.01%); it is not in the model's heat balance
+hybrid:
+  heat rejected over electricity - 1: -2.72% to +1.74% (mean -1.26%); annual -1.20%
+  outside air's heat over electricity (sensible + latent at the coil): -2.56% to +2.21% (mean -0.85%)
+  evaporation x rho x L(T_water) against the model's latent heat: evaporation is -1.12% to -0.06% (evaporation-weighted mean -0.66%) off what its latent heat drives (model latent per gallon 9.2391 MJ, at T_water 26.2-37.1 C)
+  latent heat over heat rejected: +0.11% to +94.66% (mean +39.15%) of hours wet; never above 1: True
+  blowdown's sensible heat above a 15 C intake over electricity: -0.00% to +0.86% (mean +0.01%); it is not in the model's heat balance
+towers:
+  heat rejected over electricity - 1: -2.65% to +1.74% (mean -1.23%); annual -1.21%
+  outside air's heat over electricity (sensible + latent at the coil): -2.56% to +2.21% (mean -0.86%)
+  evaporation x rho x L(T_water) against the model's latent heat: evaporation is -1.12% to +3.26% (evaporation-weighted mean +0.91%) off what its latent heat drives (model latent per gallon 9.2391 MJ, at T_water -8.1-37.1 C)
+  latent heat over heat rejected: +64.85% to +94.66% (mean +75.89%) of hours wet; never above 1: True
+  blowdown's sensible heat above a 15 C intake over electricity: -0.73% to +0.86% (mean -0.05%); it is not in the model's heat balance
+outside_air:
+  heat rejected over electricity - 1: -0.64% to -0.00% (mean -0.15%); annual -0.15%
+  outside air's heat over electricity (sensible + latent at the coil): -2.60% to +2.34% (mean -0.86%)
+  evaporation x rho x L(T_water) against the model's latent heat: evaporation is -0.80% to +0.26% (evaporation-weighted mean -0.30%) off what its latent heat drives (model latent per gallon 9.2743 MJ, at T_water 18.9-29.9 C)
+  latent heat over heat rejected: +3.89% to +22.26% (mean +9.31%) of hours wet; never above 1: True
+  blowdown's sensible heat above a 15 C intake over electricity: -0.00% to +0.11% (mean +0.00%); it is not in the model's heat balance
+lake (LakeCoolingBmi):
+  sensible heat in the return (return x rho cp x rise) over electricity: 1.000000
+  forced evaporation x rho x L(T_lake) over electricity: +35.64% to +63.86% (mean +50.31%); with the model's 2.45 MJ/kg it is -1.85% to +0.23% (mean -0.82%) off L(T)
+  sensible + latent over electricity: +135.64% to +163.86% (mean +150.31%): the return keeps all the heat and the forced evaporation is reported beside it (return = withdrawal), so a ledger booking both counts the evaporated share twice
+cooling pond (CoolingPondBmi, a data center's heat):
+  its 2.45 MJ/kg against L(T_pond): evaporation is -0.46% to +0.63% (mean -0.20%) off what its latent heat drives (pond 15.1-26.4 C)
+  consumption is all the pond's evaporation (Andrew, Nov 26): forced evaporation is 21% of it over these days; the natural part is driven by the sun and the air, not the campus's electricity
+  forced latent heat (forced evaporation x rho x L(T)) over the campus's heat: +0.00% to +62.73% (mean +52.54%)
