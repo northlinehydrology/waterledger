@@ -1,6 +1,6 @@
 # 0026: A thermal power plant as a water user, with its heat and water tied
 
-Status: **built Dec 3, 2026, on branch `thermal-plant-user`; not pushed, not released.** Andrew's follow-ups the same day: the balance wins over published factors (done), the lake's double count (fixed), the campus heat equation (closed); tier 1 against the balance is proposed and waits on decision 6. This is round P2 of Basin Ledger's power design
+Status: **built Dec 3, 2026, on branch `thermal-plant-user`; not pushed, not released.** Andrew's follow-ups the same day: the balance wins over published factors (done), the lake's double count (fixed), the campus heat equation (closed). Dec 4: tier 1 takes the balance's values (decision 6, (a)), with Macknick et al. as a reference check that never changes a number; model 1.18's cell runs carry the new grid figures. This is round P2 of Basin Ledger's power design
 (`basinledger/docs/power-and-grid.md`, sections "2. A thermal plant water user", "The heat ledger" and "Rounds"; branch `power-grid-design`,
 88b78ee). P2 doesn't depend on P1 (`pypsa-bmi`), so it goes first. Every number cites a source or is marked [A].
 
@@ -244,34 +244,91 @@ What this says:
 - Tier 1 itself uses these factors only where a plant's report is flagged or missing, and for the bottom-up range and the coal and nuclear
   options (`states.py`, `fuels.py`). Step 2 (below) checks tier 1's own numbers against the balance.
 
-## Tier 1 against the balance (Andrew's step 2, Dec 3): proposed, not committed
+## Tier 1 against the balance (Andrew's step 2, Dec 3; decided Dec 4: the balance's values)
 
 Andrew asked whether tier 1's grid component (design 0008) breaks the energy balance at fleet heat rates, and if so for a fix that makes
-tier 1 and tier 2 agree. **It does, and the fix moves published numbers enough that it waits for Andrew's choice of fill.** Nothing of it
-is on this branch. The code, both variants' tables and every state's before/after are in the shared notes (`p2b-step2/`). The unchanged
-pipeline reproduces today's package tables exactly, so those differences are the change alone.
+tier 1 and tier 2 agree. **It does.** Andrew chose (a) on Dec 4: the balance's values everywhere the balance has the row, with Macknick et
+al. kept as a reference check (next section), never as a source and never fitted to.
 
-- **Where it breaks.** 102 of 1,944 balancing authority × fuel × month factors in `ba_fuel_water_2024.csv` are above the most the fuel's
+- **Where it broke.** 102 of 1,944 balancing authority × fuel × month factors in `ba_fuel_water_2024.csv` were above the most the fuel's
   condenser heat can evaporate (a latent share of 1 at ISO, the fleet's heat rate). Under them are plant reports: 57 tower and once-through
   plants report more consumption than all their condenser heat could evaporate at their own 2024 operating heat rate, 154 billion gallons
   against about 67 billion possible. Once-through reports of 3-4% of withdrawal are meter differences, not evaporation. Of the published
   factors, only the gas steam tower (826) is beyond the heat.
-- **The fix, either way.** A flag, `cons>heat`, on those plants (`thermal.physics.heat_limit`; ponds aren't checked, since their factors
-  count natural evaporation, Nov 26), filled as the other flags are, in 2024 and in the 2022 and 2023 years the update uses. The limit has
+- **The fix.** A flag, `cons>heat`, on those plants (`thermal.physics.heat_limit`; ponds aren't checked, since their consumption counts
+  natural evaporation, Nov 26), filled as the other flags are, in 2024 and in the 2022 and 2023 years the update uses. The limit has
   headroom: the hottest, driest U.S. annual climate gives a tower share of 0.88.
-- **The choice: what fills.**
-  - (a) the balance's design-point values for every thermal fill and for the coal and nuclear options, so tier 1 and tier 2 agree at design
-    conditions. National plant consumption −4.1%. State mix consumed, snapshot states: AZ −6%, GA −15%, IL +2%, IN −14%, MI +10%, MN −32%,
-    NY +16%, OH −11%, PA −4%, TX −6%, VA +6%, WI +19%. The coal and nuclear options move −16 to −19% on towers (withdrawal −29 to −34%,
-    from the balance's assumed 4.5 cycles) and +48 to +64% once-through (zero-consumption plants filled at USGS forced evaporation, 15 C and
-    10 mph [A], instead of Macknick's 250-269).
-  - (b) Macknick's medians, except where the median itself is beyond the heat (gas steam towers). National −8.6%. AZ −6%, GA −11%, IL −1%,
-    IN −22%, MI −4%, MN −39%, NY −2%, OH −12%, PA −3%, TX −6%, VA −2%, WI −2%. The coal and nuclear options don't move.
-- After either, about 50 factors stay above the ISO limit: outage months (the monthly split), hot dry summers where a share above 1 is
-  physical (Palo Verde, Columbia), and ponds. They aren't capped.
-- Left for after the choice: the snapshots' cell-run grid figures need a rerun (a model bump); the public notes that say "Macknick factors";
-  Martin (FL) looks like a cooling reservoir classed as a tower. `new_gas` stays Macknick's: it is inside the balance, and a new plant's
-  heat rate isn't the fleet's.
+- **What fills (`docs/methods/power_water/states.py` `factor`).** The balance's design-point values for coal, gas steam, nuclear and combined
+  cycle plants on towers, once-through and dry cooling: every flagged report, the non-reporters' fill and the coal and nuclear options.
+  Ponds, biomass and solar thermal keep Macknick's medians: the balance has no row for biomass or solar thermal, and a pond's full value
+  counts its natural evaporation, which needs each pond's own area (EIA-860 reports it; not built). National plant consumption −4.1%.
+  State mix consumed, snapshot states: AZ −6%, GA −15%, IL +2%, IN −14%, MI +10%, MN −32%, NY +16%, OH −11%, PA −4%, TX −6%, VA +6%,
+  WI +19%; withdrawal moves under 1%. The coal and nuclear options move −16 to −19% on towers (withdrawal −29 to −34%, from the balance's
+  assumed 4.5 cycles) and +48 to +64% once-through (zero-consumption plants filled at USGS forced evaporation, 15 C and 10 mph [A], instead
+  of Macknick's 250-269). Every state's before and after is in the methods log (Dec 4) and `docs/methods/power_water/balance_before_after.csv`.
+  The other variant, (b) Macknick's except where the median is beyond the heat, was −8.6% nationally and is not built.
+- About 50 factors stay above the ISO limit: outage months (the monthly split), hot dry summers where a share above 1 is physical (Palo
+  Verde, Columbia), and ponds. They aren't capped.
+- Martin (FL) reports a 6,600-acre cooling pond beside its tower; it is heat-flagged and filled as a tower, and listed for a water body
+  review (`cooling_water_bodies.csv`, class `review`, not applied). `new_gas` stays Macknick's NGCC tower row: it is inside the balance,
+  and a new plant's heat rate (NETL B31A, 6,363 Btu/kWh) isn't the fleet's.
+- Model 1.18: the cell runs carry each balancing authority's grid water from the hourly table, so they are rerun; the snapshots read the
+  state tables and are rebuilt with them at release.
+
+## Macknick et al. as a reference check (Andrew, Dec 4)
+
+`thermal.physics.reference_check()` sets the balance's water per MWh at the design point beside Macknick et al. 2012's minimum, median and
+maximum for the same row (`MACKNICK`, Tables 2 and 3 as printed). `docs/methods/heat_ledger/reference_check.py` writes it with a reason for
+every value outside the range (`reference_check.csv`) and does the same for every state's coal and nuclear option against the same mix of
+Macknick's rows (`reference_check_options.csv`). A test fails if a value outside the range has no stated reason, and another holds that
+Macknick's table feeds no number.
+
+**Like for like.** Once-through plants and ponds differ from Macknick's sources in what is counted. A once-through plant's full value
+includes the downstream evaporation its return's heat drives (USGS); its plant-only part leaves that out and is the plant's non-cooling
+water (coal's scrubber and boiler water, 66.7 gal/MWh; 0 otherwise). A pond's balance value is its forced evaporation, which is already
+the plant-only part; the full value tier 1 uses is Macknick's median, which counts natural evaporation. The plant-only part is what is
+compared; the full value is reported beside it.
+
+| Plant | Cooling | Consumed: full / plant-only | Macknick min–median–max | | Withdrawn | Macknick min–median–max | |
+|---|---|---|---|---|---|---|---|
+| Coal steam | tower | 556 | 480–687–1,100 | inside | 690 | 500–1,005–1,200 | inside |
+| | once-through | 411 / 67 | 100–250–317 | below | 38,454 | 20,000–36,350–50,000 | inside |
+| | pond | 413 | 300–545–700 | inside | 529 | 300–12,225–24,000 | inside |
+| | dry | 67 | 0–2–4 (NGCC dry [A]) | above | 67 | 0–2–4 | above |
+| Gas steam | tower | 493 | 662–826–1,170 | below | 628 | 950–1,203–1,460 | below |
+| | once-through | 347 / 0 | 95–240–291 | below | 38,677 | 10,000–35,000–60,000 | inside |
+| | pond | 349 | 300–545–700 (coal [A]) | inside | 466 | 300–12,225–24,000 | inside |
+| Oil steam | tower | 547 | 662–826–1,170 (gas steam [A]) | below | 696 | 950–1,203–1,460 | below |
+| | once-through | 385 / 0 | 95–240–291 | below | 42,889 | 10,000–35,000–60,000 | inside |
+| | pond | 388 | 300–545–700 | inside | 517 | 300–12,225–24,000 | inside |
+| Nuclear | tower | 567 | 581–672–845 | below (−2%) | 722 | 800–1,101–2,600 | below |
+| | once-through | 399 / 0 | 100–269–400 | below | 44,489 | 25,000–44,350–60,000 | inside |
+| | pond | 402 | 560–610–720 | below | 536 | 500–7,050–13,000 | inside |
+| Gas combined cycle | tower | 213 | 130–205–300 | inside | 271 | 150–255–283 | inside |
+| | once-through | 150 / 0 | 20–100–100 | below | 16,681 | 7,500–11,380–20,000 | inside |
+| | pond | 150 | 240 (one source) | below | 200 | 5,950 (one source) | below |
+| | dry | 0 | 0–2–4 | inside | 0 | 0–2–4 | inside |
+| Oil combined cycle | tower | 317 | 130–205–300 (NGCC [A]) | above | 403 | 150–255–283 | above |
+| | once-through | 223 / 0 | 20–100–100 | below | 24,849 | 7,500–11,380–20,000 | above |
+| | pond | 224 | 240 | below | 299 | 5,950 | below |
+
+Steam plants on dry cooling other than coal (0) are inside. 22 of the 48 values are outside; the reasons, in brief:
+- **Once-through consumption, all below** like for like: the plant evaporates nothing of its cooling water itself; Macknick's sources count
+  part of the downstream evaporation, at less than USGS's. The full values are above Macknick's maximum (nuclear's 399 just inside).
+- **Gas and oil steam towers below:** Macknick's four gas steam sources are older units; at the fleet's 2024 heat rate (11,103) all of the
+  condenser heat evaporates 665, about Macknick's minimum, and the median is beyond the heat.
+- **Nuclear tower 2% below:** ISO air is cooler and wetter than the fleet's towers' weather.
+- **Tower withdrawal below** (gas, oil, nuclear): 4.5 cycles of concentration [A] against about 2.6-3.2 implied by Macknick's medians; not
+  energy-limited, so this gap rests on the assumption.
+- **Oil combined cycles above:** 8,638 Btu/kWh (on 1.4 TWh) against gas's 7,168; Macknick has only gas combined cycles.
+- **Pond consumption below:** natural evaporation (Macknick counts it; the plant-only part doesn't). **NGCC pond withdrawal below:** the
+  single source reports circulation through the pond.
+- **Coal on dry cooling above:** its scrubber and boiler water; Macknick has no coal dry row.
+
+Of the 132 state options (66 coal and nuclear options × consumed and withdrawn), 39 are outside the mixed range, every one through the rows
+above: 28 nuclear options below on consumption (their once-through and pond shares, or all towers: Arizona, Georgia, Missouri,
+Mississippi, Ohio, Washington), 7 nuclear options below on withdrawal (their towers), and 4 coal options below on consumption (Michigan,
+Missouri, New Hampshire, Tennessee: their once-through plants). The full values the options use are the balance's.
 
 ## Across the models: the same ties on the campus cooling models
 
@@ -325,10 +382,14 @@ What the ledger needed, and what was done (Andrew, Dec 3):
 3. **Ponds.** The plant books only its forced evaporation, so that its latent heat comes from its fuel. `CoolingPondBmi` books all of it
    (Nov 26). For a pond plant in a coupled run, should Basin Ledger feed this plant's condenser heat to a `CoolingPondBmi` (all the
    evaporation, storage, heat, rain), and keep this pond for screening?
-4. **Once-through consumption.** Downstream forced evaporation is booked at the plant, and the return carries the rest of the heat, as tier 1
-   and USGS book it. The alternative is to leave it to the reach heat balance. Basin Ledger's reach balance doesn't remove water today, so
-   booking it here is the only place it is counted.
+4. **Once-through consumption. Booked once (Andrew, Dec 4); where in a coupled run is open, with P4.** In the calculator (tier 1 and this
+   plant) the downstream forced evaporation is booked at the plant, and the return carries the rest of the heat, as USGS books it. In Basin
+   Ledger it is booked at whichever of the plant or the reach heat balance the P4 design picks, never both: today the reach balance removes
+   no water, so the plant is the only place it is counted. Basin Ledger's power design records the same (`docs/power-and-grid.md`,
+   "Decisions for Andrew", open).
 5. **The campus ties. Decided (Andrew, Dec 3):** the campus equation gains the fans' and the outside air's heat and takes latent heat at
    L(T); the lake books its forced evaporation once. Done, with no water number changed (above).
-6. **Tier 1's fills against the balance (above): (a) the balance's values, or (b) Macknick's except where they break the balance?** Both add
-   the heat flag. Nothing is committed until Andrew picks.
+6. **Tier 1's fills against the balance. Decided (Andrew, Dec 4): (a), the balance's values everywhere, with Macknick kept as a reference
+   check, never a source and never fitted to.** Built with the heat flag, the reference check and its test (above). Ponds, biomass and
+   solar thermal still take Macknick's medians, since the balance has no full value for them; a pond's full value from the balance would
+   need its natural evaporation from EIA-860's pond areas and each pond's weather. Open: build that?

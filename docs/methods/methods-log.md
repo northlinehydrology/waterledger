@@ -8,6 +8,132 @@ Layer-by-layer notes for the national tier (places, water supply, wastewater, re
 [national-tier-notes.md](national-tier-notes.md); county water use sources are in [water-use-sources.md](water-use-sources.md).
 This log covers decisions that cut across layers, and points there for detail.
 
+## Dec 4, 2026: tier 1's power plant water on the thermal plant's balance, with Macknick et al. as a reference check (model 1.18; built, not released)
+
+**Decided** (Andrew, Dec 3-4). The mass and energy balance wins over published power plant water factors. Tier 1's grid component (design
+0008) and the states' power options take the thermal plant's balance (design 0026, `waterledger_models.thermal`) everywhere it has the
+row: Andrew's choice (a) of decision 6. Macknick et al. (2012) stay as a reference check, never a source and never fitted to.
+
+**What changed** (`docs/methods/power_water/states.py`, `reconcile.py`, `combine.py`, `fuels.py`; `thermal.physics.heat_limit`):
+- **A heat flag.** A coal, gas steam, nuclear or combined cycle plant on towers or once-through is flagged `cons>heat` when it reports more
+  consumption than all of its condenser heat could evaporate (a latent share of 1 at ISO air) at its own 2024 operating heat rate
+  (EIA-923; the fleet's where it is combined heat and power, has none, or is outside 0.7-2.5 times the fleet's [A]). 57 plants in 2024:
+  154 billion gallons reported against about 67 billion physically possible. Among them are once-through nuclear and coal plants whose
+  reports run 3-4% of withdrawal, a meter difference rather than evaporation (Sequoyah, Prairie Island), and a combined cycle reporting
+  1,442 gal/MWh. The same flag
+  runs on the 2022 and 2023 plant years the update uses. Ponds aren't checked: their consumption counts natural evaporation (Nov 26). The
+  limit has headroom: the hottest, driest U.S. annual climate (about Phoenix's) gives a tower share of 0.88.
+- **What fills.** Flagged and missing reports, the non-reporters and each state's coal and nuclear options take the balance's design-point
+  values (ISO air, 15 C water, 10 mph, full load) on the fleet's 2024 operating heat rates for towers, once-through and dry cooling. Coal
+  tower 556 consumed / 690 withdrawn gal/MWh (Macknick's median was 687 / 1,005), nuclear tower 567 / 722 (672 / 1,101), coal
+  once-through 411 / 38,454 (250 / 36,350), nuclear once-through 399 / 44,489 (269 / 44,350), gas combined cycle tower 213 / 271
+  (205 / 255), gas steam tower 493 / 628 (826 / 1,203). Ponds, biomass and solar thermal keep Macknick's medians: the balance has no row for
+  biomass or solar thermal, and a pond's full value counts its natural evaporation, which needs each pond's own area. New gas plants stay on
+  Macknick's NGCC tower row: a new plant's heat rate isn't the fleet's, and the row is inside the balance.
+- **Ranges.** The coal and nuclear options keep Macknick's minimum and maximum, widened to take in the balance's value where it is outside
+  them [A]. The state mixes' ranges are worked out as before.
+
+**What it does to the numbers.** National plant consumption falls 4.1%; withdrawal moves under 1% almost everywhere. Once-through plants that
+reported zero consumption (Cook, Point Beach, Ginna, FitzPatrick, Millstone, Seabrook, St. Lucie and others) were filled at Macknick's
+250-269 and are now filled at the balance's downstream forced evaporation (USGS SIR 2013-5188, at 15 C and 10 mph [A]), so once-through
+options rise 48-64%. Heat-flagged plants fall. Tower options fall 16-19% consumed and 29-34% withdrawn; the withdrawal part rests on the
+balance's assumed 4.5 cycles of concentration [A], since tower withdrawal isn't energy-limited. The hourly grid table's main balancing
+authority averages move: TVA −21%, FPL −7%, SOCO −9%, MISO −4%, ERCO −5%, PJM +2%, NYIS +20%, ISNE +30%.
+
+Every state, before (model 1.17's tables) and after, gal/MWh as the power options round them: the state's mix consumed and withdrawn, its
+coal and nuclear plants (consumed / withdrawn), and its main balancing authority's 2024 average from the hourly grid table. Snapshot states
+first (*). `docs/methods/power_water/balance_before_after.csv` has the ranges too.
+
+| State | Mix consumed | Mix withdrawn | Coal plants (c / w) | Nuclear plants (c / w) | Main BA hourly table (c / w) |
+|---|---|---|---|---|---|
+| AZ * | 391 → 366 (-6%) | 420 → 414 (-1%) | 687 → 556 (-19%) / 1005 → 690 (-31%) | 672 → 567 (-16%) / 1101 → 722 (-34%) | SRP: 477 → 464 (-3%) / 490 |
+| GA * | 402 → 340 (-15%) | 1229 → 1226 (-0%) | 686 → 556 (-19%) / 1069 → 758 (-29%) | 672 → 567 (-16%) / 1101 → 722 (-34%) | SOCO: 316 → 289 (-9%) / 3768 |
+| IL * | 371 → 380 (+2%) | 7687 → 7685 (-0%) | 612 → 550 (-10%) / 6972 → 6824 (-2%) | 516 → 536 (+4%) / 17444 → 17412 (-0%) | PJM: 261 → 265 (+2%) / 8972 |
+| IN * | 316 → 271 (-14%) | 14134 → 14126 (-0%) | 434 → 485 (+12%) / 21352 → 22267 (+4%) |  /  | MISO: 281 → 270 (-4%) / 10959 |
+| MI * | 268 → 295 (+10%) | 15476 → 15474 (-0%) | 250 → 411 (+64%) / 36350 → 38454 (+6%) | 396 → 452 (+14%) / 30764 → 30740 (-0%) | MISO: 281 → 270 (-4%) / 10959 |
+| MN * | 282 → 193 (-32%) | 8254 → 8250 (-0%) | 666 → 549 (-18%) / 2718 → 2521 (-7%) | 269 → 399 (+48%) / 44350 → 44489 (+0%) | MISO: 281 → 270 (-4%) / 10959 |
+| NY * | 127 → 147 (+16%) | 10151 → 10149 (-0%) |  /  | 269 → 399 (+48%) / 44350 → 44489 (+0%) | NYIS: 102 → 122 (+20%) / 9740 |
+| OH * | 280 → 248 (-11%) | 6261 → 6257 (-0%) | 395 → 459 (+16%) / 24626 → 25928 (+5%) | 672 → 567 (-16%) / 1101 → 722 (-34%) | PJM: 261 → 265 (+2%) / 8972 |
+| PA * | 302 → 290 (-4%) | 4659 → 4655 (-0%) | 687 → 556 (-19%) / 1005 → 690 (-31%) | 555 → 519 (-6%) / 13627 → 13398 (-2%) | PJM: 261 → 265 (+2%) / 8972 |
+| TX * | 206 → 194 (-6%) | 3446 → 3444 (-0%) | 578 → 548 (-5%) / 9624 → 9551 (-1%) | 610 / 7050 | ERCO: 207 → 196 (-5%) / 3076 |
+| VA * | 218 → 230 (+6%) | 8148 → 8145 (-0%) | 316 → 291 (-8%) / 465 → 356 (-23%) | 458 → 516 (+13%) / 23701 → 23763 (+0%) | PJM: 261 → 265 (+2%) / 8972 |
+| WI * | 255 → 304 (+19%) | 18069 → 18066 (-0%) | 395 → 467 (+18%) / 24573 → 25772 (+5%) | 269 → 399 (+48%) / 44350 → 44489 (+0%) | MISO: 281 → 270 (-4%) / 10959 |
+| AL | 223 → 214 (-4%) | 12386 → 12384 (-0%) | 616 → 533 (-13%) / 6739 → 6816 (+1%) | 406 → 456 (+12%) / 29686 → 29650 (-0%) | SOCO: 316 → 289 (-9%) / 3768 |
+| AR | 277 | 7129 | 666 → 554 (-17%) / 2692 → 2425 (-10%) | 269 → 399 (+48%) / 44350 → 44489 (+0%) | MISO: 281 → 270 (-4%) / 10959 |
+| CA | 91 → 100 (+10%) | 5361 |  /  | 269 → 399 (+48%) / 44350 → 44489 (+0%) | CISO: 66 → 79 (+20%) / 5351 |
+| CO | 190 → 189 (-1%) | 436 → 434 (-0%) | 677 → 555 (-18%) / 1791 → 1498 (-16%) |  /  | PSCO: 152 / 487 |
+| CT | 148 → 200 (+35%) | 16840 |  /  | 269 → 399 (+48%) / 44350 → 44489 (+0%) | ISNE: 114 → 148 (+30%) / 9556 |
+| DC | 276 → 279 (+1%) | 9015 → 9011 (-0%) |  /  |  /  | PJM: 261 → 265 (+2%) / 8972 |
+| DE | 222 → 226 (+2%) | 17117 → 17115 (-0%) | 687 → 556 (-19%) / 1005 → 690 (-31%) |  /  | PJM: 261 → 265 (+2%) / 8972 |
+| FL | 267 → 213 (-20%) | 12306 → 12305 (-0%) | 687 → 556 (-19%) / 1005 → 690 (-31%) | 472 → 524 (+11%) / 22205 → 22261 (+0%) | FPL: 200 → 185 (-7%) / 12412 |
+| HI | 194 → 228 (+18%) | 36951 → 36936 (-0%) |  /  |  /  | HECO: 0 / 0 |
+| IA | 81 → 84 (+4%) | 5676 → 5673 (-0%) | 434 → 472 (+9%) / 21429 → 22512 (+5%) |  /  | MISO: 281 → 270 (-4%) / 10959 |
+| ID | 34 → 32 (-6%) | 229 → 227 (-1%) |  /  |  /  | IPCO: 24 / 24 |
+| KS | 230 → 212 (-8%) | 5292 → 5290 (-0%) | 632 → 552 (-13%) / 5314 → 5120 (-4%) | 610 / 7050 | SWPP: 200 → 190 (-5%) / 5389 |
+| KY | 291 → 290 (-0%) | 2177 | 559 → 514 (-8%) / 11360 → 11754 (+3%) |  /  | LGEE: 368 / 2916 |
+| LA | 264 → 263 (-0%) | 10907 → 10898 (-0%) | 498 → 510 (+2%) / 16211 → 16731 (+3%) | 502 → 497 (-1%) / 19291 → 19130 (-1%) | MISO: 281 → 270 (-4%) / 10959 |
+| MA | 125 → 145 (+16%) | 5982 → 5981 (-0%) |  /  |  /  | ISNE: 114 → 148 (+30%) / 9556 |
+| MD | 236 → 268 (+14%) | 24326 → 24324 (-0%) | 687 → 556 (-19%) / 1018 → 704 (-31%) | 269 → 399 (+48%) / 44350 → 44489 (+0%) | PJM: 261 → 265 (+2%) / 8972 |
+| ME | 170 → 168 (-1%) | 371 → 368 (-1%) |  /  |  /  | ISNE: 114 → 148 (+30%) / 9556 |
+| MO | 287 → 324 (+13%) | 19034 → 19032 (-0%) | 332 → 444 (+34%) / 29686 → 31271 (+5%) | 672 → 567 (-16%) / 1101 → 722 (-34%) | MISO: 281 → 270 (-4%) / 10959 |
+| MS | 300 → 217 (-28%) | 2303 → 2301 (-0%) | 687 → 556 (-19%) / 1005 → 690 (-31%) | 672 → 567 (-16%) / 1101 → 722 (-34%) | TVA: 205 → 162 (-21%) / 18096 |
+| MT | 210 → 197 (-6%) | 224 → 212 (-5%) | 687 → 556 (-19%) / 1005 → 690 (-31%) |  /  | NWMT: 306 → 293 (-4%) / 306 |
+| NC | 289 → 296 (+2%) | 8738 → 8737 (-0%) | 580 → 547 (-6%) / 9438 → 9375 (-1%) | 498 → 526 (+6%) / 19440 → 19423 (-0%) | DUK: 391 / 6218 |
+| ND | 268 → 279 (+4%) | 3757 → 3755 (-0%) | 602 → 535 (-11%) / 7842 → 7910 (+1%) |  /  | MISO: 281 → 270 (-4%) / 10959 |
+| NE | 176 → 202 (+15%) | 17362 → 17359 (-0%) | 427 → 484 (+13%) / 21928 → 22864 (+4%) | 269 → 399 (+48%) / 44350 → 44489 (+0%) | SWPP: 200 → 190 (-5%) / 5389 |
+| NH | 228 → 302 (+32%) | 12880 | 250 → 411 (+64%) / 36350 → 38454 (+6%) | 269 → 399 (+48%) / 44350 → 44489 (+0%) | ISNE: 114 → 148 (+30%) / 9556 |
+| NJ | 242 → 273 (+13%) | 14261 → 14259 (-0%) |  /  | 400 → 454 (+14%) / 30339 → 30310 (-0%) | PJM: 261 → 265 (+2%) / 8972 |
+| NM | 221 → 203 (-8%) | 235 | 545 / 12225 |  /  | PNM: 57 / 61 |
+| NV | 29 | 176 → 177 (+1%) | 687 → 556 (-19%) / 1005 → 690 (-31%) |  /  | NEVP: 24 / 174 |
+| OK | 189 → 165 (-13%) | 781 → 780 (-0%) | 654 → 554 (-15%) / 3570 → 3327 (-7%) |  /  | SWPP: 200 → 190 (-5%) / 5389 |
+| OR | 77 | 97 → 96 (-1%) |  /  |  /  | BPAT: 118 → 105 (-11%) / 153 |
+| RI | 132 → 140 (+6%) | 6116 → 6119 (+0%) |  /  |  /  | ISNE: 114 → 148 (+30%) / 9556 |
+| SC | 472 → 469 (-1%) | 5130 | 599 → 535 (-11%) / 8050 → 8118 (+1%) | 631 → 595 (-6%) / 5007 → 4877 (-3%) | DUK: 391 / 6218 |
+| SD | 5 → 4 (-20%) | 6 → 5 (-17%) | 545 / 12225 |  /  | SWPP: 200 → 190 (-5%) / 5389 |
+| TN | 260 → 222 (-15%) | 24044 → 24043 (-0%) | 250 → 411 (+64%) / 36350 → 38454 (+6%) | 504 → 497 (-1%) / 19144 → 18981 (-1%) | TVA: 205 → 162 (-21%) / 18096 |
+| UT | 307 → 306 (-0%) | 383 → 380 (-1%) | 687 → 556 (-19%) / 1005 → 690 (-31%) |  /  | PACE: 281 / 1218 |
+| VT | 148 → 181 (+22%) | 9636 |  /  |  /  | ISNE: 114 → 148 (+30%) / 9556 |
+| WA | 127 → 113 (-11%) | 169 → 168 (-1%) | 687 → 556 (-19%) / 1005 → 690 (-31%) | 672 → 567 (-16%) / 1101 → 722 (-34%) | BPAT: 118 → 105 (-11%) / 153 |
+| WV | 338 | 1427 → 1422 (-0%) | 673 → 555 (-18%) / 2098 → 1813 (-14%) |  /  | PJM: 261 → 265 (+2%) / 8972 |
+| WY | 323 → 312 (-3%) | 1652 → 1634 (-1%) | 487 → 437 (-10%) / 5918 → 6030 (+2%) |  /  | PACE: 281 / 1218 |
+
+**The reference check** (`docs/methods/heat_ledger/reference_check.py`; design 0026 has the table). The balance at its design point beside
+Macknick et al.'s minimum, median and maximum for the same row (Tables 2 and 3 as printed), like for like: a once-through plant's
+plant-only part leaves out the downstream evaporation its return's heat drives (USGS counts it, Macknick's plant reports mostly don't),
+and a pond's balance value is its forced evaporation only. 22 of 48 values are outside the range, each with a stated reason; a test fails
+if one has none, and another holds that Macknick's table feeds no number.
+- Once-through consumption is below like for like (the plant's own water is 0, or coal's 66.7 gal/MWh of scrubber and boiler water); the
+  full values tier 1 uses are above Macknick's maximum except nuclear's (399 of 400).
+- Gas and oil steam towers are below (493 and 547 against 662-1,170): at the fleet's 2024 heat rate all of the condenser heat evaporates
+  665, about Macknick's minimum. Macknick's four sources are older units.
+- The nuclear tower is 2% below (567 against 581): ISO air is cooler and wetter than the weather the fleet's towers run in.
+- Tower withdrawal is below for gas, oil and nuclear: 4.5 cycles [A] against the 2.6-3.2 Macknick's medians imply.
+- Oil combined cycles are above (317 against 300 at most): they burn 8,638 Btu/kWh against gas's 7,168, and Macknick has only gas.
+- Pond consumption is below for nuclear and combined cycles (natural evaporation); NGCC pond withdrawal is below (Macknick's one source
+  reports circulation).
+- Coal on dry cooling is above (its scrubber and boiler water; Macknick has no coal dry row).
+Of 132 state options (coal and nuclear × consumed and withdrawn), 39 are outside the same mix of Macknick's rows, all through those rows:
+28 nuclear options' consumption, 7 nuclear options' withdrawal, 4 coal options' consumption (Michigan, Missouri, New Hampshire, Tennessee).
+
+**Considered.** (b): Macknick's medians except where a median is beyond the heat (gas steam towers). National −8.6%, and the coal and nuclear
+options unchanged; not built. Capping the 49-50 balancing authority × month factors still above the ISO limit: they are outage months
+(water reported against little generation), hot dry summers where a share above 1 is physical (Palo Verde, Columbia) and ponds, so they
+aren't capped.
+
+**Open.** A pond's full value from the balance (natural evaporation from EIA-860's pond areas and each pond's weather), which would retire
+Macknick's pond medians. Martin (FL) reports a 6,600-acre cooling pond beside its tower: it is heat-flagged and filled as a tower, and
+listed for a water body review (`cooling_water_bodies.csv`, class `review`, not applied). In Basin Ledger's coupled runs, once-through
+downstream evaporation is booked once, at the plant or in the reach heat balance (with P4); the calculator books it at the plant.
+
+**Model 1.18.** The cell runs carry each balancing authority's grid water from the hourly table, so they are rerun as model 1.18; the
+states' snapshots read the state tables and are rebuilt with them at release.
+
+**Short form** (methods pages): Power plant water now rests on an energy balance. Where a plant's report is missing or more than its fuel's
+heat could evaporate, and for each state's coal and nuclear plants, the factor is a plant energy balance on the fleet's 2024 heat rates
+(EIA-923) instead of Macknick et al.'s published medians; cooling reservoirs keep Macknick's, which count the reservoir's natural
+evaporation. Macknick et al. remain a check: every value outside their published range has a stated reason. Across the country plant
+consumption falls about 4%; states move from −32% (Minnesota) to +19% (Wisconsin), and withdrawal barely moves.
+
 ## Nov 25, 2026 (later): which plant treats a place's sewage, from who serves whom (3.29.0, design 0023)
 
 - **Decision.** A place's sewer plant comes from the survey's own record of how sewers connect, before any rule of distance or name.

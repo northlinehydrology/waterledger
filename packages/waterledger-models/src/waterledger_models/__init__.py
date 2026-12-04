@@ -23,7 +23,7 @@ water user type; MODELS says which types a version changes and whether the state
 from waterledger_models import battery, datacenter, gas, grid, hydrology, quantile_mapping, runoff, runs, supply, thermal, weather
 
 __all__ = ["battery", "datacenter", "gas", "grid", "hydrology", "quantile_mapping", "runoff", "runs", "supply", "thermal", "weather", "MODEL_VERSION", "MODELS", "snapshot_model"]
-MODEL_VERSION = "1.17"
+MODEL_VERSION = "1.18"
 
 # Each model version from 1.12 names the water user types whose numbers it changes and the model version of the snapshots it reads.
 # A version that changes nothing the snapshots carry (data centers, the places' water and power) skips them and reads the last
@@ -34,7 +34,8 @@ MODELS = {
     "1.14": {"types": ("gas", "supply"), "snapshots": "1.11"},                # outages that last days; PV against the 2024 fleet
     "1.15": {"types": ("supply",), "snapshots": "1.11"},                      # wind against the 2024 fleet
     "1.16": {"types": ("datacenter", "battery", "supply"), "snapshots": "1.16"},   # air-cooled chillers respond to the air (design 0015); snapshots rebuilt
-    "1.17": {"types": ("datacenter", "battery", "gas", "supply"), "snapshots": "1.17"},   # water-cooled chillers on 90.1's curve (0021), outside air (0022), grid water screened (0008), solid oxide fuel cells (0019); rebuilt
+    "1.17": {"types": ("datacenter", "battery", "gas", "supply"), "snapshots": "1.17"},
+    "1.18": {"types": ("datacenter", "battery", "supply"), "snapshots": "1.18"},   # tier 1's plant water on the thermal plant's balance, with the heat flag (0026): the grid's hourly table and the states' power options; rebuilt   # water-cooled chillers on 90.1's curve (0021), outside air (0022), grid water screened (0008), solid oxide fuel cells (0019); rebuilt
 }
 
 

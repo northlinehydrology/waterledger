@@ -6,7 +6,8 @@ Package changes (code). Changes to the numbers are listed by model version on th
 
 waterledger-models. State on the BMI components, and a cooling pond that keeps it (design 0024), for Basin Ledger's request 6, so scenarios
 can start from a shared warm-up. No model change: every output of every existing component is the same to the bit, and no estimate moves.
-The pond is a BMI component only, not a design in the runs, the snapshots or the site.
+The pond is a BMI component only, not a design in the runs, the snapshots or the site. The last entry, model 1.18 (Dec 4), is the one that
+changes numbers: the water at power plants.
 
 - **`get_state()` and `set_state(text)`** on `ScalarPointBmi`, so on every component, after the CSDMS proposal (bmi PR #112). A state is one
   JSON string holding the clock, every input and output, the inputs set since the last update, and anything a component names in `_STATE`.
@@ -77,6 +78,27 @@ The pond is a BMI component only, not a design in the runs, the snapshots or the
   (either sign); latent heat is the evaporation at L(T) of its water, so freezing hours tie. `hourly_heat_parts` gives the fans' and outside
   air's heat by name, and `hourly_limited` returns them. `CoolingWaterBmi` adds the five heat outputs and an input for the makeup water's
   temperature (default 15 C [A]). No water number and no electricity number changes (a test holds them to the bit).
+
+- **Model 1.18: tier 1's power plant water on the thermal plant's balance** (Andrew, Dec 4: decision 6 (a) of design 0026; methods log,
+  Dec 4, has every state's before and after). Numbers change: national plant consumption −4.1%; the snapshot states' mixes consumed AZ −6%,
+  GA −15%, IL +2%, IN −14%, MI +10%, MN −32%, NY +16%, OH −11%, PA −4%, TX −6%, VA +6%, WI +19%, withdrawal under 1%; coal and nuclear
+  options −16 to −19% on towers, +48 to +64% once-through. Built, not released.
+  - `docs/methods/power_water/states.py`: a `cons>heat` flag on tower and once-through plants that report more consumption than their
+    condenser heat can evaporate at their own 2024 heat rate (57 plants), also on the 2022 and 2023 years (`reconcile.py`); `factor()`
+    gives the balance's design-point values for coal, gas steam, nuclear and combined cycles on towers, once-through and dry cooling, and
+    Macknick et al.'s medians for ponds, biomass and solar thermal. `combine.py` (non-reporters) and `fuels.py` (the options, whose ranges
+    widen Macknick's to take in the balance [A]) use it. The package tables `state_power_water_2024.csv`, `state_fuel_water_2024.csv`
+    and `ba_fuel_water_2024.csv` are rebuilt; `balance_before_after.py` compares them with any commit's.
+  - `thermal.physics`: `heat_limit(p)`, the most consumption a plant's heat can evaporate; `design_water` adds `plant_only`;
+    `MACKNICK` (Tables 2 and 3: minimum, median, maximum) and `reference_check()`, the balance beside Macknick's range, like for like.
+    `docs/methods/heat_ledger/reference_check.py` writes it with a reason for every value outside the range, and for every state's
+    options; tests fail on a value outside with no reason and hold that Macknick's table feeds no number.
+  - `MODEL_VERSION` 1.18 (`MODELS`: data center, battery and supply, snapshots rebuilt; `era5.RUN_MODEL`): the cell runs carry each
+    balancing authority's grid water from the hourly table.
+  - The notes that said "Macknick factors" (the state mix, the coal and nuclear options, Michigan's mix, the briefs) say what fills now,
+    and cite USGS 2013 beside Macknick et al.
+  - Martin (FL) is listed for a water body review (`cooling_water_bodies.csv`, class `review`, not applied): a cooling pond beside its
+    tower.
 
 ## 3.29.0 (Nov 26, 2026; model 1.17)
 

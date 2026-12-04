@@ -125,6 +125,16 @@ They are validated, round-trip through JSON, and are described in
 | New York | 1,584 cities and villages, towns and counties | ERA5, each place's own cell (250 cells) | [waterledger.org/methods/ny](https://waterledger.org/methods/ny/), [brief](docs/methods/ny.pdf) |
 | Arizona | 107 cities, towns and counties | ERA5, each place's own cell (83 cells) | [waterledger.org/methods/az](https://waterledger.org/methods/az/), [brief](docs/methods/az.pdf) |
 
+**Model 1.18** changes the water at power plants, and with it the data center, battery cell plant and supply numbers that count it, and
+every state's snapshot is rebuilt for it (built; not released):
+- **Tier 1's power plant water takes the thermal plant's energy balance** ([design 0026](docs/design/0026-thermal-plant-user.md)):
+  a plant reporting more consumption than its condenser heat can evaporate at its own 2024 heat rate is flagged (`cons>heat`, 57
+  plants), and flagged and missing reports, the non-reporters and each state's coal and nuclear plants take the balance's values on
+  the fleet's 2024 operating heat rates (EIA-923) for towers, once-through and dry cooling, in place of Macknick et al.'s medians;
+  ponds, biomass and solar thermal keep Macknick's. National plant consumption falls 4.1%; the snapshot states' mixes move from
+  Minnesota's −32% to Wisconsin's +19%, with withdrawal under 1%. Macknick et al. stay as a reference check with a stated reason for
+  every value outside their ranges (`docs/methods/heat_ledger/reference_check.py`).
+
 **Model 1.17** changes the data center, battery cell plant, gas (fuel cells only) and supply numbers, and every state's snapshot is rebuilt for it:
 - **Water-cooled chillers follow ASHRAE 90.1's curve** ([design 0021](docs/design/0021-water-cooled-chillers.md)): the
   fixed-loss form of design 0015, fitted to 90.1's water-cooled centrifugal curve within 3%, with no gain below the smallest lift
@@ -399,7 +409,7 @@ with a leading underscore may change in a minor release. The numbers are version
 Three version numbers, each with one meaning:
 
 - **Package versions** (semver) change with the code: a major version for breaking changes.
-- **`waterledger_models.MODEL_VERSION`** (now 1.17) changes when the numbers change; the golden test fails until that is
+- **`waterledger_models.MODEL_VERSION`** (now 1.18) changes when the numbers change; the golden test fails until that is
   done deliberately. Every published estimate names the model version that produced it. One version covers every water
   user type. `waterledger_models.MODELS` records, from 1.12, which types a version changes and the model of the snapshots it
   reads: a version that leaves the snapshots' numbers alone (data centers, the places' water and power) skips them and reads
@@ -407,7 +417,8 @@ Three version numbers, each with one meaning:
   estimate still names model 1.11. Model 1.13 adds gas plants and supply scenarios the same way, and model 1.14 changes them
   (outages that last days, PV against the 2024 fleet), and model 1.15 wind against its fleet. Model 1.16 changes the data
   center and battery numbers (air-cooled chillers, the operator's switch setting), and every state's snapshot is rebuilt for it;
-  model 1.17 changes them again (water-cooled chillers, the outside air design, the grid's water) and rebuilds them.
+  model 1.17 changes them again (water-cooled chillers, the outside air design, the grid's water) and rebuilds them, and model 1.18
+  puts tier 1's power plant water on the thermal plant's energy balance and rebuilds them.
 - **The snapshot format version** (now 3, in each snapshot's manifest) changes when the structure of a state's data
   files does. Format 3 (from model 1.8) carries cooling by ERA5 cell (`cells/`). The package still reads format 2, which the
   published model 1.7 snapshots are.
