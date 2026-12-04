@@ -1,6 +1,6 @@
 # 0026: A thermal power plant as a water user, with its heat and water tied
 
-Status: **built Dec 3, 2026, on branch `thermal-plant-user`; not pushed, not released.** This is round P2 of Basin Ledger's power design
+Status: **built Dec 3, 2026, on branch `thermal-plant-user`; not pushed, not released.** Andrew's follow-ups the same day: the balance wins over published factors (done), the lake's double count (fixed), the campus heat equation (closed); tier 1 against the balance is proposed and waits on decision 6. This is round P2 of Basin Ledger's power design
 (`basinledger/docs/power-and-grid.md`, sections "2. A thermal plant water user", "The heat ledger" and "Rounds"; branch `power-grid-design`,
 88b78ee). P2 doesn't depend on P1 (`pypsa-bmi`), so it goes first. Every number cites a source or is marked [A].
 
@@ -141,10 +141,10 @@ Predictions were written before building, in the shared notes, `p2-predictions.m
 
 | Piece | Predicted | Result |
 |---|---|---|
-| Weather sets the split | hotter or drier: more evaporation, less heat to air; humid: the reverse; share past 1 in hot dry air | **As predicted.** Nuclear tower at 15 C/60%: 0.74. With the scale tier 1's factor needed (since removed) it was 0.876 at 15 C/60%, 0.95 at 30 C/90%, 1.12 at 30 C/30% (heat to air −109 MW of 500), and 1.26 at 38 C/20%. Consumption runs 517-976 gal/MWh from 0 C/80% to 38 C/20%. Against Rutberg the scratch estimate was "within 0.05"; the built relation runs 0.03-0.08 below it (the exit air's latent heat at its temperature; Rutberg's hot inlet water). |
-| Warm water costs efficiency | lower efficiency, more fuel and heat per MWh, less capacity; small against a tower's split | **Direction as predicted; size not.** Nuclear once-through from 15 to 25 C intake: efficiency 0.955, heat to water per MWh 1.96 → 2.10, capacity 1000 → 955 MW, booked as derating. On a nuclear tower at 450 MW from 15 to 30 C at 60% RH, the split adds 128 gal/MWh and the efficiency term 79 more (672 → 800 → 879). The efficiency term isn't small: it is about 60% of the split's effect (decision 2). |
+| Weather sets the split | hotter or drier: more evaporation, less heat to air; humid: the reverse; share past 1 in hot dry air | **As predicted.** Nuclear tower (numbers since Dec 3's fleet heat rates, nothing solved): 0.74 at 15 C/60%, 0.87 at 30 C/60%, 0.80 at 30 C/90%, 0.95 at 30 C/30%, and 1.07 at 38 C/20%; past 1 the air gives heat to the water (a test at 40 C/15%). Consumption runs 408-888 gal/MWh from 0 C/80% to 38 C/20%. Against Rutberg the scratch estimate was "within 0.05"; the built relation runs 0.03-0.08 below it (the exit air's latent heat at its temperature; Rutberg's hot inlet water). |
+| Warm water costs efficiency | lower efficiency, more fuel and heat per MWh, less capacity; small against a tower's split | **Direction as predicted; size not.** Nuclear once-through from 15 to 25 C intake: efficiency 0.955, heat to water per MWh 1.96 → 2.10, capacity 1000 → 955 MW, booked as derating. On a nuclear tower at 450 MW from 15 to 30 C at 60% RH, the split adds 108 gal/MWh and the efficiency term 67 more (567 → 675 → 742). The efficiency term isn't small: it is about 60% of the split's effect (decision 2). |
 | Water limits power | river, caps and permit cut capacity; once-through falls to zero at the permit; a tower cap binds harder on hot dry hours | **As predicted.** Half the river flow at the bound rise gives half the output. Capacity reaches 0 at the permit temperature. Under a consumption cap a tower makes less on a hot dry hour than a mild one. A pond draws down to 30% under a limit, then curtails. |
-| The two compound | capacity falls faster than either alone | **As predicted.** Nuclear once-through under a 32 C permit: 650 MW at 25 C and 364 at 28 C, against 697 and 398 with the efficiency held. |
+| The two compound | capacity falls faster than either alone | **As predicted.** Nuclear once-through under a 32 C permit: 653 MW at 25 C and 365 at 28 C, against 700 and 400 with the efficiency held. |
 | van Vliet's curve | reproduced with the efficiency term off; lower with it on | **As predicted, exactly.** With β = 0, unlimited pumps and the design rise out of the way, available capacity equals van Vliet et al.'s Eq. 3b to 1e-9. With β on, it is lower. |
 | Factor parity | holds; coal towers may need non-cooling water the heat can't drive | **Held by construction at first, with 15 of 24 tier-1 cases needing a term outside its plausible range.** Andrew decided the balance wins (Dec 3): parity is now a reported comparison. See "The balance against tier 1's factors". |
 | Campus models | latent tie within 1%; electricity ≠ heat by the outside air; the lake counted twice | **As predicted, with one more**: in freezing hours, towers are 3% off. See "Across the models". |
@@ -244,6 +244,35 @@ What this says:
 - Tier 1 itself uses these factors only where a plant's report is flagged or missing, and for the bottom-up range and the coal and nuclear
   options (`states.py`, `fuels.py`). Step 2 (below) checks tier 1's own numbers against the balance.
 
+## Tier 1 against the balance (Andrew's step 2, Dec 3): proposed, not committed
+
+Andrew asked whether tier 1's grid component (design 0008) breaks the energy balance at fleet heat rates, and if so for a fix that makes
+tier 1 and tier 2 agree. **It does, and the fix moves published numbers enough that it waits for Andrew's choice of fill.** Nothing of it
+is on this branch. The code, both variants' tables and every state's before/after are in the shared notes (`p2b-step2/`). The unchanged
+pipeline reproduces today's package tables exactly, so those differences are the change alone.
+
+- **Where it breaks.** 102 of 1,944 balancing authority × fuel × month factors in `ba_fuel_water_2024.csv` are above the most the fuel's
+  condenser heat can evaporate (a latent share of 1 at ISO, the fleet's heat rate). Under them are plant reports: 57 tower and once-through
+  plants report more consumption than all their condenser heat could evaporate at their own 2024 operating heat rate, 154 billion gallons
+  against about 67 billion possible. Once-through reports of 3-4% of withdrawal are meter differences, not evaporation. Of the published
+  factors, only the gas steam tower (826) is beyond the heat.
+- **The fix, either way.** A flag, `cons>heat`, on those plants (`thermal.physics.heat_limit`; ponds aren't checked, since their factors
+  count natural evaporation, Nov 26), filled as the other flags are, in 2024 and in the 2022 and 2023 years the update uses. The limit has
+  headroom: the hottest, driest U.S. annual climate gives a tower share of 0.88.
+- **The choice: what fills.**
+  - (a) the balance's design-point values for every thermal fill and for the coal and nuclear options, so tier 1 and tier 2 agree at design
+    conditions. National plant consumption −4.1%. State mix consumed, snapshot states: AZ −6%, GA −15%, IL +2%, IN −14%, MI +10%, MN −32%,
+    NY +16%, OH −11%, PA −4%, TX −6%, VA +6%, WI +19%. The coal and nuclear options move −16 to −19% on towers (withdrawal −29 to −34%,
+    from the balance's assumed 4.5 cycles) and +48 to +64% once-through (zero-consumption plants filled at USGS forced evaporation, 15 C and
+    10 mph [A], instead of Macknick's 250-269).
+  - (b) Macknick's medians, except where the median itself is beyond the heat (gas steam towers). National −8.6%. AZ −6%, GA −11%, IL −1%,
+    IN −22%, MI −4%, MN −39%, NY −2%, OH −12%, PA −3%, TX −6%, VA −2%, WI −2%. The coal and nuclear options don't move.
+- After either, about 50 factors stay above the ISO limit: outage months (the monthly split), hot dry summers where a share above 1 is
+  physical (Palo Verde, Columbia), and ponds. They aren't capped.
+- Left for after the choice: the snapshots' cell-run grid figures need a rerun (a model bump); the public notes that say "Macknick factors";
+  Martin (FL) looks like a cooling reservoir classed as a tower. `new_gas` stays Macknick's: it is inside the balance, and a new plant's
+  heat rate isn't the fleet's.
+
 ## Across the models: the same ties on the campus cooling models
 
 `docs/methods/heat_ledger/campus_tie.py` runs the ties on the campus models. Its output is in `campus_tie.txt`: a year of synthetic hourly
@@ -301,3 +330,5 @@ What the ledger needed, and what was done (Andrew, Dec 3):
    booking it here is the only place it is counted.
 5. **The campus ties. Decided (Andrew, Dec 3):** the campus equation gains the fans' and the outside air's heat and takes latent heat at
    L(T); the lake books its forced evaporation once. Done, with no water number changed (above).
+6. **Tier 1's fills against the balance (above): (a) the balance's values, or (b) Macknick's except where they break the balance?** Both add
+   the heat flag. Nothing is committed until Andrew picks.
