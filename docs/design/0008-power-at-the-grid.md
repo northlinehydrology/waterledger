@@ -31,8 +31,9 @@ three readers:
 
 ## Boundary
 
-- Grid level only: balancing authority, ISO zone, state. Plant-level public records (EIA-860 and EIA-923) are inputs,
-  summed by fuel and cooling type; no named plant, line or substation appears in any output.
+- Balancing authority, ISO zone and state, and plant level where public records give it (EIA-860, EIA-923, EPA
+  CAMPD). Public plants may be named (Andrew, Dec 4-5, 2026: anything public is fine), at estimate level, not as
+  full plant models. Nothing that is or depends on CEII.
 - No power flow, interconnection or transmission studies, and nothing that is or depends on critical energy
   infrastructure information (CEII).
 - On-site generators are the campus's own equipment, so they sit inside the campus boundary.
