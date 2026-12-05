@@ -6,6 +6,7 @@ import pytest
 import waterledger as wl
 from waterledger import comparisons as cm
 from waterledger.estimate import Electricity
+from waterledger.states.mi.build import POWER_SUPPLY as MI_POWER
 
 R = lambda a, b, c: wl.Range(p10=a, p50=b, p90=c)
 F = lambda a, b, c: wl.Flow(avg=R(a, b, c), peak_day=R(a * 10, b * 10, c * 10))
@@ -66,7 +67,7 @@ def test_returned_is_never_below_zero():
 def test_a_michigan_site_reports_them():
     est = wl.Site(place=wl.place("Gaines charter township, MI"), facility=wl.DataCenter(it_mw=300, cooling="hybrid")).estimate()
     assert est.site.power == "state_mix" and est.equivalents.homes.p50 == pytest.approx(est.water.withdrawn.avg.p50 * 1e6 / est.equivalents.home_gpd)
-    assert est.power_plants["state_mix"].consumed.p50 == pytest.approx(est.electricity.avg_mw.p50 * 24 * 268 / 1e6 / (1 - cm.LINE_LOSS))
+    assert est.power_plants["state_mix"].consumed.p50 == pytest.approx(est.electricity.avg_mw.p50 * 24 * MI_POWER["state_mix"]["gal_mwh"] / 1e6 / (1 - cm.LINE_LOSS))   # the factor moves with the model (1.18: the plants' energy balance)
     old = wl.Site(place=wl.place("Gaines charter township, MI"), facility=wl.DataCenter(it_mw=300, cooling="hybrid"), power="mi_mix").estimate()   # the old name still works
     assert old.site.power == "state_mix" and old.power_plants["mi_mix"] == old.power_plants["state_mix"] and "mi_mix" in old.power_plants
     with pytest.raises(ValueError, match="power must be one of"):
