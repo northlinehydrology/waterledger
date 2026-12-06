@@ -391,5 +391,25 @@ What it shows:
   flows against the utility's records.
 - **Seepage at the Ten States allowance is small:** 3.1 MG a year at Decatur and 1.8 at Marcellus, about 4-5% of the inflow. At
   Minnesota's leaky 3,000 gallons an acre a day it would be about six times that.
+- **Evaporation, against NOAA's atlas.** NOAA Technical Report NWS 33 (Farnsworth, Thompson and Peck 1982) maps free water surface
+  (shallow lake) evaporation for 1956-1970. It is read here from the scanned maps at the two lagoons, between the isolines, so about:
+  - Map 3, annual: between 32 and 34 inches, so **about 33 in (838 mm)**;
+  - Map 2, May-October: between 24 and 26 inches, so **about 25 in (635 mm), 76% of the year**.
+  The model on the cells, 2015-2025:
+
+  | Weather | mm a year | May-Oct, mm | May-Oct share |
+  |---|---|---|---|
+  | NASA POWER's in full (mean wind 4.7-5.1 m s-1 at 10 m) | 944-953 | 706-710 | 74-75% |
+  | the same, wind over the cells at 0.7 of POWER's | 864-865 | 666 | 77% |
+  | temperature, humidity and rain only (Basin Ledger today); shortwave, longwave and wind on the estimates | 826-835 | 649-654 | 78-79% |
+
+  - The seasonal shape is right.
+  - On the estimates the level matches the atlas.
+  - On POWER's full weather the model is about 13% high. That excess comes from POWER's inputs, mostly its grid-cell wind over open
+    country, not from the energy balance. A sheltered small pond sees less wind.
+  - The two periods differ: 2015-2025 is warmer than 1956-1970, which would raise evaporation a few percent.
+  - When Basin Ledger passes SWAT+'s weather, the study should compare its wind with POWER's. The lagoon's `wind_factor` (default 1) is
+    the handle for sheltering, set by calibration or a station's wind, not by this check.
+  - Rain on the cells (951-981 mm a year at POWER) about equals evaporation, as EGLE's manual says.
 - **What this check can't do:** compare volumes or days directly. The summary DMRs carry no volume and no discharge-day count, so a daily
   replay of the DMRs waits for the daily DMRs (MiEnviro) or the facility's own records.

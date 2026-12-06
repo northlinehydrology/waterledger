@@ -64,8 +64,11 @@ Each daily step:
 - **Overflow:** water above the last cell's dike top overflows. It is not permitted and is reported on its own.
 - **A cell running dry** stops the run with a message, as the other ponds do. It means the seepage is too high for the inflow.
 
-**Weather a framework doesn't set.** Basin Ledger's user forcing gives air temperature and humidity only (Dec 5, 2026). So when an
-input is NaN, which is its default, the lagoon falls back [A]:
+**Weather a framework doesn't set.** Basin Ledger's user forcing gives air temperature and humidity only (Dec 5, 2026). The estimates
+are shared code in `waterledger_models.weather` (`surface_weather` and the functions under it), used by all three ponds. The lagoon uses
+them by default. The cooling and tailings ponds use them only when their configuration gives `latitude` and `start_date`; without
+those, their outputs and their saved states' fingerprints are what they were, to the bit (checked against main, 2199c32). When an input
+is NaN, which is the lagoon's default, it falls back [A]:
 - shortwave: half the extraterrestrial at the configured `latitude` (FAO-56 eq. 21 and Angstrom's 0.25 + 0.50 n/N at half the sunshine
   hours). Without a latitude, an unset shortwave is refused.
 - longwave: Brutsaert's clear sky from the air's temperature and humidity, raised for the cloud the day's shortwave implies (Crawford and
@@ -73,7 +76,15 @@ input is NaN, which is its default, the lagoon falls back [A]:
 - wind: 3 m s-1.
 - precipitation: 0, so no rain falls unless a study sets it.
 
-A test year of Michigan-like weather on temperature and humidity alone evaporates 500-1000 mm.
+A test year of Michigan-like weather on temperature and humidity alone evaporates 500-1000 mm. On the DMR check's lagoons, with NASA
+POWER's temperature, humidity and rain, the estimates give 826-835 mm a year against NOAA NWS 33's 838 mm (research note, section 5).
+
+Andrew (Dec 5, 2026), on whether these belong in the packages: "especially if we depend a lot on evap". So the estimates are shared. The
+real fix for rain, solar and wind is Basin Ledger passing SWAT+'s weather to water users, asked of `lagoon-route` the same day.
+
+**Wind over the cells.** `wind_factor` (default 1) scales the wind given before it is taken to 2 m. It is for a sheltered pond, or a
+grid cell's open-country wind, and is a calibration handle on evaporation [A]. On NASA POWER's full weather the model is about 13% above
+the atlas, and 0.7 brings it within 3%.
 
 Water roles, holding inflow + withdrawal + gain = consumption + return + change in storage every step:
 - inflow: the sewage;
@@ -96,6 +107,7 @@ Defaults [A], each a parameter, with sources in `docs/research/wastewater-lagoon
 | `event_days` | 10 | MIG580000 I.A.1.e.4 |
 | `rest_days` | 7 | MIG580000 I.A.1.e.4 |
 | `outlet_max_m3_s` | none | |
+| `wind_factor` | 1 | calibration [A] |
 | windows | Mar 1-May 31, Oct 1-Dec 31 | MIG580000 I.A.1.c |
 
 The cells' areas and the start date are required: there is no default lagoon.
@@ -134,4 +146,5 @@ in CI (`tests/bmi/lagoon.yaml`).
 - the weather is NASA POWER's;
 - the population is SDWIS's, at 100 or 70 gallons a person a day [A].
 
-Nothing is tuned. Results are in the research note's "Check" section.
+Its evaporation is set beside NOAA NWS 33's free water surface evaporation. Nothing is tuned. Results are in the research note's "Check"
+section.

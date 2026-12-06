@@ -12,8 +12,9 @@ The flow DMRs mix units, so they are cleaned first (clean_flows): a value of 1,0
 million); a value above 10 MGD that isn't is no lagoon outlet's rate and is dropped; a monthly average above the same month's daily maximum is
 not an average (likely the month's total, in MG) and is dropped, keeping the maximum.
 
-Runs: the defaults; no seepage; 70 gallons a person a day; and one what-if that takes a number from the DMRs, the outlet capped at their
-median daily maximum (the permit sets only the drawdown's ceiling; operators run below it).
+Runs: the defaults; no seepage; 70 gallons a person a day; a what-if that takes a number from the DMRs, the outlet capped at their
+median daily maximum (the permit sets only the drawdown's ceiling; operators run below it); and a what-if with the wind over the cells
+at 0.7 of NASA POWER's grid-cell wind. Evaporation is set beside NOAA NWS 33's free water surface evaporation for a shallow lake there.
 
 Run: uv run python examples/wastewater_lagoon_dmr_check.py
 """
@@ -35,6 +36,9 @@ CACHE = pathlib.Path(".cache/lagoon")
 FIRST, LAST = "2014-01-01", "2025-12-31"           # 2014 is the warm-up; the check is 2015-2025
 GPCD = 100.0                                        # gallons a person a day, with infiltration [A]
 GALLON = 0.003785411784
+# Free water surface (shallow lake) evaporation at the two lagoons, 1956-1970, read between the isolines of NOAA Technical Report NWS 33
+# (Farnsworth, Thompson and Peck 1982): Map 3, annual, between 32 and 34 inches; Map 2, May-October, between 24 and 26 inches.
+FWS_ANNUAL_IN, FWS_MAY_OCT_IN = 33.0, 25.0
 # permit: (name, lat, lon of the cells, the cells' areas from NHD in m2, SDWIS population)
 LAGOONS = {
     "MIG580314": ("Decatur WWSL", 42.0973, -85.9806, [35000.0, 36000.0], 1838),
@@ -106,21 +110,24 @@ def weather(lat, lon):
     return w
 
 
-def run(cells, population, w, gpcd=GPCD, **parameters):
+def run(cells, population, w, gpcd=GPCD, given=(TEMP, RH, WIND, SW, LW, RAIN, PRESSURE), latitude=None, **parameters):
+    """The lagoon over the weather's days, setting only the inputs in `given` (the rest on the component's estimates)."""
     m = WastewaterLagoonBmi()
     m.initialize({"cells": cells, "start_date": FIRST, "inflow_m3_day": population * gpcd * GALLON, "end_time": 1e10,
-                  "initial_depth_m": 1.2, "parameters": parameters})
+                  "initial_depth_m": 1.2, "parameters": parameters, **({"latitude": latitude} if latitude is not None else {})})
     keys = ("water_user_water__discharge_volume_flux", "water_user_water__overflow_volume_flux", "water_user_water__evaporation_volume_flux",
             "water_user_water__ground_return_volume_flux", "water_user_water__gain_volume_flux", "water_user_water__inflow_volume_flux")
-    out = {k: [] for k in keys}
+    out, area = {k: [] for k in keys}, []
     for i in range(len(w["date"])):
-        for k in (TEMP, RH, WIND, SW, LW, RAIN, PRESSURE):
+        for k in given:
             m.set_value(k, np.array([w[k][i]]))
         m.set_value(INFLOW, np.array([math.nan]))
         m.update()
         for k in keys:
             out[k].append(m.get_value(k, np.empty(1))[0] * 86400)            # m3 a day
-    return {name: np.array(out[k]) for name, k in zip(("discharge", "overflow", "evaporation", "seepage", "rain", "inflow"), keys)}
+        area.append(m.get_value("pond_water_surface__area", np.empty(1))[0])
+    return {name: np.array(out[k]) for name, k in zip(("discharge", "overflow", "evaporation", "seepage", "rain", "inflow"), keys)} | {
+        "area": np.array(area)}
 
 
 def by_month(dates, x):
@@ -149,6 +156,11 @@ def compare(permit, months, w, r, label):
     on = [i for i, d in enumerate(w["date"]) if d[:4] in years]
     tot = {k: sum(r[k][i] for i in on) / len(years) / GALLON / 1e6 for k in ("inflow", "rain", "evaporation", "seepage", "discharge", "overflow")}
     print("  a year, MG: " + ", ".join(f"{k} {v:.1f}" for k, v in tot.items()))
+    depth = [r["evaporation"][i] / r["area"][i] * 1000 for i in on]
+    may_oct = sum(x for i, x in zip(on, depth) if "05" <= w["date"][i][5:7] <= "10")
+    print(f"  evaporation, mm a year: {sum(depth) / len(years):.0f}, May-Oct {may_oct / len(years):.0f} "
+          f"({may_oct / sum(depth):.0%}); NOAA NWS 33 for a shallow lake here, 1956-1970: about {FWS_ANNUAL_IN * 25.4:.0f}, "
+          f"May-Oct {FWS_MAY_OCT_IN * 25.4:.0f} ({FWS_MAY_OCT_IN / FWS_ANNUAL_IN:.0%})")
     days = sum(1 for i in on if r["discharge"][i] > 0) / len(years)
     print(f"  model discharge days a year {days:.0f}; at the DMR's median daily maximum the model's discharge takes "
           f"{tot['discharge'] / statistics.median(mx):.0f} days a year")
@@ -166,3 +178,6 @@ if __name__ == "__main__":
         mx = statistics.median(v["max"] for v in months.values() if v["max"] is not None and v["discharged"])
         compare(permit, months, w, run(cells, pop, w, outlet_max_m3_s=mx * 1e6 * GALLON / 86400),     # a what-if, not a fit
                 f"what-if: the outlet at the DMRs' median daily maximum, {mx:.2f} MGD")
+        compare(permit, months, w, run(cells, pop, w, wind_factor=0.7), "what-if: wind over the cells at 0.7 of POWER's")
+        compare(permit, months, w, run(cells, pop, w, given=(TEMP, RH, RAIN), latitude=lat),
+                "temperature, humidity and rain only: shortwave, longwave and wind on the component's estimates")
