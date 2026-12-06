@@ -2,7 +2,11 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## 3.30.0 (Dec 5, 2026; model 1.18)
+## 3.30.1 (Dec 5, 2026; model 1.18)
+
+3.30.0 was tagged but never published: its publish run stopped on `test_site.py`, which compared the estimate's model with
+waterledger.org's files (still model 1.17 until the site deploys). The test now compares with the snapshot the estimate read. 3.30.1 is
+3.30.0's packages with that test fixed; the twelve 2026-12-05 snapshots were built with that code and name 3.30.0.
 
 waterledger-models. State on the BMI components, and a cooling pond that keeps it (design 0024), for Basin Ledger's request 6, so scenarios
 can start from a shared warm-up. No model change: every output of every existing component is the same to the bit, and no estimate moves.
