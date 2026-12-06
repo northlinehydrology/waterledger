@@ -62,7 +62,7 @@ import numpy as np
 
 from waterledger_models.datacenter import lake
 from waterledger_models.datacenter.bmi import CONSTITUENTS, DRY_MODE, INTAKE, LIMIT, RETURN_MASS, ScalarPointBmi, read_config
-from waterledger_models.ponds import physics, tailings
+from waterledger_models.ponds import lagoon, physics, tailings
 from waterledger_models.weather import relative_humidity
 
 TEMP = "atmosphere_bottom_air__temperature"
@@ -433,6 +433,337 @@ class TailingsPondBmi(ScalarPointBmi):
             v[GROUND_MASS.format(k)][0] = f["mass_to_ground"][k]
             v[LOCKED_MASS.format(k)][0] = f["mass_locked"][k]
             v[STORED_MASS.format(k)][0] = new["mass"][k]
+
+    def finalize(self):
+        pass
+
+
+# A wastewater stabilization lagoon (design 0027).
+LAGOON_CONSTITUENTS = ("chloride", "nitrate", "phosphorus", "dissolved_solids")
+INFLOW = "water_user_inflow_water__volume_flux"
+INFLOW_T = "water_user_inflow_water__temperature"
+INFLOW_CONC = "water_user_inflow_water_{}__mass_concentration"
+DISCHARGE_SCHEDULE = "water_user_discharge_water__volume_flux_schedule"
+DISCHARGE_LIMIT = "water_user_water__discharge_volume_flux_limit"
+STREAM_MASS = "water_user_stream_return_water_{}__mass_flux"
+TRANSFORMED_MASS = "water_user_transformed_water_{}__mass_flux"
+
+LAGOON_INPUTS = {
+    TEMP: "degC", RH: "percent", Q: "kg kg-1", PRESSURE: "Pa", WIND: "m s-1", SW: "W m-2", LW: "W m-2", RAIN: "mm s-1",
+    INFLOW: "m3 s-1", INFLOW_T: "degC", DISCHARGE_SCHEDULE: "m3 s-1", DISCHARGE_LIMIT: "m3 s-1",
+    **{INFLOW_CONC.format(k): "kg m-3" for k in LAGOON_CONSTITUENTS},
+}
+LAGOON_OUTPUTS = {
+    "water_user_water__inflow_volume_flux": "m3 s-1",
+    "water_user_water__withdrawal_volume_flux": "m3 s-1",
+    "water_user_water__gain_volume_flux": "m3 s-1",
+    "water_user_water__consumption_volume_flux": "m3 s-1",
+    "water_user_water__evaporation_volume_flux": "m3 s-1",
+    "water_user_water__return_volume_flux": "m3 s-1",
+    "water_user_water__stream_return_volume_flux": "m3 s-1",
+    "water_user_water__discharge_volume_flux": "m3 s-1",
+    "water_user_water__overflow_volume_flux": "m3 s-1",
+    "water_user_water__ground_return_volume_flux": "m3 s-1",
+    "water_user_water__unmet_discharge_volume_flux": "m3 s-1",
+    "water_user_water__volume": "m3",
+    "water_user_water__volume_change_rate": "m3 s-1",
+    "water_user_water__freeboard_used_volume": "m3",
+    "water_user_discharge_cell_water__depth": "m",
+    "water_user__discharge_window_flag": "1",
+    "water_user_return_water__temperature": "degC",
+    "pond_water_surface__area": "m2",
+    **{RETURN_MASS.format(k): "kg s-1" for k in LAGOON_CONSTITUENTS},
+    **{STREAM_MASS.format(k): "kg s-1" for k in LAGOON_CONSTITUENTS},
+    **{GROUND_MASS.format(k): "kg s-1" for k in LAGOON_CONSTITUENTS},
+    **{TRANSFORMED_MASS.format(k): "kg s-1" for k in LAGOON_CONSTITUENTS},
+    **{STORED_MASS.format(k): "kg" for k in LAGOON_CONSTITUENTS},
+}
+MGD_M3_DAY = 3785.411784                    # m3 a day in one million US gallons a day
+
+
+def read_replay(replay, start):
+    """A dated discharge series: a CSV path (columns date and discharge_m3_day or discharge_mgd; a day not listed discharges nothing) or a
+    dict {date: m3 a day}. Returned as {YYYY-MM-DD: m3 a day}, sorted, for days from the start on."""
+    import csv
+    import datetime as dt
+
+    if isinstance(replay, dict):
+        rows = {str(k)[:10]: float(x) for k, x in replay.items()}
+    else:
+        rows = {}
+        with open(replay, encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                if "discharge_m3_day" in r:
+                    x = float(r["discharge_m3_day"] or 0.0)
+                elif "discharge_mgd" in r:
+                    x = float(r["discharge_mgd"] or 0.0) * MGD_M3_DAY
+                else:
+                    raise ValueError(f"{replay}: a replay needs columns date and discharge_m3_day (or discharge_mgd)")
+                rows[str(r["date"])[:10]] = x
+    for k, x in rows.items():
+        dt.date.fromisoformat(k)
+        if not x >= 0:
+            raise ValueError(f"replay: a discharge on {k} is negative or missing")
+    return {k: rows[k] for k in sorted(rows) if k >= start}
+
+
+class WastewaterLagoonBmi(ScalarPointBmi):
+    """BMI 2.0 component for a wastewater stabilization lagoon: a town's sewage held in cells in series and discharged in the permit's
+    windows (or on a replayed dated series), keeping each cell's volume and dissolved mass and the water's temperature between steps
+    (design 0027). waterledger_models.ponds.lagoon has the physics.
+
+    One lagoon system (all its cells) is one scalar grid point. Its state carries with get_state and set_state.
+
+    Configuration (a YAML file, or the same keys as a dict passed to initialize):
+        cells: [35000, 36000]          each cell's surface area at its highest operating depth, m2, in series from the one the sewer
+                                       fills (required); or dicts {area_m2, max_depth_m, min_depth_m, freeboard_m} to set a cell's own
+        start_date: 2015-01-01         the date at time 0 (required: the windows and the replay are dated)
+        latitude: 42.1                 degrees north: the shortwave fallback's sun (needed only if shortwave isn't set)
+        inflow_m3_day: 600             the sewage, m3 a day, unless set each step (default 0)
+        discharge: permit | replay     the permit's windows (default), or a dated series
+        windows: [[03-01, 05-31], [10-01, 12-31]]   the discharge windows, MM-DD, both days included (default lagoon.PERMIT_WINDOWS)
+        replay: dmr_discharge.csv      with discharge: replay, the dated series (date, discharge_m3_day or discharge_mgd), or a dict
+        initial_depth_m: 0.61          each cell's depth at the start, one number or one per cell (default the lowest operating depth)
+        initial_temperature: 10        C; default the first step's air temperature
+        initial_concentration: {chloride: 0.1}   kg m-3 in every cell at the start (default 0)
+        loss_per_day: {nitrate: 0.02}  first-order loss in the cells, d-1 [A] (default 0: carried by volume)
+        time_step: 86400               seconds (daily default)
+        end_time: 31536000             seconds; default one year
+        humidity: relative | specific  which humidity inputs are read (default relative)
+        parameters: {seepage_mm_day: 0.47, drawdown_m_day: 0.3, ...}   lagoon.LAGOON_PARAMETERS
+    The sewage set through set_value on water_user_inflow_water__volume_flux is used instead of inflow_m3_day until it is set again; NaN
+    (the default) goes back to the configured flow. A discharge set on water_user_discharge_water__volume_flux_schedule is that step's
+    discharge wanted, in either mode, until set again; NaN (the default) is the mode's own rule.
+
+    Weather a framework doesn't set (Basin Ledger's user forcing gives air temperature and humidity only) falls back, so the energy balance
+    and its evaporation stay sane on temperature and humidity alone [A]:
+        shortwave   NaN (the default): lagoon.fallback_shortwave, half the extraterrestrial (FAO-56 eq. 21 and 35) at `latitude`
+        longwave    NaN (the default): lagoon.fallback_longwave, Brutsaert's clear sky from the air's temperature and humidity, raised for
+                    the cloud the day's shortwave implies (Crawford and Duchon 1999; a third cloud without a latitude)
+        wind        NaN (the default): 3 m s-1 at wind_height_m
+        pressure    101325 Pa by default
+        precipitation  0 by default: no gain. A study should set it; without it the lagoon gets no rain and its net loss is overstated.
+
+    Variables (one scalar grid point, float64), beside the weather inputs CoolingPondBmi reads:
+        input   water_user_inflow_water__volume_flux              m3 s-1   the sewage the town's utility sends; NaN is the configured flow
+        input   shortwave, longwave and wind                       as CoolingPondBmi's; NaN (the default) is the fallback above
+        input   water_user_inflow_water__temperature              degC     the sewage's temperature; NaN (the default) is the air's [A]
+        input   water_user_inflow_water_<name>__mass_concentration   kg m-3   in the sewage: chloride, nitrate, phosphorus, dissolved_solids
+        input   water_user_discharge_water__volume_flux_schedule  m3 s-1   the step's discharge (a replay driven from outside); NaN: the mode's
+        input   water_user_water__discharge_volume_flux_limit     m3 s-1   the most discharge this step (a stream's dilution); infinity is none
+        output  water_user_water__inflow_volume_flux              m3 s-1   the sewage taken in (received from the utility, not withdrawn)
+        output  water_user_water__withdrawal_volume_flux          m3 s-1   0: the lagoon draws on no source
+        output  water_user_water__gain_volume_flux                m3 s-1   precipitation on the cells
+        output  water_user_water__consumption_volume_flux         m3 s-1   evaporation from the cells
+        output  water_user_water__evaporation_volume_flux         m3 s-1   the same
+        output  water_user_water__return_volume_flux              m3 s-1   the two returns below together
+        output  water_user_water__stream_return_volume_flux       m3 s-1   discharge and overflow, to the outfall's stream
+        output  water_user_water__discharge_volume_flux           m3 s-1   the permitted (or replayed) discharge
+        output  water_user_water__overflow_volume_flux            m3 s-1   water above the last cell's dike top (not permitted)
+        output  water_user_water__ground_return_volume_flux       m3 s-1   seepage through the cells' bottoms, to the aquifer
+        output  water_user_water__unmet_discharge_volume_flux     m3 s-1   a set or replayed discharge the cells couldn't supply
+        output  water_user_water__volume                          m3       in all the cells at the step's end (the storage role, 0010)
+        output  water_user_water__volume_change_rate              m3 s-1   its change over the step
+        output  water_user_water__freeboard_used_volume           m3       the last cell above its highest operating depth
+        output  water_user_discharge_cell_water__depth            m        the last cell's depth at the step's end
+        output  water_user__discharge_window_flag                 1        1 on a step that starts inside a discharge window
+        output  water_user_return_water__temperature              degC     the water's temperature: the returns leave at it
+        output  pond_water_surface__area                          m2       the cells' together
+        output  water_user_return_water_<name>__mass_flux         kg s-1   dissolved mass in the returns
+        output  water_user_stream_return_water_<name>__mass_flux  kg s-1   the part of it in discharge and overflow
+        output  water_user_ground_return_water_<name>__mass_flux  kg s-1   the part of it in seepage
+        output  water_user_transformed_water_<name>__mass_flux    kg s-1   lost in the cells at loss_per_day
+        output  water_user_stored_water_<name>__mass              kg       dissolved mass in the cells
+    Every step: inflow + withdrawal (0) + gain = consumption + return + volume change rate; each constituent's inflow mass = its return
+    mass + its transformed mass + its stored mass's change; and the water's heat closes (lagoon.step's terms).
+    No withdrawal limit or dry mode (0010, item 6): the lagoon withdraws nothing; its limit is on discharge.
+    """
+
+    INPUTS = LAGOON_INPUTS
+    OUTPUTS = LAGOON_OUTPUTS
+    _name = "Wastewater stabilization lagoon"
+    _STATE = ("_lagoon", "_last")
+
+    def __init__(self):
+        super().__init__()
+        self._params = None
+        self._cells = None
+        self._inflow_m3_s = 0.0
+        self._humidity = "relative"
+        self._start = None
+        self._mode = "permit"
+        self._windows = lagoon.PERMIT_WINDOWS
+        self._latitude = None
+        self._replay = {}
+        self._loss = {}
+        self._lagoon = None        # volumes [m3 per cell], mass {constituent: [kg per cell]}, temperature (None until the first step),
+                                   # drawn (the window's drawdown done), event and rest (days into the event, since the last)
+        self._last = None          # the last step's terms (lagoon.step's fluxes); None before the first step
+
+    def initialize(self, config_file=None):
+        import datetime as dt
+
+        cfg = read_config(config_file)
+        for key in ("cells", "start_date"):
+            if key not in cfg:
+                raise ValueError(f"a wastewater lagoon needs {key}")
+        self._humidity = cfg.get("humidity", "relative")
+        if self._humidity not in HUMIDITY:
+            raise ValueError(f"humidity must be one of {HUMIDITY}")
+        given = {k: float(v) for k, v in (cfg.get("parameters") or {}).items()}
+        unknown = set(given) - set(lagoon.LAGOON_PARAMETERS)
+        if unknown:
+            raise ValueError(f"unknown parameters: {sorted(unknown)}")
+        p = {**lagoon.LAGOON_PARAMETERS, **given}
+        lagoon.check(p)
+        self._params = p
+        raw = cfg["cells"]
+        if not isinstance(raw, (list, tuple)) or not raw:
+            raise ValueError("cells is a list of the cells' surface areas (m2), or of dicts with area_m2, in series")
+        cells = []
+        for c in raw:
+            c = {"area_m2": c} if not isinstance(c, dict) else c
+            extra = set(c) - {"area_m2", "max_depth_m", "min_depth_m", "freeboard_m"}
+            if extra or "area_m2" not in c:
+                raise ValueError("a cell is its area_m2, with max_depth_m, min_depth_m and freeboard_m if its own")
+            area = float(c["area_m2"])
+            if not area > 0:
+                raise ValueError("a cell's area must be positive")
+            cells.append(lagoon.Cell(area, float(c.get("max_depth_m", p["max_depth_m"])), float(c.get("min_depth_m", p["min_depth_m"])),
+                                     float(c.get("freeboard_m", p["freeboard_m"])), p["side_slope"]))
+        self._cells = cells
+        self._start = dt.date.fromisoformat(str(cfg["start_date"])[:10]).isoformat()
+        lat = cfg.get("latitude")
+        self._latitude = None if lat is None else float(lat)
+        if self._latitude is not None and not -90 < self._latitude < 90:
+            raise ValueError("latitude is in degrees north, between -90 and 90")
+        rate = float(cfg.get("inflow_m3_day", 0.0))
+        if not rate >= 0:
+            raise ValueError("inflow_m3_day can't be negative")
+        self._inflow_m3_s = rate / 86400.0
+        self._mode = str(cfg.get("discharge", "permit"))
+        if self._mode not in lagoon.MODES:
+            raise ValueError(f"discharge must be one of {lagoon.MODES}")
+        windows = cfg.get("windows", lagoon.PERMIT_WINDOWS)
+        self._windows = tuple((str(a), str(b)) for a, b in windows)
+        for a, b in self._windows:
+            for d in (a, b):
+                dt.date.fromisoformat("2000-" + d)          # MM-DD, a leap year so 02-29 passes
+        if self._mode == "replay":
+            if "replay" not in cfg:
+                raise ValueError("discharge: replay needs replay, the dated series (a CSV or a dict)")
+            self._replay = read_replay(cfg["replay"], self._start)
+        elif "replay" in cfg:
+            raise ValueError("replay is read only with discharge: replay")
+        self._loss = {k: float(v) for k, v in (cfg.get("loss_per_day") or {}).items()}
+        conc = {k: float(v) for k, v in (cfg.get("initial_concentration") or {}).items()}
+        for name, d in (("loss_per_day", self._loss), ("initial_concentration", conc)):
+            if set(d) - set(LAGOON_CONSTITUENTS):
+                raise ValueError(f"{name} takes {LAGOON_CONSTITUENTS}")
+            if any(not x >= 0 for x in d.values()):
+                raise ValueError(f"{name} can't be negative")
+        h0 = cfg.get("initial_depth_m")
+        h0 = [c.hmin for c in cells] if h0 is None else ([float(h0)] * len(cells) if not isinstance(h0, (list, tuple)) else [float(x) for x in h0])
+        if len(h0) != len(cells) or any(not 0 <= h <= c.top for h, c in zip(h0, cells)):
+            raise ValueError("initial_depth_m is one depth or one per cell, each from 0 to the cell's dike top")
+        v0 = [c.volume(h) for c, h in zip(cells, h0)]
+        self._dt = float(cfg.get("time_step", 86400.0))
+        self._end = float(cfg.get("end_time", 365 * 86400.0))
+        self._time = 0.0
+        t0 = cfg.get("initial_temperature")
+        self._lagoon = {"volumes": v0, "temperature": None if t0 is None else float(t0), "drawn": False, "event": 0.0, "rest": 1e9,
+                        "mass": {k: [conc.get(k, 0.0) * v for v in v0] for k in LAGOON_CONSTITUENTS}}
+        self._last = None
+        for v in self._values.values():
+            v[:] = 0.0
+        self._values[PRESSURE][0] = 101325.0
+        for k in (INFLOW, INFLOW_T, DISCHARGE_SCHEDULE, SW, LW, WIND):
+            self._values[k][0] = np.nan             # NaN: the configured flow, the air's temperature, the mode's rule, the weather's fallbacks
+        self._values[DISCHARGE_LIMIT][0] = np.inf
+        self._values["water_user_water__volume"][0] = sum(v0)
+        self._values["water_user_discharge_cell_water__depth"][0] = h0[-1]
+        for k in LAGOON_CONSTITUENTS:
+            self._values[STORED_MASS.format(k)][0] = sum(self._lagoon["mass"][k])
+        self._set.clear()
+
+    def _date(self):
+        """The date the current step starts on."""
+        import datetime as dt
+
+        return dt.date.fromisoformat(self._start) + dt.timedelta(seconds=self._time)
+
+    def _compute(self):
+        v, p = self._values, self._params
+        air = float(v[TEMP][0])
+        if self._humidity == "specific":
+            rh = float(relative_humidity(v[TEMP], v[Q], v[PRESSURE])[0])
+        else:
+            rh = float(v[RH][0])
+        inflow = float(v[INFLOW][0])
+        inflow = self._inflow_m3_s if math.isnan(inflow) else inflow
+        inflow_c = float(v[INFLOW_T][0])
+        day = self._date()
+        window = lagoon.in_window(day.isoformat()[5:], self._windows)
+        ea = rh / 100.0 * float(physics._es(air))
+        doy = day.timetuple().tm_yday
+        sw = float(v[SW][0])
+        if math.isnan(sw):
+            if self._latitude is None:
+                raise ValueError("the lagoon has no shortwave: set land_surface_radiation~incoming~shortwave__energy_flux each step, or give "
+                                 "latitude in the configuration for its fallback")
+            sw = lagoon.fallback_shortwave(self._latitude, doy)
+        lw = float(v[LW][0])
+        if math.isnan(lw):
+            cloud = lagoon.cloud_share(sw, self._latitude, doy) if self._latitude is not None else 1.0 / 3.0
+            lw = lagoon.fallback_longwave(air, ea, cloud)
+        wind = float(v[WIND][0])
+        wind = lagoon.FALLBACK_WIND_M_S if math.isnan(wind) else max(wind, 0.0)
+        scheduled = float(v[DISCHARGE_SCHEDULE][0])
+        if not math.isnan(scheduled):
+            discharge = scheduled
+        elif self._mode == "replay":
+            discharge = self._replay.get(day.isoformat(), 0.0) / 86400.0
+        else:
+            discharge = None
+        w = {"air": air, "ea": ea, "pressure_hpa": float(v[PRESSURE][0]) / 100.0, "sw": sw, "lw": lw,
+             "u2": physics.wind_at_2m(wind, p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
+             "inflow": inflow, "inflow_c": air if math.isnan(inflow_c) else inflow_c,
+             "conc": {k: float(v[INFLOW_CONC.format(k)][0]) for k in LAGOON_CONSTITUENTS}, "loss": self._loss,
+             "discharge": discharge, "window": window, "limit": float(v[DISCHARGE_LIMIT][0])}
+        s = {"volumes": list(self._lagoon["volumes"]), "mass": {k: list(m) for k, m in self._lagoon["mass"].items()},
+             "temperature": self._lagoon["temperature"], **{k: self._lagoon[k] for k in ("drawn", "event", "rest")}}
+        if s["temperature"] is None:                     # the first step starts at the air's temperature unless one was given
+            s["temperature"] = air
+        v0 = sum(s["volumes"])
+        new, f = lagoon.step(s, w, self._cells, self._dt, p)
+        self._lagoon = new
+        self._last = {k: x for k, x in f.items() if not isinstance(x, dict)} | {
+            k: f[k] for k in ("mass_in", "mass_out", "mass_to_ground", "mass_to_stream", "mass_lost")} | {"volume_before": v0}
+        stream = f["discharge"] + f["overflow"]
+        v["water_user_water__inflow_volume_flux"][0] = f["inflow"]
+        v["water_user_water__withdrawal_volume_flux"][0] = 0.0
+        v["water_user_water__gain_volume_flux"][0] = f["rain"]
+        v["water_user_water__consumption_volume_flux"][0] = f["evaporation"]
+        v["water_user_water__evaporation_volume_flux"][0] = f["evaporation"]
+        v["water_user_water__stream_return_volume_flux"][0] = stream
+        v["water_user_water__discharge_volume_flux"][0] = f["discharge"]
+        v["water_user_water__overflow_volume_flux"][0] = f["overflow"]
+        v["water_user_water__ground_return_volume_flux"][0] = f["seepage"]
+        v["water_user_water__return_volume_flux"][0] = stream + f["seepage"]
+        v["water_user_water__unmet_discharge_volume_flux"][0] = f["unmet"]
+        v["water_user_water__volume"][0] = f["volume"]
+        v["water_user_water__volume_change_rate"][0] = (f["volume"] - v0) / self._dt
+        v["water_user_water__freeboard_used_volume"][0] = f["freeboard_used"]
+        v["water_user_discharge_cell_water__depth"][0] = f["depths"][-1]
+        v["water_user__discharge_window_flag"][0] = 1.0 if window else 0.0
+        v["water_user_return_water__temperature"][0] = new["temperature"]
+        v["pond_water_surface__area"][0] = f["area"]
+        for k in LAGOON_CONSTITUENTS:
+            v[RETURN_MASS.format(k)][0] = f["mass_out"][k]
+            v[STREAM_MASS.format(k)][0] = f["mass_to_stream"][k]
+            v[GROUND_MASS.format(k)][0] = f["mass_to_ground"][k]
+            v[TRANSFORMED_MASS.format(k)][0] = f["mass_lost"][k]
+            v[STORED_MASS.format(k)][0] = sum(new["mass"][k])
 
     def finalize(self):
         pass

@@ -34,6 +34,7 @@ jobs:
           uv run bmi-test waterledger_models.gas.bmi:GasPlantBmi --root-dir . --config-file gas.yaml
           uv run bmi-test waterledger_models.ponds.bmi:CoolingPondBmi --root-dir . --config-file pond.yaml
           uv run bmi-test waterledger_models.ponds.bmi:TailingsPondBmi --root-dir . --config-file tailings.yaml
+          uv run bmi-test waterledger_models.ponds.bmi:WastewaterLagoonBmi --root-dir . --config-file lagoon.yaml
 
   # Windows: the tests and the BMI checks on the newest supported Python
   windows:
@@ -55,3 +56,4 @@ jobs:
           uv run bmi-test waterledger_models.gas.bmi:GasPlantBmi --root-dir . --config-file gas.yaml
           uv run bmi-test waterledger_models.ponds.bmi:CoolingPondBmi --root-dir . --config-file pond.yaml
           uv run bmi-test waterledger_models.ponds.bmi:TailingsPondBmi --root-dir . --config-file tailings.yaml
+          uv run bmi-test waterledger_models.ponds.bmi:WastewaterLagoonBmi --root-dir . --config-file lagoon.yaml
