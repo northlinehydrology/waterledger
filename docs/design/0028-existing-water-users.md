@@ -1,10 +1,19 @@
 # 0028: Daily models for the existing water users a basin study needs
 
-Status: **plan, Dec 5, 2026, second pass the same evening after Andrew's notes (section 2), for review by Andrew and
-the Dowagiac session before anything is built.** Nothing here is built. It plans models in `waterledger-models` for every kind of existing water user a coupled basin study carries:
-towns, homes on their own wells, food plants, gravel pits, livestock and CAFOs, turf irrigation and a declared
-(generic) user. It also says how lake augmentation wells, farm irrigation, sewer plants and the lagoon fit beside
-them. The Dowagiac River study (SWAT+ and MODFLOW 6 coupled daily through Basin Ledger) is the lens.
+Status: **plan, Dec 5, 2026; third pass the same evening, made directed (Andrew: "a very directed update that serves
+both our immediate study needs and sets us up longer term"). For review by Andrew and the Dowagiac session before
+anything is built.** Nothing here is built.
+
+The update in brief comes first. The sections after it are the reasoning and the detail:
+- what was already decided (1);
+- Andrew's second-pass principles (2);
+- the interface (3);
+- each user type (4);
+- what the combined system answers (5);
+- homes with numbers (6);
+- Basin Ledger's part (7);
+- the build (8);
+- the decisions to confirm (9).
 
 Every number cites a source or is marked [A]. The sources are in three evidence notes, gathered by web research on
 Dec 5 and not yet checked line by line. Items their authors couldn't open are flagged there.
@@ -12,7 +21,68 @@ Dec 5 and not yet checked line by line. Items their authors couldn't open are fl
 - `docs/research/existing-users/food-pits-livestock-turf.md`
 - `docs/research/existing-users/coupled-models.md`
 
-The open questions for Andrew are at the end.
+## The update in brief
+
+**The goal.** By Dec 10, every running study carries its existing water users as daily components, on one interface
+that every later user type and study builds on. Three studies need it now, and they need the same core:
+
+| Study | What it has | What it lacks | What this update gives it |
+|---|---|---|---|
+| Dowagiac (MI, groundwater) | the campus (`CoolingWaterBmi`), farm irrigation (SWAT+), the lagoon (built, unreleased) | 32 town systems, about 90,000 people on their own wells, food plants, pits, CAFOs, turf, augmentation wells | all of them: core, then its own types |
+| Rappahannock (VA, surface water) | 38 `ReportedUser`s from DEQ's months and ECHO's DMRs; outdoor use by the winter-base-rate method; quarries as fixed wells | the below-threshold users: homes on wells and septic, about half the drought low flow at Fredericksburg (Dec 5); towns that respond to weather and rules | `SupplySystemBmi` for its systems (`constrained` to DEQ's months) and its homes (`free`); its reported users as declared users that `replay` the same numbers |
+| Little River (TX, Brushy Creek) | the campuses (`CoolingWaterBmi`), the grid | "municipal utilities ... none yet: the declared user"; below-threshold users; water-right diversions (its STUDY_DESIGN.md, Dec 5) | the declared user and `SupplySystemBmi`, with reuse through Basin Ledger's chain |
+
+**What gets built, in three tiers.**
+1. **The core, for all three studies (days 1-3):**
+   - the shared frame, with the interface additions and the three modes (`replay`, `constrained`, `free`);
+   - `DeclaredUserBmi`;
+   - `SupplySystemBmi` (towns, homes, small systems) on the shared residential and outdoor pieces;
+   - the conformance test;
+   - the lagoon moved onto the destination names;
+   - in Basin Ledger: returns by destination (B1), the `user:` route (B2), a utility from a component (B3), delivered
+     water back (B4), user parameters in calibration (B8), modes in a run's identity (B11).
+2. **The Dowagiac's own types (days 3-5):**
+   - `FoodPlantBmi` with wastewater storage and land application;
+   - `HerdBmi`;
+   - `TurfIrrigationBmi`;
+   - in Basin Ledger: lake stage and soil state for rules and users (B6), a transfer from a well with a `lake_level`
+     rule (B9), and the well watch (B7).
+3. **Later, each with the trigger that brings it forward:**
+   - groundwater into sewers (B5): when a town's plant flow shows the gap, as Dowagiac's does;
+   - pumping lift from the head (B10) and the plants' and dairies' energy ratios: when a study's power question
+     needs them;
+   - `AggregatePlantBmi`: if a pit's plant matters beside its lake;
+   - stored runs, a `Facility`, the site: if Water Ledger shows existing users.
+
+**How we'll know it works (acceptance, per study):**
+- **Rappahannock:** its 38 reported users, run as `DeclaredUserBmi` in `replay`, give its ledger to the bit (the
+  identity check that the new user changes nothing). Its systems as `SupplySystemBmi` in `constrained` match DEQ's
+  months by construction. In `free`, they are reported against DEQ's months as the model's skill. Its homes add the
+  missing below-threshold use, checked against USGS's county self-supply.
+- **Dowagiac:** the 32 systems against EGLE's volumes. Cassopolis's maximum-day ratio (1.98). The homes against
+  USGS's county figures. Decatur's lagoon against its DMRs (done in 0027). The food plants against EGLE and Burnette's
+  permit.
+- **Little River:** its utilities and diversions run as users, not inputs. Its sewer plants' DMRs check the returns.
+- **Everywhere:** every component closes water and mass every step in every mode, and Basin Ledger's ledger pairs
+  close.
+
+**What sets us up for the longer term.**
+- **One interface,** Basin Ledger's roles plus the additions in section 3. It becomes public API under the 3.x
+  promise when it is released. Each later user type is the frame plus its own demand: a fab, a hydrogen plant,
+  a mine.
+- **Reported and modeled users on equal footing.** A study starts every user at the level its record supports and
+  moves it up when the evidence does, without changing its links.
+- **Each tool to its purpose** (section 2's table). Basin Ledger stays a coupler; the physics stays in the models.
+  Records and coefficients stay in the data packages. Basinworks and the scenario builder place any user by kind,
+  through Basin Ledger's placement, with no new code per type.
+- **What ties a user to the other systems:** water by destination with its mass, and electricity and fuel. Water,
+  land, power and gas can then be weighed together (section 5).
+
+**What is not in this update.**
+- Farm irrigation: SWAT+'s decision tables already do it.
+- Sewer plants as models.
+- Each household well as its own user (section 6: grouped, with each well a reporting point).
+- Grid water inside users: the grid component does it from their electricity.
 
 ## Why
 
@@ -305,7 +375,7 @@ Summary first, then each type.
 | Small non-community systems | 2 | `free` | as homes, with occupancy | 341 systems, 446 wells | `SupplySystemBmi` classes (school, campground, business) | as homes |
 | Food plants and bottlers | 2 (water per ton), 3 only for wastewater storage | `constrained` to EGLE's annual; `replay` for a permit's land application reports | campaign by harvest; storage and land application windows; product water leaving the basin | Refresco Paw Paw, Burnette Hartford, Honee Bear, Knouse, Coloma Frozen, Welch Lawton (if inside) | `FoodPlantBmi` on `calendar`, `storage`, `land_application`, `energy` | B1, B6 |
 | Sand and gravel pits | 1-2 for the plant; the pit lake is MODFLOW 6's and SWAT+'s | `constrained` to EGLE's annual | the dredge's sand replaced by groundwater; season | Moose Lake Aggregates, Meyer Material / Holcim Edwardsburg | `AggregatePlantBmi`, light; or the declared user | B1 |
-| Livestock and CAFOs | 2 (per head, with a temperature term); 3 for manure storage | `free` (permits give head counts, not water) | drinking water by air temperature; sprinklers on hot days; manure storage and application windows | Churchill Finishers (hogs) in the basin; dairies and hog CAFOs at the edge; pasture herds | `HerdBmi`, manure on `storage` and `land_application` | B1, B6 |
+| Livestock and CAFOs | 2 (per head, with a temperature term); 3 for manure storage | `free` (permits give head counts, not water) | drinking water by air temperature; sprinklers on hot days; manure storage and application windows | Churchill Finishers (hogs) in the basin; dairies and hog CAFOs at the edge; pasture herds | `HerdBmi`; manure on `storage` and `land_application` with the nitrate stage (tier 3) | B1, B6 |
 | Golf courses, campuses, school fields | 2-3 (root zone) | `constrained` to EGLE's annual where reported, else `free` | irrigation from ET and rain | Dowagiac Elks, Hampshire CC, Southwestern Michigan College, Four Lakes, Indian Lake Hills and others | `TurfIrrigationBmi` on `outdoor` (or a SWAT+ HRU with a decision table, Q7) | `land:` route (built) |
 | Lake augmentation wells | no user model: a rule and a transfer | the rule, checked against EGLE's annual | the lake's level | Twin Lakes (in the basin), Barron Lake (ring) | none | B6, B9 |
 | Farm irrigation | SWAT+'s | SWAT+'s decision tables, checked against county totals | soil water | 2,208 fields, 1,833 wells | none | built (`[irrigation]`) |
@@ -394,7 +464,7 @@ to what we have already done" (Andrew), without a separate machinery.
 - **Where the classes' water goes:**
   - sewered water as `sewer` return, to the town's plant or its lagoon;
   - septic water as `ground` return;
-  - outdoor water as consumption, or `land` where a study puts lawns on SWAT+'s urban HRUs (Q8);
+  - outdoor water as a `land` return onto SWAT+'s urban HRUs, or as consumption where a study chooses (Q8);
   - each class carries its nitrogen and chloride.
 - **Storage:** none. A tank's day-to-day swing is small against a day's production [A]; the tank matters for the
   planning trigger, not the water budget.
@@ -626,6 +696,7 @@ pit lake is where the physics is, and it is in the natural models already.
   - consumption at about 83% for livestock (Great Lakes median; Shaffer and Runkle 2007);
   - the rest to manure.
 - A CAFO adds manure storage on `storage` and application on `land_application`, as a `land` return carrying N and P.
+  This comes with the nitrate stage (tier 3, Q9). Until then, manure stays in SWAT+'s management.
 - Pasture herds by HUC-12 from county head counts: water only, no storage.
 - Level 2 (per head, with a temperature term), and 3 only for manure storage. `free` in every run: permits give head
   counts, not water. A dairy's milking and milk cooling electricity per cow at the ratio level [A: to source].
@@ -809,47 +880,46 @@ Ledger only sends its water to the sewer.
 
 ## 8. Build order and sessions
 
-Andrew has an agent budget to use before Dec 10. The order puts the shared frame first, because every type stands on
-it, then runs the types and Basin Ledger's needs side by side. Each session writes only its own files. Nothing is
-pushed, tagged or released without Andrew's word.
+Andrew has an agent budget to use before Dec 10. The core goes first because every study and every type stands on
+it. Each session writes only its own files. Nothing is pushed, tagged or released without Andrew's word.
 
-**Day 1 (one session, waterledger, before the others start): the frame.**
-- The design note for the interface additions (section 3), as agreed in review.
-- `waterledger_models.users`:
-  - `frame`, with the three modes;
-  - `calendar` and `energy`;
-  - the destination and mass ledger;
-  - the conformance test over every component, old and new. It checks the balance in each mode, and that `replay`
-    returns the record.
-- `DeclaredUserBmi`, with a check that replays two Dowagiac users from EGLE and ECHO and closes every day.
-- The record readers (EGLE facility volumes, ECHO DMR series, SDWIS) in waterledger-data or the study's packs (Q10).
-  They hand a component its record as a dated table, and the component never fetches.
-- The lagoon (0027) rebased onto it, its returns on the destination names (no number changes).
+**Tier 1, the core (Dec 6-8).**
 
-**Days 2-4, in parallel:**
-
-| Session | Repository | Builds | Checks |
+| Session | Repository | Builds | Done when |
 |---|---|---|---|
-| A. Towns and homes | waterledger | `residential`, `outdoor`, `SupplySystemBmi` (towns, self-supplied homes, small systems) | `free` against the record: Cassopolis's 1.98 peaking ratio, winter/summer against Shaffer (2009), the Dowagiac systems' EGLE volumes; homes against USGS's county self-supply |
-| B. Food plants | waterledger | `storage` (from the lagoon's cells), `land_application`, `FoodPlantBmi` with the bottler case | Burnette's permit and EGLE volumes; Refresco, Honee Bear; consumption against USGS's coefficients |
-| C. Herds and turf | waterledger | `HerdBmi` (with CAFO storage from B's `storage`, so it starts after B's first commit) and `TurfIrrigationBmi` (on A's `outdoor`, so after A's first commit) | Lovelace's coefficients; GCSAA's North Central medians; EGLE's course volumes |
-| D. Basin Ledger | basinledger | B1, B2, B4, B8, B11 first; then B3, B5, B6, B7, B9, B10 | each with tests on the existing synthetic examples; the ledger pairs closed |
+| S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the lagoon on the destination names (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit |
+| S2. Basin Ledger (Dec 6-9) | basinledger | first the lagoon route (`utility-outfall-to-user`) as its base; then B1, B2, B11, B4, B8, B3; then tier 2's B6, B9, B7 | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
+| S3. Towns and homes (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `SupplySystemBmi` (towns, self-supplied homes, small systems) | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; homes against USGS's county self-supply |
 
-**Day 5: the gravel pit's plant (`AggregatePlantBmi`), if time allows, and the release.**
-- One waterledger-models release carries:
-  - the lagoon;
-  - the frame and the declared user;
-  - the new types.
-- One Basin Ledger release carries the lagoon route and B1-B11.
+**Tier 2, the Dowagiac's types (Dec 8-9).**
 
-New components change no existing number. Whether the model version moves is Q11.
+| Session | Repository | Builds | Done when |
+|---|---|---|---|
+| S4. Food plants | waterledger | `storage` (from the lagoon's cells), `land_application`, `FoodPlantBmi` with the bottler case | EGLE volumes for Refresco, Burnette and Honee Bear in `constrained` and reported in `free`; Burnette's spray field inside its permit's volumes; consumption against USGS's coefficients |
+| S5. Herds and turf (after S3's `outdoor`) | waterledger | `HerdBmi` (water: per head, with a temperature term; manure stays in SWAT+'s management, Q9) and `TurfIrrigationBmi` | Lovelace's coefficients; GCSAA's North Central medians; EGLE's course volumes |
 
-**The Dowagiac session's part (in its own repository):** the data for each user (section 4's "Data") and the user
-list with each class in or out, so it can place the users as soon as the components land.
+**The studies, alongside (in their own repositories, by their own sessions):**
+- the Dowagiac's user list, every class in or out, with each user's record in the readers' form;
+- the Rappahannock's swap from ReportedUser to the declared user (the identity check), then its homes;
+- Little River's utilities and diversions as users.
 
-## 9. Open questions for Andrew
+**Dec 10: release candidates.**
+- READMEs, the CHANGELOG, the methods notes (short and long, per type).
+- One waterledger-models release with the lagoon, the core and tier 2.
+- One Basin Ledger release with the lagoon route and B1-B4, B6-B9 and B11.
+- Both wait for Andrew's word.
 
-1. **The interface additions.** Agree the names before day 1? They are:
+**Tier 3 (after Dec 10, each when its trigger comes):**
+- B5, groundwater into sewers: when a town's plant flow shows the gap (Dowagiac's 1-2 MGD against 0.59 pumped).
+- B10 and the energy ratios: when a study's power question needs them.
+- CAFO manure storage and the land route: when the nitrate stage starts.
+- `AggregatePlantBmi`: if a pit's plant matters beside its lake.
+- Stored runs, a `Facility`, the site: if Water Ledger shows existing users.
+
+## 9. Decisions to confirm
+
+**Before day 1 (these shape the interface and S1):**
+1. **The interface additions.** Agree the names? They are:
    - inflow;
    - returns by destination (sewer, stream, ground, land);
    - unmet demand;
@@ -859,29 +929,32 @@ list with each class in or out, so it can place the users as soon as the compone
    - fuel;
    - the source's head;
    - provenance and mode.
-2. **The three modes** (`replay`, `constrained`, `free`). Agree them, and the rule for which runs use which?
-   - History: `replay` with daily records, `constrained` with monthly or annual ones, `free` with none.
-   - Scenarios: `free` for what changes.
-   - A scenario and its base use the same mode for each user.
-3. **Towns and Basin Ledger's chain.** The component owns the demand and splits, and the chain keeps routes and ties
-   (`[[utilities]] component`)? Or a town as a plain user with no chain?
-4. **The declared user and ReportedUser.** Should `DeclaredUserBmi` replace Basin Ledger's ReportedUser for studies,
-   with ReportedUser kept for tests?
-5. **Homes.** Groups by HUC-12 and layer, with each recorded well a reporting point (section 6)? And is the well
-   watch's output (counts by area, never addresses) the right public form?
-6. **The standard treatment for existing users** (section 3). No designs, runner, stored runs or facility for now.
-   Grid water comes through the grid component from each user's reported electricity. Agree?
-7. **Golf courses.** A turf component on `land:` (recommended), or their own SWAT+ HRUs with decision tables where
-   they are large enough?
-8. **Lawns.** Recommended: put the water on SWAT+'s urban HRUs by `land:`, so its runoff and percolation are modeled
-   and the town's urban land and its users meet. The simpler choice is to count outdoor water as consumed, as Basin
-   Ledger's chain does now.
-9. **Manure.** CAFO manure from `HerdBmi` through Basin Ledger's land route, with SWAT+'s own manure operations
-   removed on those fields? Or leave manure in SWAT+'s management and model only the herd's water?
-10. **Records.** Do the readers for EGLE's facility files, ECHO's DMR series and SDWIS go in waterledger-data (which
-    already reads EGLE without names, USGS's county use and CWNS with ECHO), or in the study's data packs?
-11. **Model version.** New components change no existing number. Raise `MODEL_VERSION` (as battery plants did, 1.12)
-    or not?
-12. **Pits.** Is the pit lake the study's MODFLOW 6 and SWAT+ build, with the plant a declared user until its model
-    comes last?
-13. **The order and the sessions** in section 8, and whether the gravel pit gets a session this week.
+2. **The three modes** (`replay`, `constrained`, `free`), and the rule for which runs use which:
+   - history: `replay` with daily records, `constrained` with monthly or annual ones, `free` with none;
+   - scenarios: `free` for what changes;
+   - a scenario and its base use the same mode for each user.
+3. **Towns and Basin Ledger's chain.** Recommended: the component owns the demand and splits, and the chain keeps
+   routes and ties (`[[utilities]] component`).
+4. **The declared user and ReportedUser.** Recommended: `DeclaredUserBmi` replaces ReportedUser in studies (the
+   Rappahannock's identity check shows it can), and ReportedUser stays for Basin Ledger's tests.
+
+**Defaults, taken unless Andrew changes them:**
+
+5. **Homes:** groups by HUC-12 and layer, with each recorded well a reporting point (section 6). The well watch
+   publishes counts by area, never addresses.
+6. **The standard treatment for existing users** (section 3): no designs, runner, stored runs or facility for now.
+   Grid water comes through the grid component, from each user's electricity.
+7. **Golf courses:** a turf component on `land:`. A course large enough to be its own SWAT+ HRU may use a decision
+   table instead, the study's choice.
+8. **Lawns:** water on SWAT+'s urban HRUs by `land:`, so the town's urban land and its users meet. Counting it as
+   consumed stays as a setting.
+9. **Manure:** stays in SWAT+'s management in this update. `HerdBmi` carries the herd's water. The CAFO manure route
+   comes with the nitrate stage (tier 3), and SWAT+'s operations on those fields are removed then, so nothing is
+   applied twice.
+10. **Records:** the readers for public records (ECHO's DMR series, SDWIS, each state's withdrawal reports: EGLE,
+    Virginia DEQ, TWDB) go in waterledger-data, beside its EGLE, USGS and CWNS readers. Every study and Basinworks'
+    packs call them. A component never fetches.
+11. **Model version:** raised one step, with `MODELS` recording the new types and that no snapshot is rebuilt, as
+    for battery plants (1.12).
+12. **Pits:** the pit lake is the study's MODFLOW 6 and SWAT+ build. The plant is a declared user at its EGLE volume
+    until a model is worth it (tier 3).
