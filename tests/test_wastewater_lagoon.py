@@ -301,3 +301,19 @@ def test_no_shortwave_and_no_latitude_is_refused():
         m.update()
     m = _lagoon()
     assert _step(m, **{TEMP: 10.0, RH: 70.0, SW: 150.0})[C_] > 0       # shortwave set: no latitude needed, longwave falls back
+
+
+def test_the_frames_mode_and_provenance():
+    """Design 0028 (S1): the lagoon takes the frame's mode (free is its permit's rule, replay its dated series; constrained doesn't
+    apply) and labels each output's provenance, with no number changed."""
+    replay = {"2021-03-10": 900.0}
+    a, b = _lagoon(mode="replay", replay=replay), _lagoon(discharge="replay", replay=replay)
+    assert a.get_mode() == b.get_mode() == "replay" and _lagoon().get_mode() == "free" and _lagoon(mode="free").get_mode() == "free"
+    assert a.get_state() == b.get_state()                     # the same settings: mode is discharge's other name
+    assert a.get_var_provenance(OUT) == "reported" and _lagoon().get_var_provenance(OUT) == "permit"
+    assert a.get_var_provenance(IN_) == "input" and a.get_var_provenance(GROUND) == "model" and a.get_var_provenance(INFLOW) == "input"
+    assert set(a.get_provenance()) == set(a.get_output_var_names())
+    with pytest.raises(ValueError, match="not a total to hold"):
+        _lagoon(mode="constrained")
+    with pytest.raises(ValueError, match="disagree"):
+        _lagoon(mode="free", discharge="replay", replay=replay)

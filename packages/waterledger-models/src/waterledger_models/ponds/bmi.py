@@ -567,6 +567,8 @@ class WastewaterLagoonBmi(ScalarPointBmi):
         latitude: 42.1                 degrees north: the shortwave fallback's sun (needed only if shortwave isn't set)
         inflow_m3_day: 600             the sewage, m3 a day, unless set each step (default 0)
         discharge: permit | replay     the permit's windows (default), or a dated series
+        mode: free | replay            the same as the frame's mode (design 0028): free is permit, replay is replay; constrained
+                                       doesn't apply (a lagoon's record is its discharges, not a total to hold)
         windows: [[03-01, 05-31], [10-01, 12-31]]   the discharge windows, MM-DD, both days included (default lagoon.PERMIT_WINDOWS)
         replay: dmr_discharge.csv      with discharge: replay, the dated series (date, discharge_m3_day or discharge_mgd), or a dict
         initial_depth_m: 0.61          each cell's depth at the start, one number or one per cell (default the lowest operating depth)
@@ -623,6 +625,8 @@ class WastewaterLagoonBmi(ScalarPointBmi):
     Every step: inflow + withdrawal (0) + gain = consumption + return + volume change rate; each constituent's inflow mass = its return
     mass + its transformed mass + its stored mass's change; and the water's heat closes (lagoon.step's terms).
     No withdrawal limit or dry mode (0010, item 6): the lagoon withdraws nothing; its limit is on discharge.
+    get_mode() and get_var_provenance() give the frame's mode and each output's provenance (design 0028): the discharge and
+    stream return are reported in replay and the permit's in free, the inflow is input, the rest model.
     """
 
     INPUTS = LAGOON_INPUTS
@@ -684,6 +688,15 @@ class WastewaterLagoonBmi(ScalarPointBmi):
         if not rate >= 0:
             raise ValueError("inflow_m3_day can't be negative")
         self._inflow_m3_s = rate / 86400.0
+        if "mode" in cfg:                   # the frame's mode (design 0028): free is the permit's rule, replay the dated series
+            mode = str(cfg["mode"])
+            if mode == "constrained":
+                raise ValueError("a lagoon runs replay or free: its record is its discharges, not a total to hold (design 0028, 4.10)")
+            if mode not in ("replay", "free"):
+                raise ValueError("mode must be replay or free for a lagoon")
+            if "discharge" in cfg and {"free": "permit", "replay": "replay"}[mode] != str(cfg["discharge"]):
+                raise ValueError(f"mode {mode} and discharge {cfg['discharge']} disagree: give one")
+            cfg["discharge"] = {"free": "permit", "replay": "replay"}[mode]
         self._mode = str(cfg.get("discharge", "permit"))
         if self._mode not in lagoon.MODES:
             raise ValueError(f"discharge must be one of {lagoon.MODES}")
@@ -734,6 +747,20 @@ class WastewaterLagoonBmi(ScalarPointBmi):
         import datetime as dt
 
         return dt.date.fromisoformat(self._start) + dt.timedelta(seconds=self._time)
+
+    def get_mode(self):
+        """The frame's mode (design 0028): replay with a dated discharge series, free with the permit's rule."""
+        return "replay" if self._mode == "replay" else "free"
+
+    def get_var_provenance(self, name):
+        """The discharge (and the stream return it is most of) is the record's in replay and the permit's rule in free; the
+        sewage is the utility's (input); everything else the lagoon computes (model)."""
+        self._units(name)
+        if name in self.INPUTS or name == "water_user_water__inflow_volume_flux":
+            return "input"
+        if name in ("water_user_water__discharge_volume_flux", "water_user_water__stream_return_volume_flux"):
+            return "reported" if self._mode == "replay" else "permit"
+        return "model"
 
     def _compute(self):
         v, p = self._values, self._params
