@@ -29,14 +29,17 @@ that every later user type and study builds on. Three studies need it now, and t
 | Study | What it has | What it lacks | What this update gives it |
 |---|---|---|---|
 | Dowagiac (MI, groundwater) | the campus (`CoolingWaterBmi`), farm irrigation (SWAT+), the lagoon (built, unreleased) | 32 town systems, about 90,000 people on their own wells, food plants, pits, CAFOs, turf, augmentation wells | all of them: core, then its own types |
-| Rappahannock (VA, surface water) | built by Dec 5, evening (`calibration/gw_fit_review_2026-12-03.md`, "All existing users"; forward runs t4, not yet adopted): 38 DEQ and ECHO `ReportedUser`s (`coupled/existing_users.py`, outdoor by the winter-base-rate method); 74 home-well users, one per HUC-12, at USGS's county use a person, consumed 15% Oct-Apr and 30% May-Sep [A], returned to the ground (`base/unreported_users.py`); 45 livestock and irrigation users, all consumed; three campuses on `CoolingWaterBmi`, subtracted offline from Culpeper's demand (`base/dc_users.py`) | users that answer to weather and rules (its homes' and towns' outdoor use is a fixed share, its systems a monthly record); the campuses on Culpeper's system rather than subtracted by hand; a Basin Ledger fast enough for 35,000 well cells (`set_well` rewrites the whole WEL array for each entry, so minutes a day) | its reported users as declared users that `replay` the same numbers; `SupplySystemBmi` for its systems (`constrained` to DEQ's months) and its homes (`free`, outdoor from weather); the campuses as customers on the chain (B3); one-call well setting (B12) |
+| Rappahannock (VA, surface water) | built by Dec 5, evening (`calibration/gw_fit_review_2026-12-03.md`, "All existing users"; forward runs t4, not yet adopted): 38 DEQ and ECHO `ReportedUser`s (`coupled/existing_users.py`, outdoor by the winter-base-rate method); 74 home-well users, one per HUC-12, at USGS's county use a person, consumed 15% Oct-Apr and 30% May-Sep [A], returned to the ground (`base/unreported_users.py`); 45 livestock and irrigation users, all consumed; three campuses on `CoolingWaterBmi`, subtracted offline from Culpeper's demand (`base/dc_users.py`) | users that answer to weather and rules (its homes' and towns' outdoor use is a fixed share, its systems a monthly record); the campuses on Culpeper's system rather than subtracted by hand; a Basin Ledger fast enough for 35,000 well cells (`set_well` rewrites the whole WEL array for each entry, so minutes a day) | its reported users as declared users that `replay` the same numbers; `SupplySystemBmi` for its systems (`constrained` to DEQ's months); `HomeWellsBmi` for its homes (`free`, outdoor from weather, each well's state); the campuses as customers on the chain (B3); one-call well setting (B12) |
 | Little River (TX, Brushy Creek) | the campuses (`CoolingWaterBmi`), the grid | "municipal utilities ... none yet: the declared user"; below-threshold users; water-right diversions (its STUDY_DESIGN.md, Dec 5) | the declared user and `SupplySystemBmi`, with reuse through Basin Ledger's chain |
 
 **What gets built, in three tiers.**
 1. **The core, for all three studies (days 1-3):**
    - the shared frame, with the interface additions and the three modes (`replay`, `constrained`, `free`);
    - `DeclaredUserBmi`;
-   - `SupplySystemBmi` (towns, homes, small systems) on the shared residential and outdoor pieces;
+   - `HomeWellsBmi` (homes on their own wells and septic, and small systems): the same fidelity as industrial users,
+     with the aquifer acting on each household well (Andrew, Dec 6);
+   - `SupplySystemBmi` (towns), on the same residential and outdoor pieces, and a shared `wells` piece for every user's
+     wells;
    - the conformance test;
    - the lagoon moved onto the destination names;
    - in Basin Ledger:
@@ -55,7 +58,7 @@ that every later user type and study builds on. Three studies need it now, and t
    - `HerdBmi`;
    - `TurfIrrigationBmi`;
    - in Basin Ledger: lake stage and soil state for rules and users (B6), a transfer from a well with a `lake_level`
-     rule (B9), and the well watch (B7).
+     rule (B9).
 3. **Later, each with the trigger that brings it forward:**
    - groundwater into sewers (B5): when a town's plant flow shows the gap, as Dowagiac's does;
    - pumping lift from the head (B10) and the plants' and dairies' energy ratios: when a study's power question
@@ -73,7 +76,7 @@ that every later user type and study builds on. Three studies need it now, and t
       daily strips at a 0.35 riparian share, and Motts Run.
     - Today the configs, the series and two of the three builders (`base/unreported_users.py`, `base/dc_users.py`)
       live in a session scratchpad a reboot can clear. They need a durable home before the check (the study's call).
-  - *Its homes* as `SupplySystemBmi`, with the outdoor share from weather in place of 15%/30% [A], against its 6.36
+  - *Its homes* as `HomeWellsBmi`, with the outdoor share from weather in place of 15%/30% [A], against its 6.36
     mgd (USGS 6.49) for WY2012-2023. People and the septic share come by year from the Census, in place of 1990's
     share held for every year.
   - *Its systems* as `SupplySystemBmi`: `constrained` to DEQ's months less the campuses on them (below), and
@@ -239,7 +242,7 @@ What changed from the first draft:
 | EPA SWMM (Basin Ledger's nested sites) | a campus's or a town core's drainage, where a study needs it | |
 | waterledger-models | every user's physics and its reported form: demand, process, storage, returns by destination, mass, electricity and fuel; the three modes | routes, maps, the grid's dispatch |
 | waterledger-data and the study's data packs | the records and coefficients: USGS county use, EGLE volumes, ECHO DMRs, SDWIS, CWNS; loaders that hand a component its record | models |
-| Basin Ledger | maps, step order, routes, rules, the ledger and its balance checks; the well watch and per-user attribution | user physics |
+| Basin Ledger | maps, step order, routes, rules, the ledger and its balance checks; handing each user its wells' conditions; per-user attribution | user physics |
 | The grid (waterledger `grid`, pypsa-bmi) | electricity: dispatch, power plants' water, the grid's water for a user's electricity | |
 | Gas | an on-site gas plant is a user (waterledger-models `gas`); fuel-supply intensities are data (waterledger-data) | |
 
@@ -428,7 +431,7 @@ Nothing in this plan rebuilds a piece the packages have. What exists, and where 
 | Receiving waters | `waterledger_data.waters` (ATTAINS listings, HUC-12 downstream links) | context for returns |
 | Staff (indoor, non-residential) water | `datacenter.physics.STAFF` (EPA 2002 onsite: 7-16 gal an employee a workday; Michigan's septic criteria; 10% lost, Shaffer and Runkle 2007) | the commercial and institutional classes' prior |
 | Septic rules by state | `waterledger.rules` (`septic_line`) | context only |
-| Screening groundwater | `hydrology.theis_drawdown`, `stream_depletion` (Glover and Balmer) | the well watch's sanity check, a user's quick capture estimate |
+| Screening groundwater | `hydrology.theis_drawdown`, `stream_depletion` (Glover and Balmer) | a sanity check on the wells' states, a user's quick capture estimate |
 | Facility contract | `waterledger.facilities` (0010) | not used now (section 3) |
 
 **What is not in the packages and is new here:**
@@ -447,8 +450,8 @@ Summary first, then each type.
 |---|---|---|---|---|---|---|
 | Declared user (generic, "ghost", extractor) | 1 | `replay` | nothing: limits and rules act on it | groundwater cleanups (Sundstrand GWCU to 2017), Swiss Valley ski area, any plant whose process isn't public | `DeclaredUserBmi` | none new; may replace ReportedUser (Q4) |
 | Town supply system | 2-3 (indoor per person; outdoor root zone) | `constrained` to EGLE's annual (monthly where reported) | outdoor demand by weather; restriction stages; wells short in drawdown; pumping energy by lift; sewer infiltration by water table; lagoon storage | 32 community systems; Dowagiac WWTP; three lagoons | `SupplySystemBmi` on `residential`, `outdoor`, `energy`; its sewer to a plant or a lagoon | B1, B2, B3, B4, B5, B8, B10 |
-| Homes on their own wells | 2 | `free` (no record; county totals check it) | outdoor demand by weather; the deep-to-shallow move and septic mass | about 90,000 people, 22,300 recorded household wells | `SupplySystemBmi` with no mains and all septic, one per HUC-12 group and layer | B1, B7 (well watch) |
-| Small non-community systems | 2 | `free` | as homes, with occupancy | 341 systems, 446 wells | `SupplySystemBmi` classes (school, campground, business) | as homes |
+| Homes on their own wells | 2 for the water; the wells' state from the coupled models | `free` (no record; county totals check it) | the aquifer acting on each well: water column, dry or short, nitrate and chloride, temperature; a dry well stops drawing; outdoor demand by weather; the deep-to-shallow move and septic mass | about 90,000 people, 22,300 recorded household wells | `HomeWellsBmi`, one per HUC-12, its wells as arrays, on `residential`, `outdoor` and `wells` | B1, B7, B10; B15 for temperature |
+| Small non-community systems | 2 | `free` | as homes, with occupancy | 341 systems, 446 wells | `HomeWellsBmi` classes (school, campground, business) | as homes |
 | Food plants and bottlers | 2 (water per ton), 3 only for wastewater storage | `constrained` to EGLE's annual; `replay` for a permit's land application reports | campaign by harvest; storage and land application windows; product water leaving the basin | Refresco Paw Paw, Burnette Hartford, Honee Bear, Knouse, Coloma Frozen, Welch Lawton (if inside) | `FoodPlantBmi` on `calendar`, `storage`, `land_application`, `energy` | B1, B6 |
 | Sand and gravel pits | 1-2 for the plant; the pit lake is MODFLOW 6's and SWAT+'s | `constrained` to EGLE's annual | the dredge's sand replaced by groundwater; season | Moose Lake Aggregates, Meyer Material / Holcim Edwardsburg | `AggregatePlantBmi`, light; or the declared user | B1 |
 | Livestock and CAFOs | 2 (per head, with a temperature term); 3 for manure storage | `free` (permits give head counts, not water) | drinking water by air temperature; sprinklers on hot days; manure storage and application windows | Churchill Finishers (hogs) in the basin; dairies and hog CAFOs at the edge; pasture herds | `HerdBmi`; manure on `storage` and `land_application` with the nitrate stage (tier 3) | B1, B6 |
@@ -622,31 +625,64 @@ not a water budget story. What matters, and only a coupled model resolves:
 - **Mass.** At about 4 kg N a person a year to groundwater, 90,000 people put about 360 t N a year into the shallow
   aquifer [A: arithmetic], on lakeshores and town edges rather than over the fields. Softener chloride adds to it.
 
-**What it is.** The same `SupplySystemBmi` as a town, set as a self-supplied system:
-- no mains and no losses;
-- the residential class's indoor water all to septic (a `ground` return, less a few percent in the tank [A]);
-- outdoor from the same `outdoor` with a smaller irrigated area [A];
-- the annual mean held near 72 gallons a person a day as the prior's anchor, so the total matches what the state
-  reports, with the daily shape underneath;
-- level 2, `free` in every run: homes have no record, and USGS's county figure is itself 72 × population, so
-  constraining to it would add nothing. It is the check.
-- the pumps' electricity at the ratio level, since the homes are on the rural utility's lines, not on a water
-  system's.
+**Andrew's direction (Dec 6).** Residential is modeled with the same potential fidelity as industrial users, as a
+modeling and a professional standard, even where the daily step gains little yet. Each well draws little, but in
+aggregate a home's well can find its draw changed, its depth to water fallen, its water polluted or warmed. So the
+aquifer acting on the wells is where a study investigates first.
 
-One component per group: a HUC-12 and a well layer. Its wells and drainfields spread over many cells through Basin
-Ledger's `cells = [[layer, row, col, weight], ...]`, weighted by household wells and by homes. Small non-community
-systems (schools, campgrounds, churches, businesses; 341 in option C) join their HUC-12's group as classes with their
-own use a person and occupancy calendar.
+**What it is.** `HomeWellsBmi` [A: name], a component of its own at the industrial users' standard:
+- the standard treatment's checked items (section 3);
+- sourced parameter ranges, a check against real figures, a sensitivity run and methods notes;
+- built on the same `residential` and `outdoor` pieces as a town's homes, so a home's indoor and outdoor water is
+  computed the same way whether it is on a town's system or its own well.
 
-**Each well as a reporting point (B7).** The cheap and possibly most useful piece for communities.
-- Each day, the head in the well's cell and layer is compared with the well's depth (Wellogic's depth and static
-  level).
-- That gives, under drought or a new user's pumping, the wells whose water column falls below a margin, and how many
-  days.
-- No component: a read of MODFLOW 6's heads. Section 6 has the cost.
-- The cell's head is not the well's pumping level: its own drawdown and well loss add a few feet [A]. Wellogic's
-  locations and depths are approximate.
-- Reported as a count by area, never a named address.
+Per group (a HUC-12):
+- **The demand:**
+  - people by year × indoor use, with outdoor from `outdoor` over a smaller irrigated area [A];
+  - the annual mean anchored near USGS's 72 gallons a person a day as a prior, with the daily shape underneath;
+  - small non-community systems (schools, campgrounds, churches, businesses; 341 in option C) as classes with
+    their own use a person and occupancy calendar.
+- **The returns:** indoor water to septic, a `ground` return less a few percent in the tank [A], with N, P and
+  chloride from `residential`. Outdoor water is a `land` return or consumed (Q8).
+- **The wells: the aquifer acting on the homes.** The group holds its wells as arrays, one entry per recorded
+  household well. Each has its cell and layer, its depth, and a pump setting [A: a stated height above the bottom,
+  where Wellogic gives none].
+  - Each day Basin Ledger sets, as array inputs, each well's head and, when the run carries them, its water's
+    concentration and temperature (B7).
+  - The new shared piece `wells` works out each well's state, the same piece a town's or a plant's wells use:
+    - the water column above the pump;
+    - whether the well is short (column below a margin) or dry (head below the pump);
+    - nitrate against the 10 mg/L drinking water standard, chloride against 250 mg/L (EPA's secondary standard);
+    - the water's temperature.
+  - **Two-way:** a dry well stops drawing, and its household's septic return stops with it, until the head
+    recovers or the study's rule deepens it [A]. So the group's pumping falls by its dry wells' share. That is the
+    household's answer to the aquifer, and so the user's physics.
+  - **Outputs:** counts of wells short, dry and over a standard, by day and by group; and per well, at the run's end,
+    the days in each state and the smallest margin. Counts by area are public; a single well's record is never
+    published with its place.
+  - Homes with no well record (about 40%, section 6) get wells placed by Census block in the layer their neighbors'
+    records use [A].
+- **Level and modes:** level 2 for the water, `free` in every run (homes have no record; USGS's county figure is
+  itself 72 × population, so it is the check). The wells' states come from the coupled models' heads,
+  concentrations and temperatures, not from a ratio.
+- **Electricity:** each home's pump at the ratio level, by its lift (B10).
+- **Placement:** wells and drainfields spread over their cells through Basin Ledger's cell lists, weighted by
+  household wells and by homes. The cost is in section 6.
+
+**What each state needs from the coupled models:**
+- the head: MODFLOW 6, every run;
+- concentration: Basin Ledger's transport (`[transport]`, MODFLOW 6's GWT), which already gives a well over several
+  cells each cell's concentration;
+- temperature: groundwater heat transport (MODFLOW 6's GWE), which Basin Ledger doesn't couple yet. It takes the
+  ground's temperature as one value. Until GWE is coupled (B15, tier 3), the wells report no temperature rather than
+  a made-up one.
+
+**The limits, stated in every output:**
+- The cell's head is not the well's pumping level: the well's own drawdown and well loss add a few feet [A].
+- Wellogic's locations, depths and static levels are approximate. Pump settings are mostly unknown [A].
+- A 100-250 m cell averages over many wells.
+- Part 317, Michigan's aquifer protection and dispute resolution law, is where a failed small well meets a
+  high-capacity neighbor [to verify]. The outputs are built to speak to it, not to settle a dispute.
 
 **Evidence:**
 - the people served by community systems against SDWIS;
@@ -671,7 +707,7 @@ cell lists. The Rappahannock put both in one list in layer index 1, so the aquif
 that already puts septic loads on the land (the Rappahannock's chloride by HRU, `monitoring/chloride_septic.py`) drops
 that land source when the homes carry their own, so nothing counts twice.
 
-**Basin Ledger:** B1, B7.
+**Basin Ledger:** B1, B7, B10; B15 for temperature.
 
 ### 4.4 Food plants and bottlers
 
@@ -886,7 +922,7 @@ The Rappahannock's session listed what its users still lack (Dec 5). Each item, 
 
 | Gap | Where it goes |
 |---|---|
-| Homes: outdoor share fixed at 15%/30% [A]; water a person held at 2015; septic share held at 1990 | `SupplySystemBmi`'s outdoor from weather; people and septic share by year (4.3) |
+| Homes: outdoor share fixed at 15%/30% [A]; water a person held at 2015; septic share held at 1990 | `HomeWellsBmi`: outdoor from weather; people and septic share by year; each well's state (4.3) |
 | Livestock at a constant USGS 2015 rate, all from surface water | `HerdBmi` with the Census of Agriculture's head counts by year, a temperature term, and the source split from the county layer's groundwater and surface shares |
 | Small irrigation on a fixed May-September shape [A], consumed at the source | the root-zone bucket of `outdoor` on `land:` routes (B14's HRU helper), like turf |
 | Turf and golf consumed at the source | `TurfIrrigationBmi` on `land:` |
@@ -914,7 +950,7 @@ and gas systems. Each type is built so a study can answer questions like these. 
   - A town's leaks and lawns recharge the aquifer under it, and its sewers drain the same aquifer to the plant.
   - The homes outside move deep water to the water table by the lakes.
   - The farms pump and leach over the outwash.
-  - A new user's drawdown reaches all three. The well watch counts the household wells it puts at risk.
+  - A new user's drawdown reaches all three. `HomeWellsBmi` counts the household wells it leaves short, dry or over a standard.
 - **Water and power together.**
   - A water-cooled campus on city wells raises the town's pumping and, through the lift, its electricity.
   - On-site gas (the `gas` plant user) adds water and a fuel draw.
@@ -926,7 +962,7 @@ and gas systems. Each type is built so a study can answer questions like these. 
 | User | Levers a study can test |
 |---|---|
 | Towns | restriction triggers and stages; leak repair; a new well's place and depth; reuse of plant effluent; where the plant discharges |
-| Homes | none at the household; well depth guidance and setbacks for a new user (from the well watch); septic to sewer in a lake belt |
+| Homes | none at the household; well depth guidance, and setbacks and spacing for a new user (from the wells' states); septic to sewer in a lake belt |
 | Food plants | wastewater storage and its land application windows; sewer against land; water per ton |
 | CAFOs | storage and application timing; fields |
 | Lagoons | discharge windows and rates |
@@ -963,19 +999,22 @@ its hydrology.
 liters a day, and its effect on the cell's head is the cell's sum, which the group places by weight. The one thing a
 single well adds is whether that well still works, and that needs no component.
 
-**Recommended.**
-- **One `SupplySystemBmi` per HUC-12 and layer, with the wells and drainfields spread over their cells by weight.**
-  The weights come from Wellogic's household wells (layer from depth), plus homes without a record placed by Census
-  blocks [A].
-- **Each recorded well a reporting point** (B7): head against depth, every day, summarized as days below a margin
-  and the minimum margin. Reading 22,300 heads from MODFLOW 6's array is a numpy index, microseconds a day. Storing a
-  summary per well, not a daily series, keeps the output small.
-- **Do homes need waterledger at all?** They need the residential demand, which the towns need anyway. With one
-  `SupplySystemBmi` serving both, homes are a setting of the town component, not a new model. The added scope is the
-  self-supplied mode and the reporting points, about a day's work [A].
-- **What else a homes plan could be:** a precomputed daily series per HUC-12 from the same demand code. It keeps the
-  weather shape and the placement but loses restriction rules and the delivered-water feedback. Not recommended:
-  the component costs nothing at this size.
+**Recommended (Andrew, Dec 6: every well, at the industrial users' fidelity, without paying a component per well).**
+- **One `HomeWellsBmi` per HUC-12, holding its wells as arrays.** Every recorded well has its own state: column,
+  dry or short, quality, temperature. Homes with no record are placed by Census block.
+- **The cost:**
+  - Basin Ledger sets each group's per-well heads (and concentrations) as one array a day. Reading 22,300 heads from
+    MODFLOW 6's array is a numpy index, microseconds a day.
+  - The component works the wells as vectors: about 30 components, not 22,300.
+  - The ledger books per group, about 750,000 numbers a run, not 1 billion.
+  - Per-well results are a summary at the run's end, with daily counts by group.
+- **The pumping and the drainfields** go to MODFLOW 6 over the group's cells by weight, in one call per package a day
+  (B12). A dry well's share comes off its cell's weight that day.
+- **Homes need waterledger, as a component of their own.** They share `residential` and `outdoor` with the towns'
+  homes, and `wells` with every user on wells. Andrew's call (Dec 6) is the same fidelity as industrial users, not a
+  setting of the town component.
+- **Not recommended:** a precomputed daily series per HUC-12. It loses the wells' state, the dry-well feedback and
+  the delivered water.
 
 ## 7. What Basin Ledger needs (it stays a coupler)
 
@@ -988,12 +1027,13 @@ single well adds is whether that well still works, and that needs no component.
 | B4 | **Delivered water back to the user.** A well with MODFLOW 6's `AUTO_FLOW_REDUCE` or MAW's rate scaling delivers less. Basin Ledger reads the actual rate and sets it on the component for the next step, so a stateful user (storage, a deficit) carries the right state. Intakes already scale the day after the fact | towns, plants with storage, CAFOs | coupling |
 | B5 | **Groundwater into sewers.** A MODFLOW 6 drain package at the sewers' depth under the sewered area, its outflow routed into the system's sewer (`drain:<package>` as a source of sewer water). The head-dependent physics is MODFLOW 6's; Basin Ledger routes it. The conductance is calibrated against the plant's DMRs | towns with plants | coupling (the physics is in MODFLOW 6) |
 | B6 | **More in the rules' state and the users' forcing.** Lake stage (LAK and SWAT+ reservoirs) for a `lake_level` rule; HRU soil water and soil temperature, either for a land application rule or passed to the component as inputs | lake augmentation, food plants, CAFOs | coupling |
-| B7 | **Well watch.** A list of wells (cell, layer, bottom, margin), head against depth each day, summarized per well | homes, town wells, scenarios | reporting |
+| B7 | **Each well's conditions to its user.** For a user that holds wells as arrays (`HomeWellsBmi`; a town's or a plant's wells through `wells`), set each day the head in each well's cell and layer, and, when the run carries them, its water's concentration (transport) and temperature (B15), as array inputs | homes, town wells, scenarios | reporting |
 | B8 | **User parameters in calibration.** Model `user`, target `<user or class>:<setting>`, a multiplier; Basin Ledger's calibration says "water users' parameters aren't built" | every type: indoor use, outdoor application ratio, seepage, losses | coupling |
 | B9 | **A transfer from a well.** `[[transfers]]` takes only a SWAT+ intake today; the augmentation well pumps from `well:` into a lake (LAK `WITHDRAWAL`/`INFLOW` or a reservoir point source) | lake augmentation | coupling |
 | B10 | **The source's head to the user.** Yesterday's head in a well's cells (weighted as its withdrawal) or an intake's stage, set on the component as an input, for the pumping lift | towns, plants on wells | coupling |
 | B13 | **A user with no return needs no route.** A consumed-only user (livestock, a reported irrigator) now needs a dummy `outfall:<name>_none` | small users | coupling |
 | B14 | **Small users spread over the channels they draw on,** not all on a HUC-12's outlet. The Rappahannock's 45 farm users share the outlets through 44 new places of use, so headwater streams feel none of it. A user's intake over several channels by weight, as wells over several cells already work; and a helper that builds a `land:` route's HRU list from a HUC-12 and a land use | livestock, small irrigation, turf | coupling |
+| B15 | **Groundwater heat (MODFLOW 6's GWE)**, so a well's water has a temperature, and returns' heat reaches the aquifer. Basin Ledger now takes the ground's temperature as one value. Tier 3; its trigger is a study asking about warming wells or cold-water reaches fed by warmed groundwater | homes' and towns' wells; cold-water streams | coupling (the physics is MODFLOW 6's) |
 | B12 | **Set a package's well entries in one call.** `set_well` rewrites the whole WEL array for each entry, so the cost goes as the square of the entries; the Rappahannock's 35,000 cells ran at minutes a day (Dec 5). One write per package per day, as modflowapi's pointer allows | every study with homes or many wells | coupling (speed) |
 | B11 | **Modes in a run's identity.** Each user's mode is recorded with the run; a scenario compared with a base that runs a user in another mode is refused | every type | bookkeeping |
 
@@ -1011,7 +1051,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 |---|---|---|---|
 | S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the lagoon on the destination names (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit |
 | S2. Basin Ledger (Dec 6-9) | basinledger | first the lagoon route (`utility-outfall-to-user`, with B0's weather) as its base, then reference ET as an input; then, in the Rappahannock's order (homes and campuses first), B12, B3, B1, B13, B2, B11, B4, B8; then B14 and tier 2's B6, B9, B7 | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
-| S3. Homes, then towns (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `SupplySystemBmi`: the self-supplied homes first (the Rappahannock's calibration waits on them), then towns with a campus inside their record, then small systems | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; homes against USGS's county self-supply |
+| S3. Homes, then towns (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `wells`; `HomeWellsBmi` first (the Rappahannock's calibration waits on it), at the industrial standard with its sensitivity and methods notes; then `SupplySystemBmi` with a campus inside its record | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; homes against USGS's county self-supply |
 
 **Tier 2, the Dowagiac's types (Dec 8-9).**
 
@@ -1062,8 +1102,9 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 
 **Defaults, taken unless Andrew changes them:**
 
-5. **Homes:** groups by HUC-12 and layer, with each recorded well a reporting point (section 6). The well watch
-   publishes counts by area, never addresses.
+5. **Homes (decided by Andrew, Dec 6):** residential at the same fidelity as industrial users. `HomeWellsBmi` per
+   HUC-12 holds every well as an array entry with its own state; the aquifer acting on the wells comes first. Counts
+   by area are public; a single well's record never with its place.
 6. **The standard treatment for existing users** (section 3): no designs, runner, stored runs or facility for now.
    Grid water comes through the grid component, from each user's electricity.
 7. **Golf courses:** a turf component on `land:`. A course large enough to be its own SWAT+ HRU may use a decision
