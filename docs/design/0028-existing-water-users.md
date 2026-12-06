@@ -1053,6 +1053,27 @@ single well adds is whether that well still works, and that needs no component.
 
 ## 7. What Basin Ledger needs (it stays a coupler)
 
+**What is already built, on the lagoon route (judged Dec 6).** Basin Ledger's branch `utility-outfall-to-user`
+(afbdb5b, four commits on 0.32.0, in /Users/andrew/repos/basinledger, unpushed) was made with the lagoon. It is
+S2's base, and it fits this plan as built.
+- **B0, done** but for reference ET: a user on a SWAT+ station gets precipitation, solar radiation and wind beside
+  temperature and humidity.
+- **The inflow role,** with the same names as decision 1: `water_user_water__inflow_volume_flux` and the plant's
+  concentrations in.
+- **B2, done for towns:** `outfall = "user:<name>"` hands a system's plant outflow to a user's inflow, booked
+  `utility:<s>:outfall` = `user:<n>:inflow` = `user:<n>:inflow_taken`, with its mass, and carried by a restart.
+  Under decision 3 a town's sewer goes through the chain's plant, so this is the town-to-lagoon path. A user on a
+  system already returns to its sewer (`utility:`).
+- **B1, started:** a user's second return, `ground_return = "ground:<name>"`, with its mass. Still to add: the
+  `sewer` and `land` destinations, and lifting three refusals:
+  - a ground return on a user whose return is held overnight. Every Rappahannock intake user's is, so this one
+    matters first;
+  - `[salt]` on a point source with a ground return;
+  - replays with a fed user.
+- **A stand-in lagoon** (`basinledger.testing:StubLagoon`) and `examples/synthetic/lagoon_town.toml`. The real
+  `WastewaterLagoonBmi` ran 400 coupled days on that example with every ledger pair closed (lagoon-model's note).
+  S2 adds a test on the real component once waterledger-models releases it.
+
 | | Need | Why | Coupling or physics? |
 |---|---|---|---|
 | B0 | **The users' weather from SWAT+'s stations,** all five variables (release lagoon-route's afbdb5b), plus reference ET where the study has it (gridMET's ETo from the pack, or SWAT+'s PET) as an optional input; AORC's pressure and longwave where a study runs on AORC | every type that reads weather | coupling |
@@ -1085,7 +1106,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 | Session | Repository | Builds | Done when |
 |---|---|---|---|
 | S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the merged lagoon given provenance and `mode` (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit |
-| S2. Basin Ledger (Dec 6-9) | basinledger | first the lagoon route (`utility-outfall-to-user`, with B0's weather) as its base, then reference ET as an input; then, in the Rappahannock's order (homes and campuses first), B12, B3, B1, B13, B2, B11, B4, B8; then B14 and tier 2's B6, B9, B7 | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
+| S2. Basin Ledger (Dec 6-9) | basinledger | from branch `utility-outfall-to-user` (afbdb5b: B0's weather, the inflow role, the plant's outfall into a user, the ground return), then reference ET as an input; then, in the Rappahannock's order (homes and campuses first), B12, B3, B1, B13, B2, B11, B4, B8; then B14 and tier 2's B6, B9, B7 | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
 | S3. Homes, then towns (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `wells`; `HomeWellsBmi` first (the Rappahannock's calibration waits on it), at the industrial standard with its sensitivity and methods notes; then `SupplySystemBmi` with a campus inside its record | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; homes against USGS's county self-supply |
 
 **Tier 2, the Dowagiac's types (Dec 8-9).**
