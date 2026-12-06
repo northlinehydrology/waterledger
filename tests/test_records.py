@@ -34,6 +34,18 @@ def test_twdb_intake_reports_16_and_17():
         R.twdb_intake(path("twdb_error_page.csv"))
 
 
+def test_twdb_year_entered_in_december_is_annual():
+    """Round Rock's 1999 (report 16, region G): each source's year entered in December, every other month 0."""
+    d = R.twdb_intake(path("twdb_municipal_december.csv"))
+    assert d.annual_only.all() and (d.annual_form == "december").all() and d.gallons.isna().all()
+    assert d.groupby("water_type").annual_gal.first().to_dict() == {"Ground Water": 1_676_355_000, "Surface Water": 3_386_037_000}
+    rec = R.twdb_record(d, "0746600", supply=("SS", "Pur"))
+    assert len(rec) == 12 and rec.withdrawal_m3.isna().all()          # gaps, not eleven empty months and a year in December
+    mun = R.twdb_intake(path("twdb_municipal.csv"))                    # monthly rows are untouched
+    assert not mun[mun.water_type != "Reuse"].annual_only.any()
+    assert (mun[mun.water_type == "Reuse"].annual_form == "zero months").all()
+
+
 def test_twdb_record_replays_in_a_declared_user():
     mun = R.twdb_intake(path("twdb_municipal.csv"))
     sid = mun[mun.organization == "CITY OF HUTTO"].survey_no.iloc[0]

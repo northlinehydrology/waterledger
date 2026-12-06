@@ -284,9 +284,10 @@ def twdb_intake(paths):
     one row per system, year, source and month: year, survey_no, organization, population (municipal), water_type
     (Ground Water, Surface Water, Reuse), supply (SS self-supplied, Pur purchased), region, county_used, basin_used,
     source_county, source_basin, aquifer, surface_source, seller, wells, naics (industrial), estimated, month (YYYY-MM),
-    gallons, m3, annual_gal (the row's year), annual_only. A row's months are checked against its total (to 10 gallons or a millionth);
-    a row TWDB gives only as a year's total (reuse, with every month 0) has its months NaN and annual_only True. An
-    export that returned a web page (an SSRS error) is refused."""
+    gallons, m3, annual_gal (the row's year), annual_only, annual_form. A row's months are checked against its total (to 10
+    gallons or a millionth). A row TWDB gives only as a year's total has its months NaN, annual_only True and annual_form
+    saying which form: "zero months" (reuse, every month 0) or "december" (the year's total entered in December, every
+    other month 0). An export that returned a web page (an SSRS error) is refused."""
     frames = []
     for p in _paths(paths):
         _not_html(p)
@@ -301,12 +302,22 @@ def twdb_intake(paths):
         wide = pd.DataFrame(cols)
         gal = pd.DataFrame({m: _num(d[m]) for m in MONTHS})
         wide["annual_only"] = False
+        wide["annual_form"] = None
         if "total_gal" in wide:
-            # TWDB reports reuse as a year's total with every month 0 (272 of report 16's region G rows, all Reuse): those
-            # months are unknown, not zero, so they are NaN and the year's total is kept in annual_gal
-            annual = (gal.fillna(0).sum(axis=1) == 0) & (wide.total_gal > 0)
+            # TWDB reports reuse as a year's total with every month 0 (272 of report 16's region G rows, all Reuse), and
+            # enters many other years as the year's total in December with every other month 0 (2,832 source-rows of
+            # regions G and K since 1999, most in 1999-2002 and 2008, against 3 to 35 rows with only one other month):
+            # those months are unknown, not zero, so they are NaN and the year's total is kept in annual_gal. A source
+            # truly used only in December reads the same way [A].
+            g0 = gal.fillna(0)
+            zero = (g0.sum(axis=1) == 0) & (wide.total_gal > 0)
+            dec = (g0.drop(columns="Dec").sum(axis=1) == 0) & (g0["Dec"] > 0) & \
+                ((g0["Dec"] - wide.total_gal).abs() <= np.maximum(10.0, 1e-6 * wide.total_gal.abs()))
+            annual = zero | dec
             gal.loc[annual] = np.nan
             wide["annual_only"] = annual
+            wide.loc[zero, "annual_form"] = "zero months"
+            wide.loc[dec, "annual_form"] = "december"
             off = (gal.sum(axis=1, min_count=1) - wide.total_gal).abs().where(~annual, 0.0)
             if (off > np.maximum(10.0, 1e-6 * wide.total_gal.abs())).any():      # TWDB's own rounding: 2 gallons in two 2011 rows
                 i = off.idxmax()
@@ -328,7 +339,8 @@ def twdb_intake(paths):
 def twdb_record(intake, survey_no, supply=("SS",), water_types=("Ground Water", "Surface Water"), first=None, last=None):
     """A system's monthly intake as a record (month, withdrawal_m3): by default what it withdraws itself (self-supplied
     ground and surface water), not what it buys from another system or reuses, which another user withdrew; summed over
-    its sources. `supply` ("SS", "Pur") and `water_types` (with "Reuse") widen it."""
+    its sources. `supply` ("SS", "Pur") and `water_types` (with "Reuse") widen it. A month where any of its rows is given
+    only as a year's total (annual_only) is NaN, a gap, rather than the sum of the rest."""
     d = intake[(intake.survey_no == str(survey_no)) & intake.supply.isin(supply) & intake.water_type.isin(water_types)]
     if first is not None:
         d = d[d.month >= first]
@@ -337,4 +349,5 @@ def twdb_record(intake, survey_no, supply=("SS",), water_types=("Ground Water", 
     if d.empty:
         raise ValueError(f"no TWDB intake for {survey_no} ({supply}, {water_types})")
     m = d.groupby("month").m3.sum(min_count=1)
+    m[d.groupby("month").annual_only.any()] = np.nan
     return pd.DataFrame({"month": m.index.to_numpy(), "withdrawal_m3": m.to_numpy()})
