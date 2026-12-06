@@ -39,8 +39,15 @@ that every later user type and study builds on. Three studies need it now, and t
    - `SupplySystemBmi` (towns, homes, small systems) on the shared residential and outdoor pieces;
    - the conformance test;
    - the lagoon moved onto the destination names;
-   - in Basin Ledger: returns by destination (B1), the `user:` route (B2), a utility from a component (B3), delivered
-     water back (B4), user parameters in calibration (B8), modes in a run's identity (B11).
+   - in Basin Ledger:
+     - the users' weather from the same stations SWAT+ runs on (B0: release afbdb5b; reference ET as an optional
+       input);
+     - returns by destination (B1);
+     - the `user:` route (B2);
+     - a utility from a component (B3);
+     - delivered water back (B4);
+     - user parameters in calibration (B8);
+     - modes in a run's identity (B11).
 2. **The Dowagiac's own types (days 3-5):**
    - `FoodPlantBmi` with wastewater storage and land application;
    - `HerdBmi`;
@@ -294,9 +301,33 @@ seepage), `land` (fields, spray irrigation, lawns' runoff and percolation throug
 (bottles, cans, milk) is consumption, reported on its own as `water_user_water__product_volume_flux` [A: name] so a
 study can see it.
 
-Weather in: air temperature and humidity always; precipitation, shortwave and wind when Basin Ledger passes them
-(lagoon-route, afbdb5b, from SWAT+'s station files); the 0027 estimates otherwise. Reference ET is computed in the
-component from that weather (FAO-56 Penman-Monteith). SWAT+'s own PET is a later option if it is passed [A].
+**Weather in: the same weather the hydrology runs on.** Every user reads the weather SWAT+'s stations give its
+place, so users, land and streams see the same days.
+- **What the studies have.** The Dowagiac's SWAT+ runs on 227 gridMET stations, one per 4 km cell, WY2009-2025.
+  Each has precipitation, maximum and minimum temperature, solar radiation, humidity (from specific humidity) and
+  wind at 10 m (`scripts/gridmet_extra.py`, `scripts/swatplus_weather.py`). Its Basinworks pack also carries
+  gridMET's reference ET. Basin Ledger can instead drive SWAT+ from AORC (hourly, about 1 km, with pressure and
+  longwave) or take a NextGen run's forcing.
+- **What reaches the users.**
+  - Basin Ledger 0.32.0 passes temperature (an hourly curve between SWAT+'s daily minimum and maximum) and humidity.
+  - The lagoon-route branch (afbdb5b, unreleased) adds precipitation, solar radiation and wind from the same station
+    files, each the day's mean rate all day.
+  - With it, a user sees all five of SWAT+'s variables. Its release is part of the core (B0).
+- **Reference ET.** Lawns, turf and herds work from reference ET. Two ways to get it:
+  - computed in the component from the five variables (FAO-56 Penman-Monteith, the ASCE grass reference gridMET
+    uses);
+  - set from outside, as `atmosphere_bottom_air__reference_evapotranspiration_volume_flux` [A: name] (m s-1): the
+    pack's gridMET ETo through B0, or SWAT+'s own PET if swatplus-bmi passes it.
+
+  When it is set, the input wins. The check: the computed and the pack's ETo agree within a few percent at the
+  stations [A], so either way users and SWAT+ see one atmosphere.
+- **Not passed, with the fallbacks.**
+  - Pressure: gridMET has none. The components use the elevation's standard pressure [A], better than sea level in
+    upland basins. AORC's pressure passes where a study uses AORC.
+  - Longwave: estimated from temperature, humidity and the cloud the day's shortwave implies (0027's shared
+    estimates). AORC's passes where a study uses it.
+  - A station whose variable SWAT+ generates itself (`sim`) has no series. The component uses the 0027 estimates and
+    says so in its provenance. Not the case in the Dowagiac, where every station is measured.
 
 ### The standard treatment for existing users
 
@@ -335,7 +366,7 @@ Each "no" is written into the type's design note as its exception, with this rea
   - Treatment and sewage: kWh per m3 by process. EPRI and WRF (2013) is the source to read; not yet in the evidence.
   - Process power and boiler fuel per unit of product: each type's own ratios.
 - **`outdoor`:** a lawn or turf root-zone bucket.
-  - Daily FAO-56 reference ET from the weather.
+  - Daily reference ET: the input where it is set (B0), else FAO-56 Penman-Monteith from the five variables.
   - A crop coefficient: cool-season turf 0.90-0.95 against Penman-Monteith. FAO-56's coefficients are against
     Penman-Monteith; older "0.8 of ET" figures were fitted to other ET methods (Smeal et al. 2003).
   - Effective rain, an application ratio below 1, a rain-day skip, and a watering calendar.
@@ -863,6 +894,7 @@ single well adds is whether that well still works, and that needs no component.
 
 | | Need | Why | Coupling or physics? |
 |---|---|---|---|
+| B0 | **The users' weather from SWAT+'s stations,** all five variables (release lagoon-route's afbdb5b), plus reference ET where the study has it (gridMET's ETo from the pack, or SWAT+'s PET) as an optional input; AORC's pressure and longwave where a study runs on AORC | every type that reads weather | coupling |
 | B1 | **Returns by destination.** Each destination role (`sewer`, `stream`, `ground`, `land`) mapped to its own route, with its mass. Today a user has one return route, plus `ground_return` on the lagoon branch | every type | coupling |
 | B2 | **A `user:` route.** A user's return into another user's inflow (a town's sewer into its lagoon, a plant's sewer into a town's plant), generalizing lagoon-route's `outfall = "user:"` | towns, lagoons, food plants on town sewer | coupling |
 | B3 | **`[[utilities]] component`.** The chain takes a customer class's demand and splits from a component, and keeps its routes and ties | towns (Q3) | coupling |
@@ -888,7 +920,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 | Session | Repository | Builds | Done when |
 |---|---|---|---|
 | S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the lagoon on the destination names (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit |
-| S2. Basin Ledger (Dec 6-9) | basinledger | first the lagoon route (`utility-outfall-to-user`) as its base; then B1, B2, B11, B4, B8, B3; then tier 2's B6, B9, B7 | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
+| S2. Basin Ledger (Dec 6-9) | basinledger | first the lagoon route (`utility-outfall-to-user`, with B0's weather) as its base, then reference ET as an input; then B1, B2, B11, B4, B8, B3; then tier 2's B6, B9, B7 | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
 | S3. Towns and homes (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `SupplySystemBmi` (towns, self-supplied homes, small systems) | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; homes against USGS's county self-supply |
 
 **Tier 2, the Dowagiac's types (Dec 8-9).**
@@ -906,7 +938,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 **Dec 10: release candidates.**
 - READMEs, the CHANGELOG, the methods notes (short and long, per type).
 - One waterledger-models release with the lagoon, the core and tier 2.
-- One Basin Ledger release with the lagoon route and B1-B4, B6-B9 and B11.
+- One Basin Ledger release with the lagoon route and B0-B4, B6-B9 and B11.
 - Both wait for Andrew's word.
 
 **Tier 3 (after Dec 10, each when its trigger comes):**
