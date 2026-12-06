@@ -357,6 +357,12 @@ The settled tailings lock water in their pores, counted as consumption, and fill
 the operating capacity is released, or held to the crest with zero discharge. Under a limit the mill processes only what its
 water allows and reports what it lost.
 
+`waterledger_models.ponds.bmi.WastewaterLagoonBmi` is a wastewater stabilization lagoon (design 0027). A town's sewage goes
+into cells in series, which hold it for months. It evaporates and seeps to the aquifer, and is discharged only in the
+permit's spring and fall windows, at the permit's drawdown and event limits, or on a replayed dated series such as the DMR
+flows. Seepage and discharge are reported as separate returns, so a framework can send one to the ground and the other to
+the stream.
+
 Every component has `get_state()` and `set_state(text)` (after CSDMS bmi PR #112): the whole state as one JSON string, exact
 to the bit. A component initialized the same way carries on from it, so scenarios can start from a shared warm-up. A state is
 refused by a component set up differently.
