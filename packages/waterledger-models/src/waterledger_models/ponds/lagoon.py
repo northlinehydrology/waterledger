@@ -52,6 +52,8 @@ LAGOON_PARAMETERS = {
     "albedo": physics.POND_PARAMETERS["albedo"],
     "emissivity": physics.POND_PARAMETERS["emissivity"],
     "wind_height_m": physics.POND_PARAMETERS["wind_height_m"],
+    "wind_factor": 1.0,             # the wind over the cells over the wind given: below 1 for dikes and trees sheltering a small pond, or
+                                    # a grid cell's open-country wind (a calibration handle on evaporation) [A]
 }
 # A permit's discharge windows, (first day, last day) as MM-DD, both included (MIG580000's seasons, docs/research) [A].
 PERMIT_WINDOWS = (("03-01", "05-31"), ("10-01", "12-31"))
@@ -86,41 +88,6 @@ class Cell:
         """Surface area at a volume, m2 (the slope carries on above the dike top: overflow keeps it there)."""
         side = self.b + 2.0 * self.s * self.depth(v)
         return side * side
-
-
-# Weather a framework may not supply (Basin Ledger's user forcing gives air temperature and humidity only), each used where its input is NaN.
-FALLBACK_WIND_M_S = 3.0             # wind at wind_height_m, m s-1: a lowland Great Lakes mean [A]
-CLEARNESS = 0.5                     # shortwave at the ground over extraterrestrial: Angstrom's 0.25 + 0.50 n/N at half the sunshine hours
-                                    # (FAO-56 eq. 35's defaults) [A]
-
-
-def extraterrestrial(latitude, doy):
-    """Daily mean extraterrestrial shortwave, W m-2 (FAO-56 eq. 21-25)."""
-    phi = math.radians(latitude)
-    dr = 1.0 + 0.033 * math.cos(2.0 * math.pi * doy / 365.0)
-    decl = 0.409 * math.sin(2.0 * math.pi * doy / 365.0 - 1.39)
-    ws = math.acos(min(max(-math.tan(phi) * math.tan(decl), -1.0), 1.0))
-    return 1367.0 / math.pi * dr * (ws * math.sin(phi) * math.sin(decl) + math.cos(phi) * math.cos(decl) * math.sin(ws))
-
-
-def fallback_shortwave(latitude, doy):
-    """Shortwave down at the ground on a day of the year, W m-2, at CLEARNESS [A]."""
-    return CLEARNESS * extraterrestrial(latitude, doy)
-
-
-def fallback_longwave(air, ea, cloud):
-    """Longwave down, W m-2: Brutsaert's (1975) clear sky, 1.24 (ea / T)^(1/7) with ea in hPa, raised for a cloud share as Crawford and
-    Duchon (1999): emissivity = cloud + (1 - cloud) x clear [A]."""
-    tk = air + 273.15
-    clear = 1.24 * (max(ea, 0.0) / tk) ** (1.0 / 7.0)
-    e = cloud + (1.0 - cloud) * clear
-    return e * physics.SIGMA * tk ** 4
-
-
-def cloud_share(sw, latitude, doy):
-    """The cloud share from the day's shortwave against a clear sky (FAO-56's 0.75 of extraterrestrial), 0 to 1."""
-    clear = 0.75 * extraterrestrial(latitude, doy)
-    return min(max(1.0 - sw / clear, 0.0), 1.0) if clear > 0 else 1.0
 
 
 def in_window(month_day, windows):
@@ -265,7 +232,7 @@ def step(s, w, cells, dt, p):
 
 def check(p):
     """Refuse parameters the step can't use."""
-    for k in ("max_depth_m", "drawdown_m_day", "event_days"):
+    for k in ("max_depth_m", "drawdown_m_day", "event_days", "wind_factor"):
         if not p[k] > 0:
             raise ValueError(f"{k} must be positive")
     for k in ("min_depth_m", "freeboard_m", "side_slope", "seepage_mm_day", "outlet_max_m3_s", "rest_days"):

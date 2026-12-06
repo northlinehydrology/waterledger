@@ -292,8 +292,6 @@ def test_on_air_temperature_and_humidity_alone():
         assert o[IN_] == 250.0 / 86400                                  # the inflow taken in is the inflow set, exactly
         evap += o[C_] * 86400 / o[AREA]
     assert 500 < evap * 1000 < 1000
-    assert lagoon.fallback_shortwave(42.1, 172) > 3 * lagoon.fallback_shortwave(42.1, 355)
-    assert 250 < lagoon.fallback_longwave(20.0, 15.0, 1 / 3) < 400
 
 
 def test_no_shortwave_and_no_latitude_is_refused():

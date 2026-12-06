@@ -16,6 +16,9 @@ Configuration (a YAML file, or the same keys as a dict passed to initialize):
     initial_volume_share: 1.0      share of the operating volume at the start
     initial_concentration: {chloride: 0.03}     kg m-3 in the pond at the start (default 0)
     parameters: {coc: 4, seepage_mm_day: 1, max_supply_c: 35, ...}   physics.POND_PARAMETERS, and utilization and heat_factor
+    latitude: 42.1, start_date: 2021-01-01   optional, together: shortwave, longwave and wind left unset (NaN, then their default) are
+                                   estimated (weather.surface_weather), for a framework that gives only temperature and humidity. Without
+                                   them, unset weather is 0 as before.
 A heat set through set_value on water_user__waste_heat_power is used instead of heat_mw or it_capacity_mw from then on, as any input holds
 until it is set again; setting it to NaN goes back to the configured heat.
 
@@ -63,6 +66,7 @@ import numpy as np
 from waterledger_models.datacenter import lake
 from waterledger_models.datacenter.bmi import CONSTITUENTS, DRY_MODE, INTAKE, LIMIT, RETURN_MASS, ScalarPointBmi, read_config
 from waterledger_models.ponds import lagoon, physics, tailings
+from waterledger_models import weather
 from waterledger_models.weather import relative_humidity
 
 TEMP = "atmosphere_bottom_air__temperature"
@@ -103,6 +107,43 @@ OUTPUTS = {
     **{STORED_MASS.format(k): "kg" for k in CONSTITUENTS},
 }
 HUMIDITY = ("relative", "specific")
+
+
+def _read_place(cfg, required_start=False):
+    """A pond's place and dates for the weather estimates: (latitude or None, start date ISO or None). A latitude needs a start date."""
+    import datetime as dt
+
+    lat, start = cfg.get("latitude"), cfg.get("start_date")
+    if lat is not None:
+        lat = float(lat)
+        if not -90 < lat < 90:
+            raise ValueError("latitude is in degrees north, between -90 and 90")
+    if start is not None:
+        start = dt.date.fromisoformat(str(start)[:10]).isoformat()
+    elif lat is not None or required_start:
+        raise ValueError("start_date is needed with latitude: the estimated shortwave follows the day of the year")
+    return lat, start
+
+
+def _surface_weather(m, air, ea_hpa):
+    """The step's (shortwave, longwave, wind at its height), estimated where unset (NaN; weather.surface_weather)."""
+    import datetime as dt
+
+    latitude, start = getattr(m, "_place", (None, None))
+    doy = (dt.date.fromisoformat(start) + dt.timedelta(seconds=m._time)).timetuple().tm_yday if start else 1
+    v = m._values
+    return weather.surface_weather(float(v[SW][0]), float(v[LW][0]), float(v[WIND][0]), air, ea_hpa, latitude, doy)
+
+
+def _opt_in_place(m, cfg):
+    """The cooling and tailings ponds' estimates are opt-in: with latitude and start_date their unset shortwave, longwave and wind are
+    estimated; without, nothing about them changes (not even the settings a saved state is fingerprinted on)."""
+    m.__dict__.pop("_place", None)
+    place = _read_place(cfg)
+    if place[0] is not None:
+        m._place = place
+        for k in (SW, LW, WIND):
+            m._values[k][0] = np.nan
 
 
 class CoolingPondBmi(ScalarPointBmi):
@@ -173,6 +214,7 @@ class CoolingPondBmi(ScalarPointBmi):
         self._values["water_user_water__volume"][0] = v0
         for k in CONSTITUENTS:
             self._values[STORED_MASS.format(k)][0] = self._pond["mass"][k]
+        _opt_in_place(self, cfg)
         self._set.clear()
 
     def _compute(self):
@@ -188,8 +230,9 @@ class CoolingPondBmi(ScalarPointBmi):
         heat_w = self._heat_w if math.isnan(heat) else heat * 1e6
         cap = 0.0 if v[DRY_MODE][0] >= 0.5 else max(float(v[LIMIT][0]), 0.0)
         makeup_c = float(v[MAKEUP_T][0])
-        w = {"air": air, "ea": ea, "pressure_hpa": pressure / 100.0, "sw": float(v[SW][0]), "lw": float(v[LW][0]),
-             "u2": physics.wind_at_2m(max(float(v[WIND][0]), 0.0), p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
+        sw, lw, wind = _surface_weather(self, air, ea)
+        w = {"air": air, "ea": ea, "pressure_hpa": pressure / 100.0, "sw": sw, "lw": lw,
+             "u2": physics.wind_at_2m(wind, p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
              "makeup_c": air if math.isnan(makeup_c) else makeup_c,
              "conc": {k: float(v[INTAKE.format(k)][0]) for k in CONSTITUENTS}}
         s = dict(self._pond)
@@ -285,6 +328,7 @@ class TailingsPondBmi(ScalarPointBmi):
         initial_temperature: 15        C; default the first step's air temperature
         initial_concentration: {dissolved_solids: 2.0}   kg m-3 in the pool at the start (default 0)
         parameters: {solids_share: 0.35, dry_density_t_m3: 1.4, ...}   tailings.TAILINGS_PARAMETERS
+        latitude: 42.1, start_date: 2021-01-01   optional, together: unset shortwave, longwave and wind estimated, as CoolingPondBmi
     A solids rate set through set_value on water_user_tailings__mass_flux is used instead of tailings_t_per_day until it is set again;
     NaN (the default) goes back to the configured rate. A scenario's schedules (Basin Ledger) set it to slow or stop the mill.
 
@@ -385,6 +429,7 @@ class TailingsPondBmi(ScalarPointBmi):
         self._values["water_user_tailings__volume"][0] = d0
         for k in CONSTITUENTS:
             self._values[STORED_MASS.format(k)][0] = self._pond["mass"][k]
+        _opt_in_place(self, cfg)
         self._set.clear()
 
     def _compute(self):
@@ -397,9 +442,10 @@ class TailingsPondBmi(ScalarPointBmi):
         given = float(v[SOLIDS][0])
         solids = self._solids_t_s if math.isnan(given) else max(given, 0.0) / 1000.0
         cap = 0.0 if v[DRY_MODE][0] >= 0.5 else max(float(v[LIMIT][0]), 0.0)
-        w = {"air": air, "ea": rh / 100.0 * float(physics._es(air)), "pressure_hpa": float(v[PRESSURE][0]) / 100.0,
-             "sw": float(v[SW][0]), "lw": float(v[LW][0]),
-             "u2": physics.wind_at_2m(max(float(v[WIND][0]), 0.0), p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
+        ea = rh / 100.0 * float(physics._es(air))
+        sw, lw, wind = _surface_weather(self, air, ea)
+        w = {"air": air, "ea": ea, "pressure_hpa": float(v[PRESSURE][0]) / 100.0, "sw": sw, "lw": lw,
+             "u2": physics.wind_at_2m(wind, p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
              "conc": {k: float(v[INTAKE.format(k)][0]) for k in CONSTITUENTS}, "release": self._release}
         s = dict(self._pond)
         if s["temperature"] is None:                     # the first step starts at the air's temperature unless one was given
@@ -537,8 +583,8 @@ class WastewaterLagoonBmi(ScalarPointBmi):
 
     Weather a framework doesn't set (Basin Ledger's user forcing gives air temperature and humidity only) falls back, so the energy balance
     and its evaporation stay sane on temperature and humidity alone [A]:
-        shortwave   NaN (the default): lagoon.fallback_shortwave, half the extraterrestrial (FAO-56 eq. 21 and 35) at `latitude`
-        longwave    NaN (the default): lagoon.fallback_longwave, Brutsaert's clear sky from the air's temperature and humidity, raised for
+        shortwave   NaN (the default): weather.estimated_shortwave, half the extraterrestrial (FAO-56 eq. 21 and 35) at `latitude`
+        longwave    NaN (the default): weather.estimated_longwave, Brutsaert's clear sky from the air's temperature and humidity, raised for
                     the cloud the day's shortwave implies (Crawford and Duchon 1999; a third cloud without a latitude)
         wind        NaN (the default): 3 m s-1 at wind_height_m
         pressure    101325 Pa by default
@@ -593,7 +639,7 @@ class WastewaterLagoonBmi(ScalarPointBmi):
         self._start = None
         self._mode = "permit"
         self._windows = lagoon.PERMIT_WINDOWS
-        self._latitude = None
+        self._place = (None, None)
         self._replay = {}
         self._loss = {}
         self._lagoon = None        # volumes [m3 per cell], mass {constituent: [kg per cell]}, temperature (None until the first step),
@@ -632,11 +678,8 @@ class WastewaterLagoonBmi(ScalarPointBmi):
             cells.append(lagoon.Cell(area, float(c.get("max_depth_m", p["max_depth_m"])), float(c.get("min_depth_m", p["min_depth_m"])),
                                      float(c.get("freeboard_m", p["freeboard_m"])), p["side_slope"]))
         self._cells = cells
-        self._start = dt.date.fromisoformat(str(cfg["start_date"])[:10]).isoformat()
-        lat = cfg.get("latitude")
-        self._latitude = None if lat is None else float(lat)
-        if self._latitude is not None and not -90 < self._latitude < 90:
-            raise ValueError("latitude is in degrees north, between -90 and 90")
+        self._place = _read_place(cfg, required_start=True)        # (latitude or None, start date): the weather estimates' sun
+        self._start = self._place[1]
         rate = float(cfg.get("inflow_m3_day", 0.0))
         if not rate >= 0:
             raise ValueError("inflow_m3_day can't be negative")
@@ -705,19 +748,7 @@ class WastewaterLagoonBmi(ScalarPointBmi):
         day = self._date()
         window = lagoon.in_window(day.isoformat()[5:], self._windows)
         ea = rh / 100.0 * float(physics._es(air))
-        doy = day.timetuple().tm_yday
-        sw = float(v[SW][0])
-        if math.isnan(sw):
-            if self._latitude is None:
-                raise ValueError("the lagoon has no shortwave: set land_surface_radiation~incoming~shortwave__energy_flux each step, or give "
-                                 "latitude in the configuration for its fallback")
-            sw = lagoon.fallback_shortwave(self._latitude, doy)
-        lw = float(v[LW][0])
-        if math.isnan(lw):
-            cloud = lagoon.cloud_share(sw, self._latitude, doy) if self._latitude is not None else 1.0 / 3.0
-            lw = lagoon.fallback_longwave(air, ea, cloud)
-        wind = float(v[WIND][0])
-        wind = lagoon.FALLBACK_WIND_M_S if math.isnan(wind) else max(wind, 0.0)
+        sw, lw, wind = _surface_weather(self, air, ea)
         scheduled = float(v[DISCHARGE_SCHEDULE][0])
         if not math.isnan(scheduled):
             discharge = scheduled
@@ -726,7 +757,7 @@ class WastewaterLagoonBmi(ScalarPointBmi):
         else:
             discharge = None
         w = {"air": air, "ea": ea, "pressure_hpa": float(v[PRESSURE][0]) / 100.0, "sw": sw, "lw": lw,
-             "u2": physics.wind_at_2m(wind, p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
+             "u2": physics.wind_at_2m(wind * p["wind_factor"], p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
              "inflow": inflow, "inflow_c": air if math.isnan(inflow_c) else inflow_c,
              "conc": {k: float(v[INFLOW_CONC.format(k)][0]) for k in LAGOON_CONSTITUENTS}, "loss": self._loss,
              "discharge": discharge, "window": window, "limit": float(v[DISCHARGE_LIMIT][0])}
