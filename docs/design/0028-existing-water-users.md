@@ -310,6 +310,8 @@ Names not used by a built component are [A: name].
 | Electricity and fuel | `water_user__electric_power` (a role now); `water_user__fuel_power` [A: name] for 0010's `fuel_mw` | every type, at its level: a town's pumping and treatment, a plant's process and boilers, a dairy's milking and cooling | power built, fuel new |
 | The source's head or stage, in | `water_user_source_water__head` [A: name], m, yesterday's head in the well's cell or the intake's stage | towns and plants on wells, for the pumping lift (B10) | new |
 | Provenance | a label per output in the component's metadata: reported, permit, ratio, model; and the mode | every type | new |
+| Each well's conditions, in (arrays, one entry per well) | `water_user_well_water__head` [A: name], m; `water_user_intake_water_<sp>__mass_concentration` (`CoolingWaterBmi`'s name) and `water_user_intake_water__temperature` (the ponds' name), given per well | `HomeWellsBmi`; any user through `wells` | new as arrays; the concentration and temperature names exist |
+| The wells' state, out | `water_user_wells__short_count`, `__dry_count`, `__over_standard_count` [A: names], with the standard named in the metadata | `HomeWellsBmi`; any user through `wells` | new |
 
 Destinations: `sewer` (to another system's plant), `stream` (a direct discharge), `ground` (drainfields, leaks,
 seepage), `land` (fields, spray irrigation, lawns' runoff and percolation through SWAT+). 0010's `to_source`
@@ -1081,7 +1083,8 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 ## 9. Decisions to confirm
 
 **Before day 1 (these shape the interface and S1):**
-1. **The interface additions.** Agree the names? They are:
+1. **The interface additions. Decided by Andrew, Dec 6: all now.** Every name in section 3's table is fixed before
+   day 1, in one review, the ones tier 2 and 3 use first included (product water, fuel). They are:
    - inflow;
    - returns by destination (sewer, stream, ground, land);
    - unmet demand;
@@ -1089,7 +1092,8 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
    - a restriction fraction;
    - product water;
    - fuel;
-   - the source's head;
+   - the source's head, and each well's head, concentration and temperature as array inputs;
+   - the wells' state counts;
    - provenance and mode.
 2. **The three modes** (`replay`, `constrained`, `free`), and the rule for which runs use which:
    - history: `replay` with daily records, `constrained` with monthly or annual ones, `free` with none;
