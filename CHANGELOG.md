@@ -2,7 +2,7 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## Unreleased
+## 3.30.0 (Dec 5, 2026; model 1.18)
 
 waterledger-models. State on the BMI components, and a cooling pond that keeps it (design 0024), for Basin Ledger's request 6, so scenarios
 can start from a shared warm-up. No model change: every output of every existing component is the same to the bit, and no estimate moves.
