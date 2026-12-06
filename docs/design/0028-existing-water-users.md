@@ -3,7 +3,9 @@
 Status: **plan, Dec 5, 2026; Andrew took the four day-1 decisions and set homes at the industrial users' fidelity on
 Dec 6 (section 9); third pass Dec 5, made directed (Andrew: "a very directed update that serves
 both our immediate study needs and sets us up longer term"). For review by Andrew and the Dowagiac session before
-anything is built.** Nothing here is built.
+anything is built.** S1 (the frame and declared user) is built, Dec 6, on branch `claude/s1-declared-user-5e1491`:
+`waterledger_models.users` (frame, calendar, energy, `UserBmi`, `DeclaredUserBmi`), the conformance test, the lagoon's
+mode and provenance, and `waterledger_data.records`; its done-when is met (section 8). Nothing else here is built.
 
 The update in brief comes first. The sections after it are the reasoning and the detail:
 - what was already decided (1);
@@ -935,7 +937,8 @@ plan" of the earlier notes is met there.
   - *Shared pieces:* its cells become the plan's `storage` piece in S4, for food plant ponds and manure storage. The
     lagoon's outputs are held to the bit by its tests and `tools/compare_bmi_outputs.py`.
   - *Standard treatment, still open:*
-    - provenance labels on its outputs (S1);
+    - ~~provenance labels on its outputs (S1)~~: done in S1 (503e005), with `mode` (free = permit, replay = replay;
+      constrained refused) and no number changes;
     - a sensitivity run (seepage, wind factor, windows and outlet cap);
     - the short and long methods notes;
     - Andrew's confirmation of 0027's five choices: inflow received, returns split, the permit's rule at its limits,
@@ -1112,7 +1115,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 
 | Session | Repository | Builds | Done when |
 |---|---|---|---|
-| S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the merged lagoon given provenance and `mode` (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit |
+| S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the merged lagoon given provenance and `mode` (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit. **Built Dec 6 (a0bbf19, eb86497, 503e005, cb23f43, 63c95f0); all three met.** The conformance test passes in every mode (15 cases). A daily replay gives its record back to the bit. All 198 of t4_allusers_full's ReportedUsers (79 reported and estimated, 119 unreported homes; more than the 38 counted here), replayed by `DeclaredUserBmi` through Basin Ledger 0.19.0's `WaterUser` for 10,227 days, match ReportedUser and the run's `ledger.csv` (withdrawal, consumption, return, gain) to the bit. Open: CoolingWaterBmi's staff water above a limit; DELIVERED for B4; decision 11's versions and changelog |
 | S2. Basin Ledger (Dec 6-9) | basinledger | on branch `user-models` (from afbdb5b: B0's weather, the inflow role, the plant's outfall into a user, the ground return), then reference ET as an input; then, in the Rappahannock's order (homes and campuses first), B12, B3, B1, B13, B2, B11, B4, B8; then B14 and tier 2's B6, B9, B7 | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
 | S3. Homes, then towns (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `wells`; `HomeWellsBmi` first (the Rappahannock's calibration waits on it), at the industrial standard with its sensitivity and methods notes; then `SupplySystemBmi` with a campus inside its record | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; homes against USGS's county self-supply |
 
