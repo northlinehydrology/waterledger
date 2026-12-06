@@ -1054,7 +1054,7 @@ single well adds is whether that well still works, and that needs no component.
 ## 7. What Basin Ledger needs (it stays a coupler)
 
 **What is already built, on the lagoon route (judged Dec 6).** Basin Ledger's branch `utility-outfall-to-user`
-(afbdb5b, four commits on 0.32.0, in /Users/andrew/repos/basinledger, unpushed) was made with the lagoon. It is
+(afbdb5b, five commits on 0.32.0, in /Users/andrew/repos/basinledger, unpushed) was made with the lagoon. It is
 S2's base, and it fits this plan as built.
 - **B0, done** but for reference ET: a user on a SWAT+ station gets precipitation, solar radiation and wind beside
   temperature and humidity.
