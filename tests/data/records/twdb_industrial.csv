@@ -1,0 +1,4 @@
+﻿Year,TWDB_Survey_No,Organization,Water_Type,Purchased___Self_Supplied,Region_Used,County_Used,Basin_Used,County_Source,Basin_Source,Aquifer_Source,Surface_Water_Source,Seller_Name,Active_Wells,Total_Employees,Power_Generating,NAICS,Percent_Treated_Prior_to_Intake,Metered___Estimated,Brackish___Saline,TWDB_Estimation,Jan,Feb,Mar,textbox63,textbox64,Jun,Jul,Aug,Sep,Oct,Nov,Dec,Total_Intake_Gallons
+2025,1107708,TOTAL ENERGIES-TEEP BARNETT USA LLC-JOHNSON SITE,Surface Water,Pur,G,JOHNSON,TRINITY,,,,UNKNOWN,JOHNSON COUNTY SUD,0,1,N,0000325120,0.00,E,N,N,8,6,6,6,6,6,6,6,5,5,5,9,74
+2025,1105425,DLR SANDSTONE,Surface Water,SS,G,ERATH,BRAZOS,ERATH,BRAZOS,,BRAZOS LOCAL SUPPLY,N/A,0,8,N,0000327991,0.00,E,N,N,20,5,5,10,10,30,30,30,30,10,10,10,200
+2025,0867275,TIME MANUFACTURING COMPANY,Surface Water,Pur,G,MCLENNAN,BRAZOS,MCLENNAN,BRAZOS,,WACO LAKE/RESERVOIR,CITY OF WACO,0,401,N,0000333922,0.00,M,N,N,69,71,63,60,72,97,92,69,80,63,67,45,848
