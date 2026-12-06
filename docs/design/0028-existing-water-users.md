@@ -384,19 +384,31 @@ Each "no" is written into the type's design note as its exception, with this rea
     47-52 psi at its tank's base (Wightman 2019); η 0.6-0.7 [A].
   - Treatment and sewage: kWh per m3 by process. EPRI and WRF (2013) is the source to read; not yet in the evidence.
   - Process power and boiler fuel per unit of product: each type's own ratios.
-- **`outdoor`:** a lawn or turf root-zone bucket.
-  - Daily reference ET: the input where it is set (B0), else FAO-56 Penman-Monteith from the five variables.
-  - A crop coefficient: cool-season turf 0.90-0.95 against Penman-Monteith. FAO-56's coefficients are against
-    Penman-Monteith; older "0.8 of ET" figures were fitted to other ET methods (Smeal et al. 2003).
-  - Effective rain, an application ratio below 1, a rain-day skip, and a watering calendar.
-  - REU2016: 72% of homes put on less than 70% of the lawn's theoretical need (DeOreo et al. 2016).
-  - Shared by towns, homes, campuses, schools and golf courses.
-- **`residential`:**
-  - Indoor use by end use (REU2016, 58.6 gal a person a day, down from 69.3 in 1999).
-  - Day of week and holidays [A: shape].
-  - Septic effluent nitrogen: about 5 kg N a person a year leaving the tank, about 4 reaching groundwater (the
-    Chesapeake Bay Program's panel; USGS's Wisconsin model uses 4.13).
-  - Softener chloride as a share of homes [A].
+- **Start simple (Andrew, Dec 6).** A home's demand begins as simple indoor use plus more water in summer: lawn
+  watering, pool filling and the like. Detail is added only when a check against a record asks for it.
+- **`residential`:** a home's water, simple first.
+  - **Indoor:** people × a use a person, flat through the year. REU2016's 58.6 gal a person a day is the prior (down
+    from 69.3 in 1999; DeOreo et al. 2016), anchored to the state's figure where it is flat, as Michigan's 72 gpcd is
+    for self-supply. No end-use breakdown and no day-of-week shape at first.
+  - **Summer extra:** the warm-season water on top of indoor, from three simple terms:
+    - *lawns:* in the watering season, an irrigated area × an application ratio below 1 × the day's reference ET
+      less recent rain. A rain-day skip, and no soil store. REU2016 found 72% of homes put on less than 70% of the
+      lawn's theoretical need;
+    - *pools:* a share of homes with pools [A: to source] × a fill at the season's start (late May [A]), plus
+      top-ups at the open water's evaporation (reference ET) through the season;
+    - *the rest* (gardens, car washing, filling): a small summer share per person [A].
+  - **Check:** the summer extra against Shaffer (2009)'s winter-base-rate share (16-20% of public supply in summer,
+    6-8% for the year), and the Rappahannock's systems' own winter-base-rate shares (Culpeper 12-16% in
+    June-August).
+  - **Loads:** septic nitrogen of about 5 kg a person a year leaving the tank and about 4 reaching groundwater (the
+    Chesapeake Bay Program's panel; USGS's Wisconsin model uses 4.13); softener chloride as a share of homes [A].
+  - Shared by `HomeWellsBmi` and `SupplySystemBmi`'s residential class.
+- **`outdoor`:** reference ET and the watering terms.
+  - Reference ET: the input where it is set (B0), else FAO-56 Penman-Monteith from the five variables.
+  - The simple lawn term above is the default for homes and towns.
+  - A root-zone bucket with a crop coefficient is for turf, where irrigation is the whole user (golf courses,
+    campuses, school fields). Cool-season turf is 0.90-0.95 against Penman-Monteith; older "0.8 of ET" figures were
+    fitted to other ET methods (Smeal et al. 2003).
 - **`calendar`:** weekdays, holidays, seasonal occupancy (campgrounds, schools), production campaigns, and a
   growing-degree-day shift of a harvest campaign [A].
 - **`storage`:** the lagoon's cell physics (0027), reused for a food plant's wastewater pond and a farm's manure
@@ -641,7 +653,8 @@ aquifer acting on the wells is where a study investigates first.
 
 Per group (a HUC-12):
 - **The demand:**
-  - people by year × indoor use, with outdoor from `outdoor` over a smaller irrigated area [A];
+  - simple first (Andrew, Dec 6): people by year × a flat indoor use, plus the summer extra (lawns, pools, the rest)
+    from `residential`;
   - the annual mean anchored near USGS's 72 gallons a person a day as a prior, with the daily shape underneath;
   - small non-community systems (schools, campgrounds, churches, businesses; 341 in option C) as classes with
     their own use a person and occupancy calendar.
