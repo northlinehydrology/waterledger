@@ -54,7 +54,14 @@ The pond is a BMI component only, not a design in the runs, the snapshots or the
     Water above the dike top overflows and is reported on its own.
   - Chloride, nitrate, phosphorus and dissolved solids are carried by volume, each with an optional first-order loss.
   - Water, heat and mass close every day (`tests/test_wastewater_lagoon.py`). `examples/wastewater_lagoon_dmr_check.py` sets it beside
-    Decatur's and Marcellus's DMRs.
+    Decatur's and Marcellus's DMRs, and its evaporation beside NOAA NWS 33's.
+- **Surface weather estimates, `weather.surface_weather`**, for components given only air temperature and humidity, as Basin Ledger's
+  user forcing gives them:
+  - shortwave from the latitude and day of year (FAO-56);
+  - longwave from Brutsaert's clear sky, with Crawford and Duchon's cloud;
+  - wind at 3 m s-1.
+  The lagoon uses them by default. `CoolingPondBmi` and `TailingsPondBmi` use them only with `latitude` and `start_date` in their
+  configuration. Without those, their outputs and their saved states are unchanged to the bit (checked against 2199c32).
 
 ## 3.29.0 (Nov 26, 2026; model 1.17)
 
