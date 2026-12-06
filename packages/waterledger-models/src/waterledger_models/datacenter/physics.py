@@ -349,6 +349,15 @@ def _wet_share(tdb, design, p):
 
 def hourly_heat_power(tdb, twb, design, p, rh=None):
     """Each hour, per kW of IT: (facility power, kW; heat rejected through the water or coil, kW). Facility power over IT power is the hour's PUE.
+    hourly_heat_parts gives the same two with the fans' heat and the outside air's."""
+    return hourly_heat_parts(tdb, twb, design, p, rh)[:2]
+
+
+def hourly_heat_parts(tdb, twb, design, p, rh=None):
+    """Each hour, per kW of IT: (facility power, heat rejected through the water or coil, the heat rejection fans' heat, the heat outside air brings
+    in), kW. The first two are hourly_heat_power's. The outside air's heat is its sensible heat through the warm air loop and its latent heat at
+    the dehumidifying coil (hourly_outside_air_heat), negative when the air takes heat out; the outside air design's halls take it as their
+    cooling medium, so it has none.
     Energy closes: facility power + the heat outside air brings in = heat rejected + the heat rejection fans, whose heat goes straight to the exhaust air.
 
     After Lei and Masanet's Eqs. 2-4, with these departures, each so that it closes: air handler fan and pump heat are counted in the heat; their sensible
@@ -361,7 +370,7 @@ def hourly_heat_power(tdb, twb, design, p, rh=None):
         h = outside_air_hall(tdb, twb, p, rh)
         chiller, pumps, fans = _loop(1.0 - air + 0.0 * tdb, p["liquid_water"], tdb, twb, tdb, 0.0, "dry", p)
         power = q + h["fan"] + h["chiller"] + chiller + pumps + fans
-        return power, power - fans
+        return power, power - fans, fans, 0.0 * power
     kg_s = _outside_air(tdb, twb, p, rh)[0]
     room = q - (1.0 - air)                                    # the heat that reaches the room's air: the air-cooled computers and all the power losses and lighting
     crah = _fan_kw(room / (CP_AIR * p["air_rise"]) + kg_s, p["crah_pa"], p["fan_eff"])
@@ -372,10 +381,12 @@ def hourly_heat_power(tdb, twb, design, p, rh=None):
     wet = _wet_share(tdb, design, p)
     air_load = room + crah + outside                          # in rare, bitter hours outside air could cool more than the air loop carries; the rest comes off the liquid loop
     power, heat = q + crah + 0.0 * tdb, q + crah + outside + latent
+    fan_heat = 0.0 * power
     for load, supply in ((np.maximum(air_load, 0.0), air_water), (1.0 - air + np.minimum(air_load, 0.0), p["liquid_water"]), (latent, DEHUMIDIFY_WATER)):
         chiller, pumps, fans = _loop(load, supply, tdb, twb, coil_air, wet, design, p)
         power, heat = power + chiller + pumps + fans, heat + chiller + pumps
-    return power, heat
+        fan_heat = fan_heat + fans
+    return power, heat, fan_heat, outside + latent + 0.0 * power
 
 
 def hourly_rates(tdb, twb, design, p, rh=None, heat=None):
@@ -444,6 +455,7 @@ def hourly_limited(tdb, twb, design, p, limit, rh=None, iterations=12):
     """Each hour under a cap on the cooling water, per IT kWh as in hourly_rates: limit is the most it may take for cooling, gallons per IT kWh (staff water
     comes off a campus's limit before this), infinity for none. Returns a dict of arrays:
       power, heat          facility power and the heat to be rejected, kW per IT kW, as hourly_heat_power gives them at the hour's wet share
+      fans, outside_air    the heat rejection fans' heat and the heat outside air brings in, kW per IT kW (hourly_heat_parts), for the load cooled
       removed, unremoved   heat rejected and heat not removed (the IT load that would be shed, as heat); removed + unremoved = heat
       shed                 the share of the hour's load that couldn't be cooled, 0 to 1; power and the cooling water count only the load cooled
       wet_frac             the share of the hour's evaporative duty kept, 0 to 1
@@ -456,9 +468,9 @@ def hourly_limited(tdb, twb, design, p, limit, rh=None, iterations=12):
     until the water meets the limit (a fixed point on withdrawal, which is close to proportional to the wet duty), the dry side carries the rest at its
     electricity, and heat beyond its capacity (_dry_capacity) is shed. Dry: it evaporates nothing, so a limit takes nothing from it."""
     tdb = np.asarray(tdb, dtype=float)
-    power, heat = hourly_heat_power(tdb, twb, design, p, rh)
+    power, heat, fans, outside_air = hourly_heat_parts(tdb, twb, design, p, rh)
     s = _rate_parts(tdb, twb, design, p, rh, heat)
-    base = {"power": power, "heat": heat, **s}
+    base = {"power": power, "heat": heat, "fans": fans, "outside_air": outside_air, **s}
     fixed = s["topup"] + s["humidify"]
     cool = s["evap"] + s["drift"] + s["blow"]
     room = np.maximum(limit - fixed, 0.0)
@@ -481,14 +493,14 @@ def hourly_limited(tdb, twb, design, p, limit, rh=None, iterations=12):
             c = sp["evap"] + sp["drift"] + sp["blow"]
             frac = np.where(binding, np.clip(frac * room / np.maximum(c, 1e-300), 0.0, 1.0), 1.0)
         q = {**p, "wet_frac": frac}
-        pw, ht = hourly_heat_power(tdb, twb, design, q, rh)
+        pw, ht, fn, oa = hourly_heat_parts(tdb, twb, design, q, rh)
         sp = _rate_parts(tdb, twb, design, q, rh, ht)
         wet = _wet_share(tdb, design, q) * ones
         dry_heat = ht if design == "assist" else ht * (1.0 - wet)
         shed = np.where(binding, np.clip((dry_heat - _dry_capacity(tdb, design, p)) / np.maximum(ht, 1e-300), 0.0, 1.0), 0.0)
-        lim = {"power": pw, "heat": ht, **sp}
+        lim = {"power": pw, "heat": ht, "fans": fn, "outside_air": oa, **sp}
     keep = 1.0 - shed
-    for k in ("evap", "drift", "blow", "power"):
+    for k in ("evap", "drift", "blow", "power", "fans", "outside_air"):
         out[k] = np.where(binding, lim[k] * keep, out[k])
     out["heat"] = np.where(binding, lim["heat"] * ones, out["heat"])
     out["removed"] = np.where(binding, lim["heat"] * keep, out["removed"])
@@ -526,6 +538,36 @@ def dissolved_mass_split(parts):
 def blowdown_temperature(twb, design, p):
     """C: the tower basin's cold water (wet-bulb plus approach) for towers and hybrid, the pads' sump (the wet-bulb) for assist."""
     return twb + (p["tower_approach"] if design in ("towers", "hybrid") else 0.0)
+
+
+INTAKE_C = 15.0            # C, the cooling makeup water as it arrives, for the blowdown's sensible heat when none is given [A]
+
+
+def evaporation_temperature(twb, design, p):
+    """C, the water's temperature where it evaporates: the tower fill's mean (cold water + half the range) for towers and hybrid, the pads'
+    (about the wet-bulb) for assist and the outside air design."""
+    if design in ("towers", "hybrid"):
+        return twb + p["tower_approach"] + 0.5 * p["range_f"] / 1.8
+    return twb + 0.0 * p["tower_approach"]
+
+
+def heat_accounting(o, twb, design, p, intake_c=INTAKE_C):
+    """The campus's heat each hour, kW per IT kW, from hourly_limited's output `o` (design 0026; Andrew, Dec 3):
+
+        electricity = latent heat to water + sensible heat to water + heat to air
+        heat to air = the tower's or coil's heat to air + the heat rejection fans' heat - the heat outside air brought in (either sign)
+
+    latent = evaporation x density x L(T) at the water's temperature where it evaporates (heat_rejection.latent_heat, FAO-56), so freezing
+    hours tie as well as warm ones; the water itself is the model's, unchanged. sensible to water = the blowdown or pad bleed x density x
+    c_p x its temperature above the makeup's (intake_c). The tower's or coil's heat to air is what the heat removed leaves after those two.
+    The identity under it is the model's own energy balance: power + the outside air's heat = heat removed + the fans' heat.
+    Returns a dict: electricity, latent, sensible, air, fans, outside_air, coil_air."""
+    t_w = evaporation_temperature(twb, design, p)
+    latent = o["evap"] * KG_GAL * hr.latent_heat(t_w) / 3.6e6
+    sensible = o["blow"] * KG_GAL * 4186.0 * (blowdown_temperature(twb, design, p) - intake_c) / 3.6e6     # rho c_p as Basin Ledger's reaches
+    coil_air = o["removed"] - latent - sensible
+    return {"electricity": o["power"], "latent": latent, "sensible": sensible, "air": coil_air + o["fans"] - o["outside_air"],
+            "fans": o["fans"], "outside_air": o["outside_air"], "coil_air": coil_air}
 
 
 # Parameters that describe one plant move together in the draws; drawn independently, a site could pair a 99% UPS with the worst fans, or a 45 C liquid loop

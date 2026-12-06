@@ -12,6 +12,7 @@ from waterledger_models.datacenter.bmi import CoolingWaterBmi, LakeCoolingBmi
 from waterledger_models.gas.bmi import GasPlantBmi
 from waterledger_models.grid.bmi import GridWaterBmi
 from waterledger_models.ponds import bmi as P
+from waterledger_models.thermal import bmi as T
 from test_grid_component import synthetic
 from test_physics_properties import synthetic_weather
 
@@ -48,6 +49,9 @@ def _inputs(cls, step):
         return {TEMP: hot, RH: 45 + 3 * (step % 9), P.WIND: 2 + step % 4, P.SW: 200 + 20 * (step % 5), P.LW: 350.0,
                 P.RAIN: 0.01 if step % 6 == 0 else 0.0, B.LIMIT: 0.02 if 5 <= step < 20 else np.inf,
                 P.SOLIDS: 20.0 if step % 7 == 3 else np.nan, B.INTAKE.format("dissolved_solids"): 0.4}
+    if cls is T.ThermalPlantBmi:        # a withdrawal limit some days, so the pond draws down: its volume carries
+        return {TEMP: hot, RH: 45 + 3 * (step % 9), T.DISPATCH: 400 + 100 * np.sin(step / 4.0), T.INTAKE_T: 18 + 0.3 * step,
+                B.LIMIT: 0.02 if 5 <= step < 20 else np.inf}
     if cls is GasPlantBmi:
         return {TEMP: hot, RH: 45 + 3 * (step % 9), "power_plant__electric_power_demand": 300 + 250 * np.sin(step / 5.0)}
     return {TEMP: hot, RH: 45 + 3 * (step % 9)}
@@ -63,6 +67,8 @@ CASES = {
     "tailings pond": (P.TailingsPondBmi, lambda tmp: {"capacity_m3": 2e6, "capacity_area_m2": 4e5, "tailings_t_per_day": 2000,
                                                       "initial_pool_m3": 1.5e5, "min_pool_m3": 1.2e5, "time_step": 86400,
                                                       "initial_concentration": {"dissolved_solids": 1.0}}),
+    "thermal plant on a pond": (T.ThermalPlantBmi, lambda tmp: {"technology": "steam", "fuel": "coal", "cooling": "pond", "capacity_mw": 500,
+                                                                 "time_step": 86400, "parameters": {"area_m2": 2e6, "depth_m": 2.0}}),
     "grid": (GridWaterBmi, lambda tmp: {"table": _grid_table(), "start": "2021-07-01T00"}),
 }
 

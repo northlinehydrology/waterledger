@@ -34,10 +34,15 @@ jobs:
           uv run bmi-test waterledger_models.gas.bmi:GasPlantBmi --root-dir . --config-file gas.yaml
           uv run bmi-test waterledger_models.ponds.bmi:CoolingPondBmi --root-dir . --config-file pond.yaml
           uv run bmi-test waterledger_models.ponds.bmi:TailingsPondBmi --root-dir . --config-file tailings.yaml
+          uv run bmi-test waterledger_models.thermal.bmi:ThermalPlantBmi --root-dir . --config-file thermal.yaml
 
-  # Windows: the tests and the BMI checks on the newest supported Python
+  # Windows and macOS: the tests and the BMI checks on the newest supported Python
   windows:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -55,3 +60,4 @@ jobs:
           uv run bmi-test waterledger_models.gas.bmi:GasPlantBmi --root-dir . --config-file gas.yaml
           uv run bmi-test waterledger_models.ponds.bmi:CoolingPondBmi --root-dir . --config-file pond.yaml
           uv run bmi-test waterledger_models.ponds.bmi:TailingsPondBmi --root-dir . --config-file tailings.yaml
+          uv run bmi-test waterledger_models.thermal.bmi:ThermalPlantBmi --root-dir . --config-file thermal.yaml
