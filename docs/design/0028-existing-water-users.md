@@ -592,7 +592,7 @@ customer's added demand (a campus on city water) through Basin Ledger's chain.
 
 **How it sits with `[[utilities]]`.** Basin Ledger's chain is accounting: it splits production among sources, adds
 users on the system to its demand, holds returns overnight, and books every link. The chain's customer splits
-(sewered, septic, consumed, losses, leaks) are settings today, not computed. Recommended (Q3):
+(sewered, septic, consumed, losses, leaks) are settings today, not computed. Decided by Andrew, Dec 6 (Q3):
 - the component owns the physics and the splits;
 - the chain keeps the routes and the ties between users (the campus as a customer, reuse from a plant, source shares
   and priorities, shortfall);
@@ -1100,8 +1100,12 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
    - history: `replay` with daily records, `constrained` with monthly or annual ones, `free` with none;
    - scenarios: `free` for what changes;
    - a scenario and its base use the same mode for each user.
-3. **Towns and Basin Ledger's chain.** Recommended: the component owns the demand and splits, and the chain keeps
-   routes and ties (`[[utilities]] component`).
+3. **Towns and Basin Ledger's chain. Decided by Andrew, Dec 6: split by job, as recommended.**
+   - The component owns demand, outdoor, the restriction response, losses and leaks, the treatment loss, returns by
+     destination with mass, and pumping energy.
+   - The chain keeps the sources and their split, the users on the system, reuse, the overnight hold, shortfall and
+     the routes (`[[utilities]] component`, B3).
+   - A utility without a component works as today.
 4. **The declared user and ReportedUser.** Recommended: `DeclaredUserBmi` replaces ReportedUser in studies (the
    Rappahannock's identity check shows it can), and ReportedUser stays for Basin Ledger's tests.
 
