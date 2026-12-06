@@ -1,6 +1,7 @@
 # 0028: Daily models for the existing water users a basin study needs
 
-Status: **plan, Dec 5, 2026; third pass the same evening, made directed (Andrew: "a very directed update that serves
+Status: **plan, Dec 5, 2026; Andrew took the four day-1 decisions and set homes at the industrial users' fidelity on
+Dec 6 (section 9); third pass Dec 5, made directed (Andrew: "a very directed update that serves
 both our immediate study needs and sets us up longer term"). For review by Andrew and the Dowagiac session before
 anything is built.** Nothing here is built.
 
@@ -450,7 +451,7 @@ Summary first, then each type.
 
 | Type | Default level | History mode | What makes it more than a record | Dowagiac users | Piece in waterledger-models | Basin Ledger needs |
 |---|---|---|---|---|---|---|
-| Declared user (generic, "ghost", extractor) | 1 | `replay` | nothing: limits and rules act on it | groundwater cleanups (Sundstrand GWCU to 2017), Swiss Valley ski area, any plant whose process isn't public | `DeclaredUserBmi` | none new; may replace ReportedUser (Q4) |
+| Declared user (generic, "ghost", extractor) | 1 | `replay` | nothing: limits and rules act on it | groundwater cleanups (Sundstrand GWCU to 2017), Swiss Valley ski area, any plant whose process isn't public | `DeclaredUserBmi` | none new; replaces ReportedUser in studies (decided, Q4) |
 | Town supply system | 2-3 (indoor per person; outdoor root zone) | `constrained` to EGLE's annual (monthly where reported) | outdoor demand by weather; restriction stages; wells short in drawdown; pumping energy by lift; sewer infiltration by water table; lagoon storage | 32 community systems; Dowagiac WWTP; three lagoons | `SupplySystemBmi` on `residential`, `outdoor`, `energy`; its sewer to a plant or a lagoon | B1, B2, B3, B4, B5, B8, B10 |
 | Homes on their own wells | 2 for the water; the wells' state from the coupled models | `free` (no record; county totals check it) | the aquifer acting on each well: water column, dry or short, nitrate and chloride, temperature; a dry well stops drawing; outdoor demand by weather; the deep-to-shallow move and septic mass | about 90,000 people, 22,300 recorded household wells | `HomeWellsBmi`, one per HUC-12, its wells as arrays, on `residential`, `outdoor` and `wells` | B1, B7, B10; B15 for temperature |
 | Small non-community systems | 2 | `free` | as homes, with occupancy | 341 systems, 446 wells | `HomeWellsBmi` classes (school, campground, business) | as homes |
@@ -1082,7 +1083,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 
 ## 9. Decisions to confirm
 
-**Before day 1 (these shape the interface and S1):**
+**Before day 1 (these shape the interface and S1). All four decided by Andrew, Dec 6:**
 1. **The interface additions. Decided by Andrew, Dec 6: all now.** Every name in section 3's table is fixed before
    day 1, in one review, the ones tier 2 and 3 use first included (product water, fuel). They are:
    - inflow;
@@ -1106,8 +1107,10 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
    - The chain keeps the sources and their split, the users on the system, reuse, the overnight hold, shortfall and
      the routes (`[[utilities]] component`, B3).
    - A utility without a component works as today.
-4. **The declared user and ReportedUser.** Recommended: `DeclaredUserBmi` replaces ReportedUser in studies (the
-   Rappahannock's identity check shows it can), and ReportedUser stays for Basin Ledger's tests.
+4. **The declared user and ReportedUser. Decided by Andrew, Dec 6: as recommended.** `DeclaredUserBmi` in
+   waterledger-models is the one way studies bring in reported users. ReportedUser stays in Basin Ledger for its own
+   tests and examples. The Rappahannock switches once its identity check reproduces `t4_allusers_full`'s ledger to
+   the bit.
 
 **Defaults, taken unless Andrew changes them:**
 
