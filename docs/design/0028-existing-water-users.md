@@ -42,7 +42,7 @@ that every later user type and study builds on. Three studies need it now, and t
    - `SupplySystemBmi` (towns), on the same residential and outdoor pieces, and a shared `wells` piece for every user's
      wells;
    - the conformance test;
-   - the lagoon moved onto the destination names;
+   - the lagoon (design 0027, merged into this branch Dec 6), with provenance and the frame's `mode` added;
    - in Basin Ledger:
      - the users' weather from the same stations SWAT+ runs on (B0: release afbdb5b; reference ET as an optional
        input);
@@ -918,9 +918,28 @@ plan" of the earlier notes is met there.
 
 ### 4.10 Wastewater lagoons and sewer plants
 
-- **Lagoons are built:** `WastewaterLagoonBmi` (0027, branch `wastewater-lagoon`, 1392ad5) and Basin Ledger's route
-  (`utility-outfall-to-user`, afbdb5b). Decatur's discharge months matched its record (41 against 43, 30 shared) with
-  the outlet capped near its DMRs' median daily maximum.
+- **Lagoons are built, and the lagoon is now part of this branch.** `WastewaterLagoonBmi` (design 0027) was merged
+  into `user-models-plan` on Dec 6 (e9ca60c, from `wastewater-lagoon` at 1392ad5). Its 61 tests (lagoon, pond
+  weather, saved state) pass here. Basin Ledger's route stays on `utility-outfall-to-user` (afbdb5b), the base of
+  session S2. Decatur's discharge months matched its record (41 against 43, 30 shared) with the outlet capped near
+  its DMRs' median daily maximum.
+- **How it fits this update** (judged Dec 6): it is the first user built the way this plan asks, and needs no
+  redesign.
+  - *Names (decision 1):* it already reports the inflow role, `stream_return` and `ground_return` with their mass,
+    and an unmet output (`unmet_discharge`), in the same pattern as the plan's names. Nothing renames.
+  - *Modes (decision 2):* its `discharge: permit | replay` is the frame's `free` and `replay` for its discharges.
+    `constrained` doesn't apply: a lagoon's record is its discharges, not a total to hold. S1 has the frame accept
+    `mode`, with `discharge` kept as the lagoon's own name for it. No number changes.
+  - *Weather:* its `weather.surface_weather` estimates are the plan's fallbacks (section 3). B0 hands it the five
+    station variables.
+  - *Shared pieces:* its cells become the plan's `storage` piece in S4, for food plant ponds and manure storage. The
+    lagoon's outputs are held to the bit by its tests and `tools/compare_bmi_outputs.py`.
+  - *Standard treatment, still open:*
+    - provenance labels on its outputs (S1);
+    - a sensitivity run (seepage, wind factor, windows and outlet cap);
+    - the short and long methods notes;
+    - Andrew's confirmation of 0027's five choices: inflow received, returns split, the permit's rule at its limits,
+      Ten States' seepage, constituents by volume.
 - With `SupplySystemBmi`, a lagoon town's sewer return goes to the lagoon by `user:` route (B2). Its discharge goes
   to the stream and its seepage to the ground.
 - A mechanical plant has no model. Its effluent is the sewer return plus infiltration, held overnight (Basin
@@ -1065,7 +1084,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 
 | Session | Repository | Builds | Done when |
 |---|---|---|---|
-| S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the lagoon on the destination names (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit |
+| S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the merged lagoon given provenance and `mode` (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit |
 | S2. Basin Ledger (Dec 6-9) | basinledger | first the lagoon route (`utility-outfall-to-user`, with B0's weather) as its base, then reference ET as an input; then, in the Rappahannock's order (homes and campuses first), B12, B3, B1, B13, B2, B11, B4, B8; then B14 and tier 2's B6, B9, B7 | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
 | S3. Homes, then towns (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `wells`; `HomeWellsBmi` first (the Rappahannock's calibration waits on it), at the industrial standard with its sensitivity and methods notes; then `SupplySystemBmi` with a campus inside its record | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; homes against USGS's county self-supply |
 
