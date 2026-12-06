@@ -48,6 +48,11 @@ def _inputs(cls, step):
         return {TEMP: hot, RH: 45 + 3 * (step % 9), P.WIND: 2 + step % 4, P.SW: 200 + 20 * (step % 5), P.LW: 350.0,
                 P.RAIN: 0.01 if step % 6 == 0 else 0.0, B.LIMIT: 0.02 if 5 <= step < 20 else np.inf,
                 P.SOLIDS: 20.0 if step % 7 == 3 else np.nan, B.INTAKE.format("dissolved_solids"): 0.4}
+    if cls is P.WastewaterLagoonBmi:     # a discharge window, a limit some days, a set discharge on one: the cells, heat and mass carry
+        return {TEMP: hot - 10, RH: 45 + 3 * (step % 9), P.WIND: 2 + step % 4, P.SW: 200 + 20 * (step % 5), P.LW: 350.0,
+                P.RAIN: 0.01 if step % 6 == 0 else 0.0, P.DISCHARGE_LIMIT: 0.004 if 8 <= step < 11 else np.inf,
+                P.DISCHARGE_SCHEDULE: 0.01 if step == 20 else np.nan, P.INFLOW: (300 + 40 * (step % 3)) / 86400,
+                P.INFLOW_CONC.format("chloride"): 0.1, P.INFLOW_CONC.format("nitrate"): 0.004}
     if cls is GasPlantBmi:
         return {TEMP: hot, RH: 45 + 3 * (step % 9), "power_plant__electric_power_demand": 300 + 250 * np.sin(step / 5.0)}
     return {TEMP: hot, RH: 45 + 3 * (step % 9)}
@@ -63,6 +68,8 @@ CASES = {
     "tailings pond": (P.TailingsPondBmi, lambda tmp: {"capacity_m3": 2e6, "capacity_area_m2": 4e5, "tailings_t_per_day": 2000,
                                                       "initial_pool_m3": 1.5e5, "min_pool_m3": 1.2e5, "time_step": 86400,
                                                       "initial_concentration": {"dissolved_solids": 1.0}}),
+    "wastewater lagoon": (P.WastewaterLagoonBmi, lambda tmp: {"cells": [9000, 6000], "start_date": "2021-02-20", "initial_depth_m": 1.4,
+                                                              "loss_per_day": {"nitrate": 0.02}, "initial_concentration": {"chloride": 0.1}}),
     "grid": (GridWaterBmi, lambda tmp: {"table": _grid_table(), "start": "2021-07-01T00"}),
 }
 
