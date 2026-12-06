@@ -271,7 +271,7 @@ Every component built on the frame (section 3) takes `mode` [A: name]:
   - Under a binding limit the coupled run takes less than the record, and says so.
 - **`free`:** the model alone. For scenarios, future climate, years with no record, and any user a scenario changes.
 
-**Which mode, when** (recommended, Q2):
+**Which mode, when** (decided by Andrew, Dec 6, Q2):
 - *History runs (warm-up, calibration, validation):*
   - `replay` where the record is daily (DMRs, a lagoon's discharges);
   - `constrained` where it is monthly or annual (EGLE's volumes, a town's monthly pumping);
@@ -1095,7 +1095,8 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
    - the source's head, and each well's head, concentration and temperature as array inputs;
    - the wells' state counts;
    - provenance and mode.
-2. **The three modes** (`replay`, `constrained`, `free`), and the rule for which runs use which:
+2. **The three modes** (`replay`, `constrained`, `free`), and the rule for which runs use which. **Decided by Andrew,
+   Dec 6: as recommended.**
    - history: `replay` with daily records, `constrained` with monthly or annual ones, `free` with none;
    - scenarios: `free` for what changes;
    - a scenario and its base use the same mode for each user.
