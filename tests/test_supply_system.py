@@ -9,7 +9,7 @@ import pytest
 
 from waterledger_models.users import frame, outdoor
 from waterledger_models.users.supply_system import (CLASS_FLOW, CUSTOMER_FROM_INDOOR, CUSTOMER_R, CUSTOMER_UNCOVERED,
-                                                    CUSTOMER_W, LOSS, CLASSES, SupplySystemBmi, drive_day, outdoor_first,
+                                                    CUSTOMER_W, LOSS, CLASSES, OUTDOOR_W, SupplySystemBmi, drive_day, outdoor_first,
                                                     standalone_totals)
 
 DAY = 86400.0
@@ -142,6 +142,17 @@ def test_constrained_puts_the_difference_on_outdoor_first():
     assert np.allclose(o2[CLASS_FLOW.format("indoor")][days], g * free[CLASS_FLOW.format("indoor")][days], rtol=1e-12)
     assert monthly(o2[frame.WITHDRAWAL])["2019-09"] == pytest.approx(rec["2019-09"], rel=1e-12)
     assert outdoor_first(100.0, 80.0, 0.0) == (1.25, 1.25) and outdoor_first(60.0, 80.0, 30.0) == (pytest.approx(1 / 3), 1.0)
+
+
+def test_outdoor_withdrawal_output_sums_to_the_outdoor_totals():
+    """B20 sums water_user_outdoor_water__withdrawal_volume_flux into model_outdoor_totals: its period sums are
+    standalone_totals(..., part="outdoor") exactly, and it is outdoor's share of production every day."""
+    o = run(TOWN)
+    assert monthly(o[OUTDOOR_W]) == standalone_totals(TOWN, W, part="outdoor")
+    assert monthly(o[frame.WITHDRAWAL]) == standalone_totals(TOWN, W)
+    flows = sum(o[CLASS_FLOW.format(c)] for c in CLASSES)
+    assert np.allclose(o[OUTDOOR_W], o[frame.WITHDRAWAL] * o[CLASS_FLOW.format("outdoor")] / flows, rtol=1e-12)
+    assert o[OUTDOOR_W][:59].max() == 0.0 and o[OUTDOOR_W][181:243].min() > 0
 
 
 def test_constrained_needs_model_totals_and_no_weather_setting():

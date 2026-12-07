@@ -65,6 +65,9 @@ Variables (one scalar point, float64, daily step; only those the configuration d
                                                       ratio's diagnostic [A: name]
     output  water_user_water__record_factor, water_user__record_missing_flag       constrained, replay
     output  water_user_customer_water__from_indoor_volume_flux, __uncovered_volume_flux   with customers_in_record
+    output  water_user_outdoor_water__withdrawal_volume_flux   the outdoor class's share of production (the production
+                                                      times its share of the delivered water), for model_outdoor_totals
+                                                      (Basin Ledger's B20 sums it) [A: name]
     output  water_user__electric_power                with power
     output  per species: return mass and by destination, unreturned, added, transformed
 
@@ -117,6 +120,7 @@ DAY = frame.DAY
 CLASSES = ("indoor", "outdoor", "pool", "commercial")
 CLASS_FLOW = "water_user_{}_water__volume_flux"                       # m3 s-1 delivered to a class [A: name]
 CLASS_UNMET = "water_user_{}_water__unmet_demand_volume_flux"         # m3 s-1 a class's demand a limit cut [A: name]
+OUTDOOR_W = "water_user_outdoor_water__withdrawal_volume_flux"         # m3 s-1 the outdoor class's water in production terms (B20)
 LOSS = "water_user_loss_water__volume_flux"                           # m3 s-1 every loss: treatment, and distribution leaked and apparent [A: name]
 DAY_RATIO = "water_user_water__day_over_mean_ratio"                   # 1  production over the last 365 days' mean [A: name]
 CUSTOMER_W = "water_user_customer_water__withdrawal_volume_flux"      # m3 s-1 input: users on the system inside its record [A: name]
@@ -290,8 +294,8 @@ class SupplySystemBmi(UserBmi):
             outs[CLASS_UNMET.format(c)] = "m3 s-1"
             prov[CLASS_FLOW.format(c)] = "ratio" if c in ("indoor", "commercial") else "model"
             prov[CLASS_UNMET.format(c)] = "model"
-        outs.update({frame.UNMET: "m3 s-1", LOSS: "m3 s-1", DAY_RATIO: "1"})
-        prov.update({frame.UNMET: "model", LOSS: "ratio", DAY_RATIO: "model"})
+        outs.update({frame.UNMET: "m3 s-1", LOSS: "m3 s-1", DAY_RATIO: "1", OUTDOOR_W: "m3 s-1"})
+        prov.update({frame.UNMET: "model", LOSS: "ratio", DAY_RATIO: "model", OUTDOOR_W: "model"})
         if self._mode == "constrained":
             outs[frame.RECORD_FACTOR] = "1"
             prov[frame.RECORD_FACTOR] = "model"
@@ -499,6 +503,8 @@ class SupplySystemBmi(UserBmi):
             v[CLASS_UNMET.format(c)][0] = unmet[c] / DAY
         v[frame.UNMET][0] = max(want - w, 0.0) / DAY
         v[LOSS][0] = (w - sum(flow.values())) / DAY            # treatment + distribution: the classes plus it are the withdrawal
+        f_tot = sum(flow.values())
+        v[OUTDOOR_W][0] = w * flow["outdoor"] / f_tot / DAY if f_tot > 0 else 0.0   # outdoor's share of production
         self._recent = (list(self._recent) + [w])[-MEAN_DAYS:]
         mean = float(np.mean(self._recent))
         v[DAY_RATIO][0] = w / mean if mean > 0 else 0.0
@@ -573,8 +579,9 @@ def standalone_totals(config, weather, granularity=None, cls=None, part="withdra
     """The model's production (m3) by record period over a run in free mode on `weather` (an outdoor.Weather, or what
     it reads: the study's weather, fed through the inputs), for model_totals. `granularity` is the record's (day, month
     or year; default the record's in config, else month). Limits, restrictions and customers don't act in it.
-    part="outdoor": the same run's outdoor water (lawns and the rest) in production terms (its share of the day's
-    delivered water times the production), for model_outdoor_totals."""
+    part="outdoor": the same run's outdoor water (lawns and the rest) in production terms, the sum of
+    water_user_outdoor_water__withdrawal_volume_flux (its share of the day's delivered water times the production), for
+    model_outdoor_totals; Basin Ledger's B20 sums the same output."""
     if part not in ("withdrawal", "outdoor"):
         raise ValueError("part is withdrawal or outdoor")
     cfg = dict(read_config(config))
@@ -589,8 +596,8 @@ def standalone_totals(config, weather, granularity=None, cls=None, part="withdra
     m = (cls or SupplySystemBmi)()
     m.initialize(cfg)
     ptr = m.get_value_ptr(frame.WITHDRAWAL)
-    flows = [m.get_value_ptr(CLASS_FLOW.format(c)) for c in CLASSES]
-    out_flow = m.get_value_ptr(CLASS_FLOW.format("outdoor"))
+    if part == "outdoor":
+        ptr = m.get_value_ptr(OUTDOOR_W)
     totals = {}
     start = m._start
     for i in range(int(round(m.get_end_time() / DAY))):
@@ -598,9 +605,5 @@ def standalone_totals(config, weather, granularity=None, cls=None, part="withdra
         drive_day(m, weather.get(date))
         m.update()
         k = frame.period_key(date, granularity)
-        x = float(ptr[0]) * DAY
-        if part == "outdoor":
-            tot = sum(float(f[0]) for f in flows)
-            x = x * float(out_flow[0]) / tot if tot > 0 else 0.0
-        totals[k] = totals.get(k, 0.0) + x
+        totals[k] = totals.get(k, 0.0) + float(ptr[0]) * DAY
     return totals
