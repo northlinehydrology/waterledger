@@ -9,7 +9,8 @@ import pytest
 
 from waterledger_models.users import frame, outdoor
 from waterledger_models.users.supply_system import (CLASS_FLOW, CUSTOMER_FROM_INDOOR, CUSTOMER_R, CUSTOMER_UNCOVERED,
-                                                    CUSTOMER_W, LOSS, SupplySystemBmi, drive_day, standalone_totals)
+                                                    CUSTOMER_W, LOSS, CLASSES, SupplySystemBmi, drive_day, outdoor_first,
+                                                    standalone_totals)
 
 DAY = 86400.0
 START = dt.date(2019, 1, 1)
@@ -74,11 +75,17 @@ def test_free_indoor_flat_outdoor_in_season_and_closes():
                        + o[frame.RETURN_TO.format("land")], rtol=1e-12)
 
 
+def constrained(cfg, rec, weather=W):
+    """cfg in constrained mode on `rec`, with both totals from the standalone run (as a study writes them at build)."""
+    return {**cfg, "mode": "constrained", "record": rec, "model_totals": standalone_totals(cfg, weather),
+            "model_outdoor_totals": standalone_totals(cfg, weather, part="outdoor")}
+
+
 def test_constrained_holds_the_record_months():
     totals = standalone_totals(TOWN, W)
     rec = {k: v * 1.3 for k, v in totals.items()}
     rec["2019-06"] = float("nan")
-    o = run({**TOWN, "mode": "constrained", "record": rec, "model_totals": totals})
+    o = run(constrained(TOWN, rec))
     got = monthly(o[frame.WITHDRAWAL])
     for k, v in rec.items():
         if math.isnan(v):
@@ -90,16 +97,65 @@ def test_constrained_holds_the_record_months():
     assert np.nanmax(np.abs(o[frame.RECORD_FACTOR][o[frame.FREE_FLAG] == 0] - 1.3)) < 1e-12
 
 
+def month_days(key):
+    return [i for i in range(N) if (START + dt.timedelta(days=i)).isoformat()[:7] == key]
+
+
+def test_constrained_puts_the_difference_on_outdoor_first():
+    """Andrew, Dec 7: a period's difference from the record goes on outdoor water first. D < 0 off outdoor down to none,
+    then the others alike; D > 0 on outdoor up to outdoor_absorb_max x its own, then every class alike. Each class keeps
+    its daily shape, and the months are the record."""
+    tot = standalone_totals(TOWN, W)
+    out = standalone_totals(TOWN, W, part="outdoor")
+    assert out["2019-01"] == 0.0 and out["2019-07"] > 0.2 * tot["2019-07"]
+    rec = dict(tot)
+    rec["2019-01"] = 1.2 * tot["2019-01"]                                    # winter, no outdoor: every class 1.2
+    rec["2019-02"] = 0.8 * tot["2019-02"]                                    # winter, no outdoor: the others 0.8
+    rec["2019-06"] = tot["2019-06"] + 0.5 * out["2019-06"]                  # outdoor x 1.5, the others as modelled
+    rec["2019-07"] = tot["2019-07"] - 0.5 * out["2019-07"]                  # outdoor x 0.5, the others as modelled
+    rest8 = tot["2019-08"] - out["2019-08"]
+    rec["2019-08"] = out["2019-08"] * 0 + 0.9 * rest8                       # outdoor gone, the others 0.9
+    rec["2019-09"] = tot["2019-09"] + out["2019-09"] + 0.1 * (tot["2019-09"] + out["2019-09"])   # past the cap
+    free = run(TOWN)
+    o = run(constrained(TOWN, rec))
+    got = monthly(o[frame.WITHDRAWAL])
+    for key, v in rec.items():
+        assert got[key] == pytest.approx(v, rel=1e-12), key
+    g9 = 1.1                                                                  # (M + D) / (M + O) in September
+    expect = {"2019-01": (1.0, 1.2), "2019-02": (1.0, 0.8), "2019-06": (1.5, 1.0), "2019-07": (0.5, 1.0), "2019-08": (0.0, 0.9),
+              "2019-09": (2.0 * g9, g9), "2019-10": (1.0, 1.0)}
+    for key, (f_out, f_rest) in expect.items():
+        days = month_days(key)
+        for c in CLASSES:
+            a, b = o[CLASS_FLOW.format(c)][days], free[CLASS_FLOW.format(c)][days]
+            f = f_out if c == "outdoor" else f_rest
+            assert np.allclose(a, f * b, rtol=1e-12, atol=1e-18), (key, c)    # the daily shape kept
+    # the cap is a setting: at 0.5 the outdoor takes half its own and the rest goes on every class
+    o2 = run(constrained({**TOWN, "outdoor_absorb_max": 0.5}, rec))
+    days, m, x = month_days("2019-06"), tot["2019-06"], out["2019-06"]
+    g = (m + 0.5 * x) / (m + 0.5 * x)
+    assert np.allclose(o2[CLASS_FLOW.format("outdoor")][days], 1.5 * g * free[CLASS_FLOW.format("outdoor")][days], rtol=1e-12)
+    days = month_days("2019-09")
+    m, x = tot["2019-09"], out["2019-09"]
+    g = (m + (rec["2019-09"] - m)) / (m + 0.5 * x)
+    assert np.allclose(o2[CLASS_FLOW.format("outdoor")][days], 1.5 * g * free[CLASS_FLOW.format("outdoor")][days], rtol=1e-12)
+    assert np.allclose(o2[CLASS_FLOW.format("indoor")][days], g * free[CLASS_FLOW.format("indoor")][days], rtol=1e-12)
+    assert monthly(o2[frame.WITHDRAWAL])["2019-09"] == pytest.approx(rec["2019-09"], rel=1e-12)
+    assert outdoor_first(100.0, 80.0, 0.0) == (1.25, 1.25) and outdoor_first(60.0, 80.0, 30.0) == (pytest.approx(1 / 3), 1.0)
+
+
 def test_constrained_needs_model_totals_and_no_weather_setting():
     with pytest.raises(ValueError, match="model_totals"):
         SupplySystemBmi().initialize({**TOWN, "mode": "constrained", "record": {"2019-01": 1.0}})
+    with pytest.raises(ValueError, match="model_outdoor_totals"):
+        SupplySystemBmi().initialize({**TOWN, "mode": "constrained", "record": {"2019-01": 1.0}, "model_totals": {"2019-01": 1.0}})
     with pytest.raises(ValueError, match="unknown"):
         SupplySystemBmi().initialize({**TOWN, "weather": "station.csv"})         # weather only through the inputs
 
 
 def test_campus_inside_the_record_is_not_counted_twice():
     totals = standalone_totals(TOWN, W)
-    rec = {k: v * 1.1 for k, v in totals.items()}
+    rec = {k: v * (1.1 if int(k[5:]) % 2 else 0.85) for k, v in totals.items()}     # the record over and under the model
     rng = np.random.default_rng(5)
     cw = 250.0 + 150.0 * rng.random(N)
     cr = 0.3 * cw
@@ -107,13 +163,13 @@ def test_campus_inside_the_record_is_not_counted_twice():
     def campus(m, i):
         m.set_value(CUSTOMER_W, np.array([cw[i] / DAY]))
         m.set_value(CUSTOMER_R, np.array([cr[i] / DAY]))
-    o = run({**TOWN, "mode": "constrained", "record": rec, "model_totals": totals, "customers_in_record": True}, each=campus)
+    o = run({**constrained(TOWN, rec), "customers_in_record": True}, each=campus)
     # the campus's water at the plant is its delivered water grossed by the town's loss share (LOSS over the withdrawal),
     # as Basin Ledger's chain asks it: town production plus the campus's production is the record, every day
     share = o[LOSS] / o[frame.WITHDRAWAL]
     assert np.allclose(share, 1 - (1 - 0.16) * (1 - 0.01), rtol=1e-12)
     camp_prod = cw / DAY / (1 - share)
-    plain = run({**TOWN, "mode": "constrained", "record": rec, "model_totals": totals})[frame.WITHDRAWAL]
+    plain = run(constrained(TOWN, rec))[frame.WITHDRAWAL]
     assert np.allclose(o[frame.WITHDRAWAL] + camp_prod, plain, rtol=1e-12, atol=0)
     own = monthly(o[frame.WITHDRAWAL])
     camp = monthly(camp_prod)

@@ -43,6 +43,10 @@ Configuration (a YAML or TOML file, or the same keys as a dict):
                                      record period from its standalone run on the study's weather before the coupled
                                      run (section 2), made by standalone_totals() through the inputs. The component
                                      reads weather only from its inputs (the one-forcing rule, Andrew, Dec 6)
+    model_outdoor_totals: {...} | outdoor.csv    constrained: the same run's outdoor water (lawns and the rest) by
+                                     period, in production terms (standalone_totals(..., part="outdoor")); required
+    outdoor_absorb_max: 1.0          constrained: a period's excess of the record over the model goes on outdoor water up
+                                     to this times the period's modelled outdoor (1.0: outdoor at most doubles) [A]
     end_time: seconds                default: through the record's last period, else a year
 
 Variables (one scalar point, float64, daily step; only those the configuration declares):
@@ -68,9 +72,13 @@ Variables (one scalar point, float64, daily step; only those the configuration d
 the one-forcing rule); a standalone run or a test sets it the same way (drive_day). Never Water Ledger's published
 layers or its 30-year weather.
 
-**The modes** (decision 2). `free`: the model. `constrained`: the model's day times the record's period total over the
-model's, the model's from its standalone run on the study's weather (model_totals; frame.constrained_factors' rule); a period with no
-record runs free and is flagged. `replay`: a daily record's day exactly (to the bit with no customer, limit or
+**The modes** (decision 2). `free`: the model. `constrained`: the record's period total held, the period's difference
+from the model's total (its standalone run on the study's weather, model_totals) put on outdoor water first (Andrew,
+Dec 7): indoor use is steady, and a month's departure from the model is lawns and weather. D = record - model, in
+production terms. D < 0 comes off outdoor first, down to none, the rest off the other classes alike (pools among them
+[A]); D > 0 goes on outdoor up to outdoor_absorb_max x the period's modelled outdoor (model_outdoor_totals) [A], the
+rest on every class alike. Each class keeps its daily shape: the outdoor change is spread over the days in proportion
+to each day's modelled outdoor. A period with no record runs free and is flagged. `replay`: a daily record's day exactly (to the bit with no customer, limit or
 restriction acting); a monthly or annual record spread over the model's daily shape. In both, every class is scaled
 alike, then a restriction and a limit act.
 
@@ -118,12 +126,14 @@ CUSTOMER_UNCOVERED = "water_user_customer_water__uncovered_volume_flux"       # 
 LOSS_FRACTION = 0.16                  # EPA (2013), Water Audits and Water Loss Control, EPA 816-F-13-002: average 16%
 LOSS_RANGE = (0.05, 0.30)             # [A]
 REAL_SHARE = 0.6                      # [A] half to two-thirds of losses are real (towns-and-homes.md 1.6)
+OUTDOOR_ABSORB_MAX = 1.0             # [A] constrained: outdoor takes a period's excess up to this times its own (doubles)
 TREATMENT_LOSS = 0.01                 # [A] iron removal backwash, small
 MEAN_DAYS = 365
 
 KEYS = {"start_date", "mode", "record", "record_provenance", "record_granularity", "missing", "customers_in_record",
         "people", "households", "sewered_share", "residential", "commercial", "outdoor_to", "losses", "treatment_loss",
-        "constituents", "power", "latitude", "elevation_m", "wind_height_m", "model_totals", "end_time", "time_step"}
+        "constituents", "power", "latitude", "elevation_m", "wind_height_m", "model_totals", "model_outdoor_totals",
+        "outdoor_absorb_max", "end_time", "time_step"}
 
 
 def by_year(spec, name):
@@ -245,6 +255,14 @@ class SupplySystemBmi(UserBmi):
             mt = frame.read_record(path(mt), "model").values
             mt = {k: p["withdrawal"] for k, p in mt.items()}
         self._totals = None if mt is None else {str(k): float(x) for k, x in mt.items()}
+        mo = cfg.get("model_outdoor_totals")
+        if mo is not None and not isinstance(mo, dict):
+            mo = frame.read_record(path(mo), "model").values
+            mo = {k: p["withdrawal"] for k, p in mo.items()}
+        self._outdoor_totals = None if mo is None else {str(k): float(x) for k, x in mo.items()}
+        self._absorb = float(cfg.get("outdoor_absorb_max", OUTDOOR_ABSORB_MAX))
+        if not self._absorb >= 0:
+            raise ValueError("outdoor_absorb_max is a number, 0 or more")
 
         if "end_time" in cfg:
             self._end = float(cfg["end_time"])
@@ -312,6 +330,15 @@ class SupplySystemBmi(UserBmi):
             raise ValueError(f"mode {self._mode} with a {self._record.granularity}ly record needs model_totals: the model's "
                              "production by period from its standalone run on the study's weather (standalone_totals)")
         self._factors = dict(self._totals or {})
+        self._split = {}
+        if self._mode == "constrained":
+            if self._outdoor_totals is None:
+                raise ValueError("constrained mode needs model_outdoor_totals: the model's outdoor water by period from the "
+                                 "same standalone run (standalone_totals(..., part=\"outdoor\"))")
+            for key, m in self._factors.items():
+                p = self._record.get(key)
+                if p is not None and m > 0:
+                    self._split[key] = outdoor_first(p["withdrawal"], m, self._outdoor_totals.get(key, 0.0), self._absorb)
 
     # ---------------------------------------------------------------------------------------------------------------
     def _weather_day(self):
@@ -359,13 +386,19 @@ class SupplySystemBmi(UserBmi):
                     free, factor = 1.0, 1.0
             elif self._record.granularity == "day" and self._mode == "replay":
                 target = p["withdrawal"]
+            elif self._mode == "constrained" and m > 0:
+                # the period's difference on outdoor first (Andrew, Dec 7), each class keeping its daily shape
+                factor = p["withdrawal"] / m
+                f_out, f_rest = self._split[key]
+                d = {c: x * (f_out if c == "outdoor" else f_rest) for c, x in d.items()}
+                target = sum(d.values()) / k
             elif m > 0:
                 factor = p["withdrawal"] / m
                 target = p_model * factor
             else:                                # the model gives nothing in a period the record has water in [A]
                 free, factor = 1.0, 1.0
         exact = target                           # production as the record gives it, kept where nothing acts
-        if target is not None:
+        if target is not None and self._mode != "constrained":         # replay: every class alike (constrained split above)
             s = target / p_model if p_model > 0 else 0.0
             d = {c: x * s for c, x in d.items()} if p_model > 0 else {"indoor": target * k, "outdoor": 0.0, "pool": 0.0, "commercial": 0.0}
         # users on the system inside its record
@@ -515,22 +548,49 @@ def drive_day(m, w):
         m.set_value(name, np.array([x], dtype=float))
 
 
-def standalone_totals(config, weather, granularity=None, cls=None):
+def outdoor_first(record, model, model_outdoor, absorb=OUTDOOR_ABSORB_MAX):
+    """Constrained mode's split of a period's difference (Andrew, Dec 7), in production terms: D = record - model.
+    D < 0 comes off outdoor first, down to none, the rest off the other classes alike; D > 0 goes on outdoor up to
+    `absorb` x the modelled outdoor, the rest on every class alike. Returns (outdoor factor, other classes' factor), so
+    model_outdoor x the first plus (model - model_outdoor) x the second is the record."""
+    m = float(model)
+    o = min(max(float(model_outdoor), 0.0), m)
+    d = float(record) - m
+    rest = m - o
+    if d <= 0:
+        a = max(d, -o)
+        r = d - a                                   # left once outdoor is gone: off the others
+        f_out = 1.0 + a / o if o > 0 else 1.0
+        f_rest = 1.0 + r / rest if rest > 0 else 1.0
+        return f_out, f_rest
+    a = min(d, absorb * o)
+    g = (m + d) / (m + a)                           # the rest on every class alike
+    f_out = (1.0 + a / o if o > 0 else 1.0) * g
+    return f_out, g
+
+
+def standalone_totals(config, weather, granularity=None, cls=None, part="withdrawal"):
     """The model's production (m3) by record period over a run in free mode on `weather` (an outdoor.Weather, or what
     it reads: the study's weather, fed through the inputs), for model_totals. `granularity` is the record's (day, month
-    or year; default the record's in config, else month). Limits, restrictions and customers don't act in it."""
+    or year; default the record's in config, else month). Limits, restrictions and customers don't act in it.
+    part="outdoor": the same run's outdoor water (lawns and the rest) in production terms (its share of the day's
+    delivered water times the production), for model_outdoor_totals."""
+    if part not in ("withdrawal", "outdoor"):
+        raise ValueError("part is withdrawal or outdoor")
     cfg = dict(read_config(config))
     rec = cfg.get("record")
     if granularity is None:
         granularity = frame.read_record(rec, cfg.get("record_provenance"), cfg.get("record_granularity")).granularity \
             if rec is not None else "month"
     cfg["mode"] = "free"
-    for k in ("model_totals", "customers_in_record", "missing"):
+    for k in ("model_totals", "model_outdoor_totals", "outdoor_absorb_max", "customers_in_record", "missing"):
         cfg.pop(k, None)
     weather = weather if isinstance(weather, outdoor.Weather) else outdoor.Weather(weather)
     m = (cls or SupplySystemBmi)()
     m.initialize(cfg)
     ptr = m.get_value_ptr(frame.WITHDRAWAL)
+    flows = [m.get_value_ptr(CLASS_FLOW.format(c)) for c in CLASSES]
+    out_flow = m.get_value_ptr(CLASS_FLOW.format("outdoor"))
     totals = {}
     start = m._start
     for i in range(int(round(m.get_end_time() / DAY))):
@@ -538,5 +598,9 @@ def standalone_totals(config, weather, granularity=None, cls=None):
         drive_day(m, weather.get(date))
         m.update()
         k = frame.period_key(date, granularity)
-        totals[k] = totals.get(k, 0.0) + float(ptr[0]) * DAY
+        x = float(ptr[0]) * DAY
+        if part == "outdoor":
+            tot = sum(float(f[0]) for f in flows)
+            x = x * float(out_flow[0]) / tot if tot > 0 else 0.0
+        totals[k] = totals.get(k, 0.0) + x
     return totals
