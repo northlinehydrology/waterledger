@@ -43,14 +43,28 @@ Ledger sets the study's station weather on every user (B0); standalone, a script
    treatment loss (backwash) to 1% [A].
 3. **The mode's target** (decision 2):
    - `free`: the model's production.
-   - `constrained`: the model's day x the record's period total over the model's own total for that period. The
-     model's totals come from its standalone run on the study's weather (`standalone_totals`); the study writes them
-     into `model_totals` at build, and later Basin Ledger runs that pass at start-up (B20). A period with no record runs
-     free and is flagged.
-   - `replay`: a daily record's day exactly (to the bit with no customer, limit or restriction acting); a monthly or
-     annual record spread over the model's daily shape.
+   - `constrained`: each record period's total is held. The period's difference from the model goes on outdoor water
+     first (Andrew, Dec 7). The rule, in production terms, with D = record - model total for the period:
+     - D < 0 (the model over the record): off outdoor first, down to no outdoor water; anything left comes off the other
+       classes alike (indoor, commercial and pools [A: pools with the others]).
+     - D > 0 (the record over the model): on outdoor up to `outdoor_absorb_max` x the period's modelled outdoor
+       (default 1.0, so outdoor at most doubles [A]); anything left goes on every class alike. A winter month with
+       little outdoor water puts its excess mostly on indoor and commercial; a summer excess goes on lawns, not the
+       sewer.
+     - Within the period the outdoor change is spread over the days in proportion to each day's modelled outdoor, so
+       the weather's shape stays; a scaled class keeps its own daily shape (`outdoor_first` gives the two factors).
 
-   Every class is scaled alike to reach the target.
+     Why: indoor use is steady through the year (REU2016's flat indoor use a person); a month's departure of a
+     system's record from a weather-driven model is lawns and weather, so it belongs on outdoor water, which goes to land
+     or is consumed, not to the sewer. Scaling every class alike, the rule before Dec 7, sent the summer's excess down
+     the sewer: Round Rock's sewershed came out at 1.35 summer over winter against the plants' 1.00 (section 3).
+
+     The model's totals come from its standalone run on the study's weather (`standalone_totals`): `model_totals` (the
+     production) and `model_outdoor_totals` (the outdoor class in production terms, `part="outdoor"`, the period sums
+     of the output `water_user_outdoor_water__withdrawal_volume_flux`). The study writes both at build; later Basin
+     Ledger's B20 sums the two outputs at start-up. A period with no record runs free and is flagged.
+   - `replay`: a daily record's day exactly (to the bit with no customer, limit or restriction acting); a monthly or
+     annual record spread over the model's daily shape, every class scaled alike (only constrained was decided).
 4. **Customers inside the record** (`customers_in_record`, a campus on city water). Each day the chain sets the
    customers' withdrawal and return as inputs. Their water is delivered water: their consumption comes off outdoor
    and pool first, spilling to indoor, and their return off indoor and commercial [A: which classes]. At the plant
@@ -123,6 +137,48 @@ The model's season ratio, 1.06-1.11, matches the stand-in chain's 1.06-1.10. The
 poor monthly r at Taylor and Thorndale, is inflow and infiltration, which no demand model gives. That is Basin Ledger's
 B18 (infiltration by month), then B5. The bias is partly the stand-in's sewered shares, fitted on production rather than
 delivered water [A].
+
+The same sewersheds in `constrained`, each system held to its own TWDB months (to round-off), the campuses' returns
+added. Outdoor first is Andrew's Dec 7 rule. "All classes" is the rule before it: the free month x record over model,
+which is exact, since the day is linear in the classes when nothing else acts.
+
+| Sewershed | Plants | Free | Outdoor first | All classes |
+|---|---|---|---|---|
+| Round Rock | 1.00 | 1.07 (r 0.90) | 1.13 (r 0.71) | 1.35 (r 0.61) |
+| Hutto | 0.92 | 1.11 (r 0.93) | 1.18 (r 0.93) | 1.18 (r 0.91) |
+| Taylor | 0.84 | 1.06 (r 0.06) | 1.08 (r -0.05) | 1.05 (r -0.12) |
+| Thorndale | 0.75 | 1.06 (r -0.17) | 1.08 (r -0.17) | 1.06 (r -0.16) |
+
+The first number in each cell is Jul-Aug over Jan-Feb; r is the monthly correlation with the plants. The bias, outdoor
+first, is -0.12, -0.08, -0.16 and -0.14.
+
+Reading:
+
+- At Round Rock, where the summer records run well over the model (TWDB's 1.8-2.2 Jul-Aug over Jan-Feb, the model's
+  1.5-1.9), outdoor first takes most of the summer excess off the sewer: 1.13 against 1.35.
+- It is still above free (1.07) and the plants (1.00), for two reasons:
+  - a summer excess past the cap goes on every class;
+  - a winter excess (D > 0 with little outdoor) goes on indoor and commercial.
+- The monthly r falls from free's 0.90 because the record's month-to-month noise reaches the sewer through the
+  non-outdoor part. A study that holds TWDB's months takes that noise with them.
+- At Hutto's sewershed the two rules land together (1.18) by different routes (`little_river_systems.csv`):
+  - Hutto's own system runs over its record all year (free bias +0.33). Outdoor first takes the winter cut off indoor,
+    so its winter sewer falls and its ratio rises to 1.26, where all classes gives 0.94.
+  - Manville, the larger system, goes the other way: 1.16 against 1.34.
+- Taylor and Thorndale have little to move: the record and the model agree in season. Their poor r is inflow and
+  infiltration, as in free.
+- The cap's effect is in `absorb_sweep.csv` (`absorb_sweep.py`, one at a time). The Morris screen runs `free`, where
+  the cap doesn't act. Round Rock's sewershed by `outdoor_absorb_max`, Jul-Aug over Jan-Feb (monthly r):
+
+  | Cap | 0 | 0.5 | 1 (default) | 2 | none |
+  |---|---|---|---|---|---|
+  | Round Rock | 1.36 (0.63) | 1.21 (0.68) | 1.13 (0.71) | 1.09 (0.76) | 1.08 (0.87) |
+
+  Hutto runs 1.28 to 1.16 over the same caps. Taylor and Thorndale stay at 1.06-1.14. At the default, Round Rock's
+  summer excess often passes the cap: the record's summer outdoor is more than twice the model's on the default lawn
+  priors, which under-water these suburbs (section 3). Calibrating the irrigated area and application ratio is the
+  better fix. Raising the cap hides the model's error in the outdoor class. With no cap, Round Rock's sewershed comes
+  back to free's season and r.
 
 **Little River's five campuses inside their cities' records** (`constrained`, 324 months). Switch and Sabey on Round
 Rock, Skybox Hutto 2 on Hutto, Skybox Austin I and 19025 N Heatherwilde on Pflugerville. The town's own production plus
@@ -198,7 +254,10 @@ fixed (b30b4da): a dry day is never skipped.
   calibrate the irrigated area, application ratio and loss fraction against the system's months. Run `constrained` or
   `replay` where a record exists.
 - Put a campus inside its city's record with `customers_in_record`, never in the town's totals.
-- Write `model_totals` at build with `standalone_totals(config, weather)` on the study's weather.
+- Write `model_totals` and `model_outdoor_totals` at build with `standalone_totals(config, weather)` and
+  `standalone_totals(config, weather, part="outdoor")` on the study's weather (until Basin Ledger's B20 does it).
+- Holding a record in `constrained` brings the record's month-to-month noise with it. Where the record is the question
+  (a system's production), hold it; where the sewer is, compare free as well.
 
 ## 6. Left open
 

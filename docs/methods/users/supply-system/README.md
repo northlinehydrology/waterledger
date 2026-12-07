@@ -14,7 +14,13 @@ Basin Ledger's chain owns the sources, routes and users on the system. This comp
 
 **Modes.**
 - `free`: the model.
-- `constrained`: scaled to the record's month or year totals.
+- `constrained`: the record's month or year totals are held. The difference goes on outdoor water first (Andrew,
+  Dec 7), because indoor use is steady and a month's departure is lawns and weather.
+  - When the model is over the record, outdoor is cut first.
+  - When the record is over the model, outdoor takes up to as much again as its own (`outdoor_absorb_max`, 1.0 [A]).
+  - Anything left goes on the other classes.
+  - The rule before Dec 7, every class scaled alike, sent the summer excess down the sewer: Round Rock's sewershed was
+    1.35 summer over winter. Outdoor first gives 1.13, against the plants' 1.00 and free's 1.07.
 - `replay`: a daily record to the bit.
 
 A campus inside the city's record comes off the town's classes, so nothing is counted twice. A restriction cuts
@@ -28,6 +34,7 @@ outdoor water; a limit cuts outdoor, then pools, then commercial, then indoor.
 |---|---|
 | Little River, ten systems against TWDB's months, 1999-2025 | bias -0.24 to +0.33, monthly r 0.55-0.98 |
 | Little River's sewersheds against the plants' DMRs, Jul-Aug over Jan-Feb | 1.06-1.11, against plants 0.75-1.00 (the gap is inflow and infiltration, B18) |
+| The same, `constrained` on TWDB's months, outdoor first | 1.08-1.18; Round Rock 1.13 (r 0.71), against 1.35 (r 0.61) with every class scaled alike |
 | Little River's five campuses inside their cities' records (`constrained`) | own + campuses = record to 9e-16 |
 | Culpeper, New Baltimore, Bealeton against DEQ's months, 1999-2025 | bias +0.06 to +0.17, monthly r 0.43-0.77 |
 | Cassopolis's 2017 maximum-day ratio | 1.88, against the asset management plan's 1.98 |
