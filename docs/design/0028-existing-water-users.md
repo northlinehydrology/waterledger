@@ -886,6 +886,12 @@ HRUs, as the land-application design already tests with a golf course on an inta
 **Alternative (Q7).** Give a large course its own turf HRU in SWAT+ with a decision table, as the farms have. That is
 better physics where the course is mapped as its own HRU, which at Dowagiac's HRU size most aren't [A].
 
+**The fit is each study's (Andrew, Dec 7).** S5's defaults (FAO-56's sandy loam over a 0.3 m root zone, cool-season
+Kc 0.95, a full refill, 0.75 efficiency) put on about 2.4 times what courses report: 1.94 acre-feet an irrigated acre
+against GCSAA's North Central median 0.77, mostly rain a 39 mm store can't hold. The package keeps FAO-56's defaults
+and carries no regional fit. A study fits the store, Kc, refill and efficiency (B8) to its courses' reported volumes,
+or to GCSAA's regional median where it has none, and runs a course with a reported volume in `constrained`.
+
 **Evidence:** EGLE's reported volumes (the courses and Dowagiac Union Schools' 1.5 million gallons); GCSAA's regional
 medians.
 
@@ -1205,7 +1211,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 6. **The standard treatment for existing users** (section 3): no designs, runner, stored runs or facility for now.
    Grid water comes through the grid component, from each user's electricity.
 7. **Golf courses:** a turf component on `land:`. A course large enough to be its own SWAT+ HRU may use a decision
-   table instead, the study's choice.
+   table instead, the study's choice. Its watering depth is fitted by each study, not by the package (Andrew, Dec 7; 4.7).
 8. **Lawns:** water on SWAT+'s urban HRUs by `land:`, so the town's urban land and its users meet. Counting it as
    consumed stays as a setting.
 9. **Manure:** stays in SWAT+'s management in this update. `HerdBmi` carries the herd's water. The CAFO manure route
