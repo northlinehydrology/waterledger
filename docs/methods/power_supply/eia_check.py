@@ -1,6 +1,6 @@
 """Design 0014's check 3: the gas plant model against EIA-reported water at combined cycle plants on cooling towers, in aggregate only.
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run python docs/methods/power_supply/eia_check.py
+    uv run python docs/methods/power_supply/eia_check.py
 
 Input: EIA's thermoelectric cooling water data, 2024 detail file (EIA-923 Schedule 8D with EIA-860 cooling types), as
 docs/methods/power_water/states.py reads it (its detail_all.pkl in $WL_POWER_WORK). Plants are combined cycle (generator primary technology

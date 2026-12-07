@@ -1,7 +1,7 @@
 """Design 0018's check A2: which split of global horizontal radiation into beam and diffuse the AORC path uses, scored at NOAA SURFRAD stations
 in the Midwest and Northeast (Bondville IL, Penn State PA, Sioux Falls SD; 2024).
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs \
+    uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs \
         python docs/methods/power_supply/split_check.py
 
 Truth: the station's measured global and direct normal radiation, hourly means centred on the stamp (surfrad.py), through the PV chain (a

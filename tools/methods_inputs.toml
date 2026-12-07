@@ -1,0 +1,177 @@
+# The methods scripts' inputs (docs/methods/) on Cloudflare R2: what each set holds, where each file came from, and where it is
+# read from on the machine that uploads it. Read by `waterledger methods-inputs` (waterledger_data.methods.build), which hashes
+# every file and writes each set's manifest.json; it uploads only with --upload.
+#
+# Sets (Andrew, Dec 7, 2026: raw public files on the public bucket behind data.waterledger.org; "we can add a bucket for any study
+# that requires custom data"):
+#   public          waterledger-data, methods/<date>/, public, read over https from data.waterledger.org
+#   little-river    waterledger-study-little-river, methods/<date>/, private [A: private until Andrew says otherwise; the study's
+#                   repository, northlinehydrology/little-river-basin-study, is private]
+#   rappahannock    waterledger-study-rappahannock, methods/<date>/, private [A: as above; northlinehydrology/virginia-basin-study
+#                   is private]
+# A study's files keep their paths in the study's repository (relative to its folder), so a script names them as the study does.
+# Only the files the scripts read are listed [A]: of Little River's data/users/chain/ (319 MB, mostly runs), systems.csv and fit.csv.
+#
+# Licences, as each source states them (checked Dec 7, 2026):
+#   gridMET: CC0 1.0, as the Climatology Lab's page states (each file's .source.json in the Basinworks pack)
+#   Siddik et al.: CC BY 4.0, the HydroShare resource's rights statement (hsapi2 resource 2f54448714554f83b9655da108f0fd3f)
+#   NASS Quick Stats: a U.S. federal government work, not under copyright in the U.S. (17 U.S.C. 105)
+#   TWDB: "The Texas Water Development Board freely grants permission to copy and distribute its materials" (twdb.texas.gov
+#         site policies, copyright policy)
+#   Virginia DEQ: "This information is in the public domain and may be copied without permission; citation of the source is
+#         suggested" (the Water Withdrawals View's terms of use)
+
+date = "2026-12-07"
+
+[roots]        # where the files are on Andrew's machine; another machine gives --root NAME=PATH
+lit = "~/northline/engine/data/raw/lit"
+gridmet = "~/.cache/basinworks/packs/9c2fc36fe9e3a357/download-series-spatial/2026-12-03.2/forcing_gridmet"
+nass = "~/repos/virginia-basin-study/rappahannock/vegetation/data/nass/raw/qs"
+little-river = "~/repos/little-river-basin-study"
+rappahannock = "~/repos/virginia-basin-study/rappahannock"
+
+[studies.little-river]
+bucket = "waterledger-study-little-river"
+access = "private"
+title = "Little River basin study (Brushy Creek, Texas)"
+repository = "northlinehydrology/little-river-basin-study"
+
+[studies.rappahannock]
+bucket = "waterledger-study-rappahannock"
+access = "private"
+title = "Rappahannock basin study (Virginia)"
+repository = "northlinehydrology/virginia-basin-study"
+
+# ---- the public set ----
+
+[[files]]
+set = "public"
+name = "siddik2024/water_impact_consumption_2022_v1.1.csv"
+from = "lit:water_impact_consumption_2022_v1.1.csv"
+source = "LBNL Water IMPACT, hourly consumption-based water and carbon intensities by balancing authority, 2022, v1.1 (HydroShare file WaterIMPACT_data/Water IMPACT-Data_Consumption_2022_v1.1.csv, 128,526,951 bytes, saved under this name)"
+url = "https://www.hydroshare.org/resource/2f54448714554f83b9655da108f0fd3f/data/contents/WaterIMPACT_data/Water%20IMPACT-Data_Consumption_2022_v1.1.csv"
+fetched = "2026-10-25"
+licence = "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), the HydroShare resource's rights statement"
+citation = "Siddik, M. A. B., Shehabi, A., Rao, P., and Marston, L. T. (2024). Spatially and temporally detailed water and carbon footprints of U.S. electricity generation and use. Water Resources Research 60(12), e2024WR038350, https://doi.org/10.1029/2024WR038350. Data: Siddik, Shehabi, Rao and Marston (2026), HydroShare, http://www.hydroshare.org/resource/2f54448714554f83b9655da108f0fd3f"
+read_by = ["docs/methods/power_water/verify_table.py", "docs/methods/power_water/reconcile.py"]
+
+[[files]]
+set = "public"
+name = "gridmet-dowagiac/"
+from = "gridmet:"
+glob = "*.nc"
+provenance = "source.json"
+note = "The Dowagiac study's Basinworks download pack 2026-12-03.2 (layer forcing_gridmet): tmmx, tmmn, pr and pet (grass reference ETo), 2008-2025, over the box -86.5247, 41.6071 to -85.5659, 42.3448; each file is the server's subset, not resampled, and its url, fetch time and request are the pack's .source.json"
+read_by = ["docs/methods/users/home-wells/skill_usgs_2015.py", "docs/methods/users/supply-system/skill_virginia_michigan.py", "docs/methods/users/herds/skill_lovelace_usgs_2015.py", "docs/methods/users/turf/skill_gcsaa_egle.py"]
+
+[[files]]
+set = "public"
+name = "nass/qs.animals_products_20261121.txt.gz"
+from = "nass:qs.animals_products_20261121.txt.gz"
+source = "USDA NASS Quick Stats bulk file, animals and products (the Census of Agriculture's and the surveys' tables), as served Nov 21, 2026"
+url = "https://www.nass.usda.gov/sites/default/files/datasets/qs.animals_products_20261121.txt.gz"
+fetched = "2026-11-21"
+licence = "U.S. federal government work: not under copyright in the U.S. (17 U.S.C. 105)"
+citation = "USDA National Agricultural Statistics Service, Quick Stats, https://quickstats.nass.usda.gov/"
+read_by = ["docs/methods/users/herds/skill_lovelace_usgs_2015.py (with --extract)"]
+
+[[files]]
+set = "public"
+name = "twdb/intake_municipal_G.csv"
+from = "little-river:data/sources/twdb/intake_municipal_G.csv"
+source = "TWDB Water Use Survey, Historical Municipal Water Intake Report (report 16), region G, 1955-2026, as served; downloaded by the Little River study (data/sources/twdb)"
+url = "https://www3.twdb.texas.gov/apps/SARA/reports/list"
+fetched = "2026-12-04"
+licence = "TWDB copyright policy: \"freely grants permission to copy and distribute its materials\" (https://www.twdb.texas.gov/policies/site/index.asp)"
+citation = "Texas Water Development Board, Water Use Survey, Historical Municipal Water Intake Reports, SARA, https://www3.twdb.texas.gov/apps/SARA/reports/list"
+read_by = ["docs/methods/users/supply-system/skill_little_river.py"]
+
+[[files]]
+set = "public"
+name = "twdb/intake_municipal_K.csv"
+from = "little-river:data/sources/twdb/intake_municipal_K.csv"
+source = "TWDB Water Use Survey, Historical Municipal Water Intake Report (report 16), region K, 1955-2026, as served; downloaded by the Little River study (data/sources/twdb)"
+url = "https://www3.twdb.texas.gov/apps/SARA/reports/list"
+fetched = "2026-12-05"
+licence = "TWDB copyright policy: \"freely grants permission to copy and distribute its materials\" (https://www.twdb.texas.gov/policies/site/index.asp)"
+citation = "Texas Water Development Board, Water Use Survey, Historical Municipal Water Intake Reports, SARA, https://www3.twdb.texas.gov/apps/SARA/reports/list"
+read_by = ["docs/methods/users/supply-system/skill_little_river.py"]
+
+[[files]]
+set = "public"
+name = "va-deq/deq_withdrawals_monthly.csv"
+from = "rappahannock:sources/data/deq_withdrawals_monthly.csv"
+source = "Virginia DEQ Water Withdrawals View, measuring point, monthly, all years, ground and surface water, for Culpeper, Fauquier, Orange, Spotsylvania and Stafford counties and Fredericksburg (an export from the dashboard; the Rappahannock study's sources/data)"
+url = "https://datascience.deq.virginia.gov/Water-Withdrawals-View/"
+fetched = "2026-11-18"
+licence = "Public domain: \"This information is in the public domain and may be copied without permission; citation of the source is suggested\" (the dashboard's terms of use)"
+citation = "Virginia Department of Environmental Quality, Water Withdrawal Dashboard (Water Withdrawals View), version 1.02, https://datascience.deq.virginia.gov/Water-Withdrawals-View/"
+read_by = ["docs/methods/users/supply-system/skill_virginia_michigan.py"]
+
+# ---- Little River's set (waterledger-study-little-river, private) ----
+
+[[files]]
+set = "little-river"
+name = "data/forcing/study/stations.csv"
+from = "little-river:data/forcing/study/stations.csv"
+source = "The study's SWAT+ stations: one a gridMET 4 km cell meeting the domain buffered by 2 km, with its centre and mean 3DEP elevation"
+built_by = "forcing/study_forcing.py"
+licence = "The study's own work, not published [A: private]"
+citation = "Northline Hydrology, Little River basin study (Brushy Creek, Texas), northlinehydrology/little-river-basin-study"
+read_by = ["docs/methods/users/supply-system/skill_little_river.py", "docs/methods/users/home-wells/skill_usgs_2015.py", "docs/methods/users/herds/skill_lovelace_usgs_2015.py"]
+
+[[files]]
+set = "little-river"
+name = "data/forcing/study/swatplus/"
+from = "little-river:data/forcing/study/swatplus"
+glob = "sta*.*"
+source = "The study forcing as SWAT+ 62.0.1 observed-weather files, 1999-2025: gridMET (tmmx and tmmn, srad, vs, vapour pressure over es as hmd) with rain re-timed with AORC's hours and quantile-mapped to 57 rain gauges (Andrew, Dec 3, 2026)"
+built_by = "forcing/study_forcing.py"
+licence = "The study's own work, not published [A: private]; built from gridMET (CC0 1.0), AORC v1.1 (NOAA, public) and GHCN-Daily (NOAA, public)"
+citation = "Northline Hydrology, Little River basin study (Brushy Creek, Texas), northlinehydrology/little-river-basin-study; Abatzoglou (2013), https://doi.org/10.1002/joc.3413"
+read_by = ["docs/methods/users/supply-system/skill_little_river.py", "docs/methods/users/home-wells/skill_usgs_2015.py", "docs/methods/users/herds/skill_lovelace_usgs_2015.py"]
+
+[[files]]
+set = "little-river"
+name = "data/users/chain/"
+from = "little-river:data/users/chain"
+glob = ["systems.csv", "fit.csv"]
+source = "The study's stand-in supply chain: each system's TWDB survey number (systems.csv) and the sewered shares fitted to the plants' DMRs by sewershed (fit.csv)"
+built_by = "users/chain.py"
+licence = "The study's own work, not published [A: private]"
+citation = "Northline Hydrology, Little River basin study (Brushy Creek, Texas), northlinehydrology/little-river-basin-study"
+read_by = ["docs/methods/users/supply-system/skill_little_river.py"]
+
+[[files]]
+set = "little-river"
+name = "data/users/"
+from = "little-river:data/users"
+glob = ["sys_*/*", "sys_*_campus_share.csv", "dc_*/daily.csv", "returns_vs_dmr.csv"]
+source = "The study's users: each municipal system's monthly record from TWDB's intake reports, net of sales, with its sources and user.toml (sys_<survey>/), the campuses' shares of their cities' records (sys_<survey>_campus_share.csv), the data center campuses' daily water (dc_<id>/daily.csv), and the sewersheds' returns beside the plants' DMR flows (returns_vs_dmr.csv)"
+built_by = "users/build.py, users/campuses.py, users/towns.py"
+licence = "The study's own work, not published [A: private]; built from TWDB (freely distributable), EPA ECHO DMRs (public) and the campuses' declared designs"
+citation = "Northline Hydrology, Little River basin study (Brushy Creek, Texas), northlinehydrology/little-river-basin-study"
+read_by = ["docs/methods/users/supply-system/skill_little_river.py"]
+
+# ---- the Rappahannock's set (waterledger-study-rappahannock, private) ----
+
+[[files]]
+set = "rappahannock"
+name = "forcing/swatplus/stations.csv"
+from = "rappahannock:forcing/swatplus/stations.csv"
+source = "The study's SWAT+ stations: blocks of 5 by 6 AORC 1 km cells touching the model domain, each at its block's centre, with its elevation"
+built_by = "rappahannock/forcing/swatplus/write_swatplus_weather.py"
+licence = "The study's own work, not published [A: private]"
+citation = "Northline Hydrology, Rappahannock basin study, northlinehydrology/virginia-basin-study"
+read_by = ["docs/methods/users/supply-system/skill_virginia_michigan.py", "docs/methods/users/home-wells/skill_usgs_2015.py", "docs/methods/users/herds/skill_lovelace_usgs_2015.py"]
+
+[[files]]
+set = "rappahannock"
+name = "forcing/swatplus/weather/"
+from = "rappahannock:forcing/swatplus/weather"
+glob = "sta*.*"
+source = "The study forcing (AORC v1.1 corrected to GHCN-Daily stations, 1999-2025) as SWAT+ 62.0.1 observed-weather files, each station the mean of its block's 30 cells"
+built_by = "rappahannock/forcing/swatplus/write_swatplus_weather.py"
+licence = "The study's own work, not published [A: private]; built from AORC v1.1 (NOAA, public) and GHCN-Daily (NOAA, public)"
+citation = "Northline Hydrology, Rappahannock basin study, northlinehydrology/virginia-basin-study"
+read_by = ["docs/methods/users/supply-system/skill_virginia_michigan.py", "docs/methods/users/home-wells/skill_usgs_2015.py", "docs/methods/users/herds/skill_lovelace_usgs_2015.py"]

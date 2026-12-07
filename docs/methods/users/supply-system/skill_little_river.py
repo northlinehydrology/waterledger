@@ -1,12 +1,13 @@
 """SupplySystemBmi's skill on Little River (Brushy Creek, TX; design 0028, S3's done-when), from the study's own files.
 
-    uv run python docs/methods/users/supply-system/skill_little_river.py [path to little-river-basin-study]
+    uv run python docs/methods/users/supply-system/skill_little_river.py
 
-Read only from the study (it owns them): TWDB's intake reports (data/sources/twdb), each system's record and campus
-shares (data/users/sys_*), the campuses' daily water (data/users/dc_*/daily.csv), the sewersheds' plant flows
-(data/users/returns_vs_dmr.csv), the sewered shares its stand-in chain fitted to the DMRs (data/users/chain/fit.csv)
-and its gridMET stations as SWAT+ files (data/forcing/study). The component reads its weather only through the inputs,
-each system's day set from its nearest station, as Basin Ledger's B0 would.
+Read through waterledger_data.methods: TWDB's intake reports from the public set (twdb/), and from the study's own set
+(bucket waterledger-study-little-river, its paths): each system's record and campus shares (data/users/sys_*), the
+campuses' daily water (data/users/dc_*/daily.csv), the sewersheds' plant flows (data/users/returns_vs_dmr.csv), the
+sewered shares its stand-in chain fitted to the DMRs (data/users/chain/fit.csv) and its gridMET stations as SWAT+ files
+(data/forcing/study). The component reads its weather only through the inputs, each system's day set from its nearest
+station, as Basin Ledger's B0 would.
 
 Each system runs `free` over 1999-2025 (the skill: nothing fitted to the summers or the plants), with:
 - people: TWDB's population served, by year (report 16);
@@ -27,18 +28,17 @@ Written next to this file:
 """
 import datetime as dt
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from waterledger_data import records
+from waterledger_data import methods, records
 from waterledger_models.users import frame, outdoor
 from waterledger_models.users.supply_system import CUSTOMER_R, CUSTOMER_W, LOSS, SupplySystemBmi, drive_day, standalone_totals
 
 HERE = Path(__file__).resolve().parent
-STUDY = Path(sys.argv[1] if len(sys.argv) > 1 else "/Users/andrew/repos/little-river-basin-study")
+STUDY = "little-river"           # the study's set (waterledger_data.methods.STUDIES)
 START, END = dt.date(1999, 1, 1), dt.date(2025, 12, 31)
 DAYS = (END - START).days + 1
 DAY = 86400.0
@@ -56,13 +56,18 @@ CAMPUSES = {"round_rock": ("dc_switch_round_rock", "dc_sabey_round_rock"), "hutt
 RESIDENTIAL = {"turf": "warm", "season": ["03-01", "11-30"]}        # [A] Texas
 
 
+def study_file(name):
+    """A local, checked copy of the study's file `name` (its path in the study)."""
+    return methods.path(name, study=STUDY)
+
+
 def station_weather(lat, lon):
-    st = pd.read_csv(STUDY / "data/forcing/study/stations.csv")
+    st = pd.read_csv(study_file("data/forcing/study/stations.csv"))
     k = ((st.lat - lat) ** 2 + ((st.lon - lon) * np.cos(np.radians(lat))) ** 2).idxmin()
     sta, elev = st.station[k], float(st.elev[k])
 
     def read(ext, cols):
-        d = pd.read_csv(STUDY / "data/forcing/study/swatplus" / f"{sta}.{ext}", sep=r"\s+", skiprows=3, header=None, names=["yr", "jd"] + cols)
+        d = pd.read_csv(study_file(f"data/forcing/study/swatplus/{sta}.{ext}"), sep=r"\s+", skiprows=3, header=None, names=["yr", "jd"] + cols)
         d.index = [dt.date(int(y), 1, 1) + dt.timedelta(days=int(j) - 1) for y, j in zip(d.yr, d.jd)]
         return d[cols]
     w = read("tmp", ["tmax", "tmin"]).join(read("hmd", ["rh"])).join(read("pcp", ["pcp"])).join(read("slr", ["srad"])).join(read("wnd", ["wind"]))
@@ -71,13 +76,13 @@ def station_weather(lat, lon):
 
 
 def twdb_population():
-    t = records.twdb_intake([STUDY / f"data/sources/twdb/intake_municipal_{r}.csv" for r in ("G", "K")])
+    t = records.twdb_intake([methods.path(f"twdb/intake_municipal_{r}.csv") for r in ("G", "K")])
     return t.groupby(["survey_no", "year"]).population.max()
 
 
 def systems():
-    s = pd.read_csv(STUDY / "data/users/chain/systems.csv", dtype={"survey": str})
-    fit = pd.read_csv(STUDY / "data/users/chain/fit.csv")
+    s = pd.read_csv(study_file("data/users/chain/systems.csv"), dtype={"survey": str})
+    fit = pd.read_csv(study_file("data/users/chain/fit.csv"))
     shed_a = {"Round Rock": fit.a_sewered_indoor[0], "Hutto": fit.a_sewered_indoor[1], "Taylor": fit.a_sewered_indoor[2],
               "Thorndale": fit.a_sewered_indoor[3]}
     out = {}
@@ -90,9 +95,10 @@ def systems():
 
 def record_of(survey):
     """The system's own monthly use (record.csv), and with its campuses (the TWDB total net of sales)."""
-    own = pd.read_csv(STUDY / f"data/users/sys_{survey}/record.csv")
-    share = STUDY / f"data/users/sys_{survey}_campus_share.csv"
-    total = pd.read_csv(share)[["month", "reported_m3"]].rename(columns={"reported_m3": "withdrawal_m3"}) if share.exists() else None
+    own = pd.read_csv(study_file(f"data/users/sys_{survey}/record.csv"))
+    share = f"data/users/sys_{survey}_campus_share.csv"
+    total = (pd.read_csv(study_file(share))[["month", "reported_m3"]].rename(columns={"reported_m3": "withdrawal_m3"})
+             if share in methods.names(share, study=STUDY) else None)
     return own[["month", "withdrawal_m3"]], total
 
 
@@ -140,7 +146,7 @@ def run(cfg, weather, campus=None):
 def campus_daily(names):
     tot = None
     for n in names:
-        d = pd.read_csv(STUDY / f"data/users/{n}/daily.csv", parse_dates=["date"]).set_index("date")
+        d = pd.read_csv(study_file(f"data/users/{n}/daily.csv"), parse_dates=["date"]).set_index("date")
         d = d.reindex(pd.date_range(START, END)).fillna(0.0)
         tot = d if tot is None else tot + d
     return tot
@@ -202,7 +208,7 @@ def main():
               f"summer/winter free {sys_rows[-1]['jul_aug_over_jan_feb_free']:.3f} record {sys_rows[-1]['jul_aug_over_jan_feb_record']:.3f}")
     pd.DataFrame(sys_rows).round(4).to_csv(HERE / "little_river_systems.csv", index=False)
 
-    plants = pd.read_csv(STUDY / "data/users/returns_vs_dmr.csv")
+    plants = pd.read_csv(study_file("data/users/returns_vs_dmr.csv"))
     shed_rows = []
     for shed, model in monthly_sewer.items():
         p = plants[plants.sewershed.str.startswith(shed)].set_index("month").plants_m3

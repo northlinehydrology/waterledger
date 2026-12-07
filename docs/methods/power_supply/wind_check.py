@@ -1,7 +1,7 @@
 """Design 0014's check 5 for wind: the wind chain on ERA5's 100 m wind (supply/wind.py) against EIA's reported output at onshore wind plants,
 in aggregate only.
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run python docs/methods/power_supply/wind_check.py
+    uv run python docs/methods/power_supply/wind_check.py
 
 Input: EIA-860 2024 (3_1_Generator: every generator at a plant; 3_2_Wind: hub height; 2___Plant: latitude and longitude) and EIA-923 2024
 (Page 1, net generation), unzipped under $WL_POWER_WORK/dl/eia860/x and $WL_POWER_WORK/dl/f923. A plant is in the check when every one of its
@@ -33,6 +33,8 @@ import os, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from waterledger_data.config import CACHE
+
 import numpy as np
 import pandas as pd
 
@@ -42,7 +44,7 @@ from waterledger_data import era5
 from waterledger_models.supply import wind
 
 HERE = Path(__file__).resolve().parent
-WORK = Path(os.environ.get("WL_POWER_WORK", "~/.cache/waterledger/power_water_work")).expanduser()
+WORK = Path(os.environ.get("WL_POWER_WORK") or os.path.join(CACHE, "power_water_work")).expanduser()   # the EIA downloads and fetched weather
 E860, E923 = WORK / "dl" / "eia860" / "x", WORK / "dl" / "f923"
 WX, WX_PV = WORK / "wind_check_era5_2024", WORK / "pv_check_era5_2024"
 NOT_L48 = ("AK", "HI", "PR", "GU", "VI", "AS", "MP")

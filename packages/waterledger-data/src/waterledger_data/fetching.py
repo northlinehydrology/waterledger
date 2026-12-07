@@ -1,5 +1,43 @@
-"""Saving a download to the cache: asked again while a service is busy or down, and never left half written, so a cache kept after a failed build holds only whole files."""
-import http.client, json, os, time, urllib.error, urllib.request
+"""Saving a download to the cache: asked again while a service is busy or down, and never left half written, so a cache kept after a failed build holds only whole files.
+
+    save(url, path)                     a public source's file, fetched once
+    verified(path, sha256, fetch)       a file a manifest names with its checksum (snapshots, methods inputs): the cached copy if it
+                                        matches, else fetch(part) writes it and it is checked before it takes the path
+"""
+import hashlib, http.client, json, os, time, urllib.error, urllib.request
+
+
+class ChecksumMismatch(ValueError):
+    """A fetched file is not the one its manifest names."""
+
+
+def sha256(path):
+    """The file's sha256, read in 1 MiB blocks (methods inputs run to hundreds of MB)."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def verified(path, sha, fetch):
+    """`path`, holding the file whose checksum is `sha`. A cached copy that matches is used as it is; otherwise `fetch(part)` writes the
+    file to `part` (beside `path`, named for the process), which takes the path only once its checksum matches, so the cache never holds a file the manifest
+    doesn't name. ChecksumMismatch when it doesn't match (the part is removed)."""
+    if os.path.exists(path) and sha256(path) == sha:
+        return path
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    part = f"{path}.{os.getpid()}.part"              # one a process, so two runs fetching the same file don't write into each other
+    try:
+        fetch(part)
+        got = sha256(part)
+        if got != sha:
+            raise ChecksumMismatch(f"{os.path.basename(path)}: sha256 {got[:12]}... is not the manifest's {sha[:12]}...")
+        os.replace(part, path)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+    return path
 
 
 def _usable(data, path):
