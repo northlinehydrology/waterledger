@@ -76,8 +76,10 @@ alike, then a restriction and a limit act.
 
 **A campus inside the record** (section 4.2, the Rappahannock's and Little River's case). With customers_in_record, the
 day's total is the record's, and the customers' water (set each day from their components through the chain) comes
-off it: their return off the indoor classes, their consumption off outdoor first, then indoor, which is reported. So
-the town's own production plus the customers' withdrawal is the record, and nothing is counted twice. In free mode the
+off it: their return off the indoor classes, their consumption off outdoor first, then indoor, which is reported. Their
+water is delivered water, so at the plant it is their withdrawal over k, the system's losses on it included (Basin
+Ledger's chain grosses a tap user's water by the same loss share, LOSS over the withdrawal). So the town's own
+production plus the customers' withdrawal over k is the record every day, and nothing is counted twice. In free mode the
 customers are on top of the town (the chain adds them).
 
 **The day** (production = what leaves the sources):
@@ -372,14 +374,18 @@ class SupplySystemBmi(UserBmi):
             cw = max(float(v[CUSTOMER_W][0]), 0.0) * DAY if not math.isnan(float(v[CUSTOMER_W][0])) else 0.0
             cr = min(max(float(v[CUSTOMER_R][0]), 0.0) * DAY if not math.isnan(float(v[CUSTOMER_R][0])) else 0.0, cw)
             if target is not None and cw > 0:
+                # the customers' water is delivered water: at the plant it is cw / k, the town's losses on it included,
+                # as Basin Ledger's chain asks a tap user's water grossed by the loss share (LOSS over the withdrawal,
+                # 1 - k). Taking cw off the delivered classes takes cw / k off production, so the town's production
+                # plus the customers' cw / k is the record
                 exact = None
-                take_out = (cw - cr) * k             # their consumption, as delivered water, off outdoor first
-                take_in = cr * k                     # their return off indoor
+                take_out = cw - cr                   # their consumption off outdoor first
+                take_in = cr                         # their return off indoor
                 take_out, left = self._take(d, ("outdoor", "pool"), take_out)
-                from_indoor = left / k
+                from_indoor = left
                 rest = self._take(d, ("indoor", "commercial"), take_in + left)[1]
                 rest = self._take(d, ("outdoor", "pool"), rest)[1]
-                uncovered = rest / k
+                uncovered = rest
         # a restriction stage cuts outdoor water (lawns and the rest)
         r = float(v[frame.RESTRICTION][0])
         r = 0.0 if math.isnan(r) else min(max(r, 0.0), 1.0)

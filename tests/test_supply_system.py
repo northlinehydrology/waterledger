@@ -9,7 +9,7 @@ import pytest
 
 from waterledger_models.users import frame, outdoor
 from waterledger_models.users.supply_system import (CLASS_FLOW, CUSTOMER_FROM_INDOOR, CUSTOMER_R, CUSTOMER_UNCOVERED,
-                                                    CUSTOMER_W, SupplySystemBmi, drive_day, standalone_totals)
+                                                    CUSTOMER_W, LOSS, SupplySystemBmi, drive_day, standalone_totals)
 
 DAY = 86400.0
 START = dt.date(2019, 1, 1)
@@ -108,10 +108,19 @@ def test_campus_inside_the_record_is_not_counted_twice():
         m.set_value(CUSTOMER_W, np.array([cw[i] / DAY]))
         m.set_value(CUSTOMER_R, np.array([cr[i] / DAY]))
     o = run({**TOWN, "mode": "constrained", "record": rec, "model_totals": totals, "customers_in_record": True}, each=campus)
+    # the campus's water at the plant is its delivered water grossed by the town's loss share (LOSS over the withdrawal),
+    # as Basin Ledger's chain asks it: town production plus the campus's production is the record, every day
+    share = o[LOSS] / o[frame.WITHDRAWAL]
+    assert np.allclose(share, 1 - (1 - 0.16) * (1 - 0.01), rtol=1e-12)
+    camp_prod = cw / DAY / (1 - share)
+    plain = run({**TOWN, "mode": "constrained", "record": rec, "model_totals": totals})[frame.WITHDRAWAL]
+    assert np.allclose(o[frame.WITHDRAWAL] + camp_prod, plain, rtol=1e-12, atol=0)
     own = monthly(o[frame.WITHDRAWAL])
-    camp = monthly(cw / DAY)
+    camp = monthly(camp_prod)
     for k in rec:
         assert own[k] + camp[k] == pytest.approx(rec[k], rel=1e-12)
+    # the town's production is less than the record less the campus's delivered water: their losses are taken off too
+    assert monthly(o[frame.WITHDRAWAL] + cw / DAY)["2019-08"] < rec["2019-08"] * (1 - 1e-3)
     # in winter outdoor is empty, so the campus's consumption comes off indoor, and is reported
     assert o[CUSTOMER_FROM_INDOOR][:59].min() > 0
     assert o[CUSTOMER_UNCOVERED].max() == 0.0
