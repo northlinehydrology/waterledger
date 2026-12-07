@@ -27,6 +27,7 @@ def test_reference_et_input_wins_and_fallbacks_are_finite():
 def test_lawn_skips_rain_days_and_bucket_irrigates_at_raw():
     assert outdoor.lawn_mm(5.0, 3.0, 0.0, 0.5, 0.95, 2.5) == 0.0
     assert outdoor.lawn_mm(5.0, 0.0, 1.0, 0.5, 0.95, 2.5) == pytest.approx(0.5 * (0.95 * 5.0 - 1.0))
+    assert outdoor.lawn_mm(5.0, 0.0, 0.0, 0.5, 1.0, 0.0) == 2.5 and outdoor.lawn_mm(5.0, 0.1, 0.0, 0.5, 1.0, 0.0) == 0.0   # skip 0: every rain day
     b = outdoor.Bucket(taw_mm=100.0, p=0.4, kc=0.95)
     dr, irr, et, dp = b.step(39.0, 0.0, 5.0)
     assert irr == pytest.approx(39.0 + 0.95 * 5.0) and dr == 0.0 and et == pytest.approx(4.75)

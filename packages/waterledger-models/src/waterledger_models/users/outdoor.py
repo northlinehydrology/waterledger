@@ -215,9 +215,9 @@ def in_season(date, season):
 
 
 def lawn_mm(eto_mm, rain_today_mm, rain_recent_mm, ratio, kc, skip_mm):
-    """The lawn term's depth for a day in the season, mm over the irrigated area: 0 on a day with rain at or over the skip
+    """The lawn term's depth for a day in the season, mm over the irrigated area: 0 on a rain day at or over the skip
     depth, else ratio x max(0, Kc ETo - the recent days' mean rain)."""
-    if rain_today_mm >= skip_mm:
+    if rain_today_mm > 0.0 and rain_today_mm >= skip_mm:          # a dry day is never skipped; skip 0 skips every rain day
         return 0.0
     return ratio * max(kc * eto_mm - rain_recent_mm, 0.0)
 
