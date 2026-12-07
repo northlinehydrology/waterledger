@@ -3,8 +3,9 @@ study's own weather (read only), against GCSAA's 2020 North Central medians and 
 
     uv run python docs/methods/users/turf/skill_gcsaa_egle.py
 
-**Weather.** The Dowagiac's Basinworks gridMET pack (tmmx, tmmn, pr and gridMET's grass reference ETo, which the
-component takes as its reference ET input, as B0 passes it), the cell nearest each of four southwest Michigan
+**Weather.** The Dowagiac's Basinworks gridMET pack, the methods inputs' public set's gridmet-dowagiac/
+(waterledger_data.methods): tmmx, tmmn, pr and gridMET's grass reference ETo, which the component takes as its
+reference ET input, as B0 passes it; the cell nearest each of four southwest Michigan
 counties' centres [A: centres to 0.01 degree], each year 2009-2025 from January 1 (the bucket full). The pack's 2025
 ends September 30, so 2025 lacks the season's last two weeks (their share in 2009-2024 is in summary.csv).
 
@@ -33,13 +34,13 @@ import numpy as np
 import pandas as pd
 from scipy.io import netcdf_file
 
-from waterledger_data import wateruse
+from waterledger_data import methods, wateruse
 from waterledger_models.users import frame, outdoor
 from waterledger_models.users.supply_system import drive_day
 from waterledger_models.users.turf import TurfIrrigationBmi
 
 HERE = Path(__file__).resolve().parent
-GRIDMET = Path("/Users/andrew/.cache/basinworks/packs/9c2fc36fe9e3a357/download-series-spatial/2026-12-03.2/forcing_gridmet")
+GRIDMET = "gridmet-dowagiac"             # the Dowagiac's pack, in the methods inputs' public set (waterledger_data.methods)
 DAY = 86400.0
 AF_M3 = 1233.48183754752                 # m3 in an acre-foot (43,560 ft3)
 YEARS = range(2009, 2026)
@@ -52,7 +53,7 @@ _cache = {}
 def gridmet_year(var, year):
     k = (var, year)
     if k not in _cache:
-        f = netcdf_file(GRIDMET / f"{var}_{year}.nc", mmap=False)
+        f = netcdf_file(methods.path(f"{GRIDMET}/{var}_{year}.nc"), mmap=False)
         name = [n for n in f.variables if n not in ("day", "lat", "lon", "crs")][0]
         v = f.variables[name]
         _cache[k] = (v[:].astype(float) * float(getattr(v, "scale_factor", 1.0)) + float(getattr(v, "add_offset", 0.0)),
