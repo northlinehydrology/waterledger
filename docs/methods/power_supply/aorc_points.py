@@ -13,10 +13,12 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from waterledger_data.config import CACHE
+
 import numpy as np
 
 BUCKET = "noaa-nws-aorc-v1-1-1km"
-WORK = Path(os.environ.get("WL_POWER_WORK", "~/.cache/waterledger/power_water_work")).expanduser()
+WORK = Path(os.environ.get("WL_POWER_WORK") or os.path.join(CACHE, "power_water_work")).expanduser()   # the EIA downloads and fetched weather
 VARS = ("DSWRF_surface", "UGRD_10maboveground", "VGRD_10maboveground", "TMP_2maboveground", "PRES_surface", "SPFH_2maboveground")
 LAT0, LON0, STEP = 20.0, -130.0, 1 / 120.0
 CHUNK = (144, 128, 256)

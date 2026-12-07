@@ -1,7 +1,7 @@
 """The methods scripts' inputs (waterledger_data.methods): a set built from synthetic files, staged as R2 would hold it, and read back by
 name, checked against its manifest. The public set is read from a file:// URL standing in for data.waterledger.org; a study's
 private bucket from WATERLEDGER_R2=dir:."""
-import hashlib, json, os
+import hashlib, json, os, re
 
 import pytest
 
@@ -255,3 +255,18 @@ def test_the_repository_spec_reads():
         assert g["set"] in ("public", *methods.STUDIES)
         assert g["provenance"] == "source.json" if "licence" not in g else {"source", "citation"} <= set(g)
 
+
+
+def test_no_methods_script_reads_a_local_path():
+    """docs/methods/ names no file on one machine (a home folder or a cache): its inputs come through the reader."""
+    root = os.path.join(os.path.dirname(__file__), "..", "docs", "methods")
+    found = []
+    for d, _, files in os.walk(root):
+        for n in files:
+            p = os.path.join(d, n)
+            try:
+                text = open(p, encoding="utf-8").read()
+            except UnicodeDecodeError:
+                continue
+            found += [f"{os.path.relpath(p, root)}:{i}" for i, line in enumerate(text.splitlines(), 1) if re.search(r"/Users/|\.cache/", line)]
+    assert found == []
