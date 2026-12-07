@@ -22,7 +22,9 @@ zone over a sandy loam, watering April 15 to October 15 when the depletion passe
         is the irrigated area that volume implies, set beside GCSAA's 47 acres
     constrained: the southwest Michigan median course's 2025 volume held on a 47-acre course; its factor is the
         record over the model
-Written next to this file: gcsaa_cells_years.csv, egle_2025_courses.csv, summary.csv.
+    what moves it: the 2009-2024 median depth at Cass's cell with one setting changed at a time, and a few together
+        (sweep.csv): which of the bucket, the coefficient, the rule and the efficiency a study would fit to its region
+Written next to this file: gcsaa_cells_years.csv, egle_2025_courses.csv, summary.csv, sweep.csv.
 """
 import datetime as dt
 from pathlib import Path
@@ -146,6 +148,20 @@ def main():
     pd.DataFrame(summary, columns=["model", "value", "reference", "reference_value"]).to_csv(HERE / "summary.csv", index=False)
     for r in summary:
         print(r)
+
+    # what moves the depth: one setting at a time from the defaults, then a few together, at Cass's cell, 2009-2024
+    ws = {y: cell_weather(lat, lon, y)[0] for y in range(2009, 2025)}
+    sweep = [("defaults", {}), ("kc 0.85 (FAO-56's managed deficit)", {"kc": 0.85}), ("efficiency 1.0", {"efficiency": 1.0}),
+             ("ratio 0.5", {"ratio": 0.5}), ("trigger 1.5", {"trigger": 1.5}), ("root depth 0.5 m", {"root_depth_m": 0.5}),
+             ("TAW 120 mm", {"taw_mm": 120.0}), ("season May 1 to Sep 30", {"season": ["05-01", "09-30"]}),
+             ("TAW 120 mm, kc 0.85", {"taw_mm": 120.0, "kc": 0.85}), ("TAW 120 mm, ratio 0.5", {"taw_mm": 120.0, "ratio": 0.5}),
+             ("TAW 120 mm, kc 0.85, ratio 0.5, efficiency 0.85", {"taw_mm": 120.0, "kc": 0.85, "ratio": 0.5, "efficiency": 0.85})]
+    rows = []
+    for name, cfg in sweep:
+        d = [course_year(lat, y, ws[y], cfg)[0].sum() / AF_M3 / ACRES for y in ws]
+        rows.append({"settings": name, "acre_feet_per_acre_median": float(np.median(d)), "over_gcsaa": float(np.median(d)) / 0.77})
+        print(rows[-1])
+    pd.DataFrame(rows).round(3).to_csv(HERE / "sweep.csv", index=False)
 
 
 if __name__ == "__main__":
