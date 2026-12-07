@@ -40,7 +40,7 @@ from waterledger_data import wateruse  # noqa: E402
 from waterledger_models.users import frame  # noqa: E402
 from waterledger_models.users.herds import (CENSUS_ITEMS, LOVELACE, LOVELACE_OF, HerdBmi, census_herd,  # noqa: E402
                                             lovelace_gpd)
-from waterledger_models.users.supply_system import CLASS_FLOW, drive_day  # noqa: E402
+from waterledger_models.users.supply_system import drive_day  # noqa: E402
 
 QS = Path("/Users/andrew/repos/virginia-basin-study/rappahannock/vegetation/data/nass/raw/qs/qs.animals_products_20261121.txt.gz")
 DAY = 86400.0

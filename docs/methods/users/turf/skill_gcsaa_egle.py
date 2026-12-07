@@ -36,7 +36,7 @@ from scipy.io import netcdf_file
 from waterledger_data import wateruse
 from waterledger_models.users import frame, outdoor
 from waterledger_models.users.supply_system import drive_day
-from waterledger_models.users.turf import DEPLETION, TurfIrrigationBmi
+from waterledger_models.users.turf import TurfIrrigationBmi
 
 HERE = Path(__file__).resolve().parent
 GRIDMET = Path("/Users/andrew/.cache/basinworks/packs/9c2fc36fe9e3a357/download-series-spatial/2026-12-03.2/forcing_gridmet")
