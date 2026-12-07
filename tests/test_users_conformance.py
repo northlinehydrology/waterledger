@@ -17,6 +17,7 @@ from waterledger_models.gas.bmi import GasPlantBmi
 from waterledger_models.ponds.bmi import CoolingPondBmi, TailingsPondBmi, WastewaterLagoonBmi
 from waterledger_models.users import frame
 from waterledger_models.users.declared import DeclaredUserBmi
+from waterledger_models.users.supply_system import CUSTOMER_R, CUSTOMER_W, SupplySystemBmi, standalone_totals
 
 HOUR, DAY = 3600.0, 86400.0
 TEMP = "atmosphere_bottom_air__temperature"
@@ -45,6 +46,11 @@ DECLARED = {"start_date": START.isoformat(), "rate_m3_day": 1000.0, "monthly_sha
             "product_fraction": 0.05, "constituents": {"chloride": {}, "nitrate": {"return_mg_l": {"sewer": 30, "ground": 5}}},
             "power": {"lift_m": 80}, "fuel_mw": 0.2, "return_temperature_c": 15}
 STORE = {"shortage": "draw_storage", "storage": {"capacity_m3": 2500.0, "refill_m3_day": 800.0}}
+TOWN = {"start_date": "2021-04-01", "people": {2020: 5000, 2022: 5400}, "sewered_share": 0.8, "latitude": 42.0,
+        "commercial": {"m3_day": 300.0, "weekday": [1, 1, 1, 1, 1, 0.5, 0.5]}, "power": {"lift_m": 70},
+        "residential": {"pool_share": 0.1}, "constituents": {"chloride": {}, "nitrate": {}, "iron": {}}}
+TOWN_MONTHS = {"2021-04": 52000.0, "2021-05": 60000.0, "2021-06": float("nan"), "2021-07": 75000.0}
+TOWN_DAYS = {(dt.date(2021, 4, 1) + dt.timedelta(days=i)).isoformat(): 1500.0 + 400 * np.sin(i / 9.0) for i in range(120) if i % 13}
 
 CASES = {
     "cooling towers": (CoolingWaterBmi, {"design": "towers", "it_capacity_mw": 50, "time_step": HOUR}, HOUR),
@@ -65,6 +71,11 @@ CASES = {
     "declared constrained": (DeclaredUserBmi, {**DECLARED, **STORE, "record": MONTHLY_RECORD, "mode": "constrained"}, DAY),
     "declared free": (DeclaredUserBmi, {**DECLARED, **STORE, "receives_inflow": True, "inflow_m3_day": 200.0, "outdoor_share": 0.3}, DAY),
     "declared free hourly": (DeclaredUserBmi, {**DECLARED, **STORE, "time_step": HOUR}, HOUR),
+    "supply free": (SupplySystemBmi, {**TOWN, "end_time": 120 * DAY}, DAY),
+    "supply free consumed": (SupplySystemBmi, {**TOWN, "outdoor_to": "consumed", "end_time": 120 * DAY}, DAY),
+    "supply constrained": (SupplySystemBmi, {**TOWN, "mode": "constrained", "record": TOWN_MONTHS, "customers_in_record": True,
+                                             "model_totals": standalone_totals({**TOWN, "end_time": 122 * DAY}, {})}, DAY),
+    "supply replay daily": (SupplySystemBmi, {**TOWN, "mode": "replay", "record": TOWN_DAYS, "customers_in_record": True}, DAY),
 }
 
 
@@ -86,6 +97,8 @@ def drive(m, step, n):
     setv(frame.DRY_MODE, 1.0 if n % 29 == 28 else 0.0)
     setv(frame.RESTRICTION, 0.5 if (n // 15) % 2 else 0.0)
     setv(frame.INFLOW_IN, 250.0 / DAY if n % 5 else np.nan)
+    setv(CUSTOMER_W, (300.0 + 2000.0 * (n % 31 == 30)) / DAY)        # a campus on the town's tap; now and then more than the town's day
+    setv(CUSTOMER_R, 120.0 / DAY)
     for name in ins:
         if name.startswith("water_user_intake_water_") and name.endswith("__mass_concentration"):
             setv(name, 0.02 + 0.001 * (n % 7))
@@ -165,4 +178,5 @@ def test_every_mode_is_covered():
         seen.setdefault(cls.__name__, set()).add(m.get_mode())
     assert seen["DeclaredUserBmi"] == set(frame.MODES)
     assert seen["WastewaterLagoonBmi"] == {"replay", "free"}
+    assert seen["SupplySystemBmi"] == set(frame.MODES)
     assert {"CoolingWaterBmi", "LakeCoolingBmi", "GasPlantBmi", "BatteryCellBmi", "CoolingPondBmi", "TailingsPondBmi"} <= set(seen)
