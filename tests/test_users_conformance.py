@@ -17,6 +17,7 @@ from waterledger_models.gas.bmi import GasPlantBmi
 from waterledger_models.ponds.bmi import CoolingPondBmi, TailingsPondBmi, WastewaterLagoonBmi
 from waterledger_models.users import frame
 from waterledger_models.users.declared import DeclaredUserBmi
+from waterledger_models.users.homes import HomeWellsBmi
 from waterledger_models.users.supply_system import CUSTOMER_R, CUSTOMER_W, SupplySystemBmi, standalone_totals
 
 HOUR, DAY = 3600.0, 86400.0
@@ -52,6 +53,10 @@ TOWN = {"start_date": "2021-04-01", "people": {2020: 5000, 2022: 5400}, "sewered
 TOWN_MONTHS = {"2021-04": 52000.0, "2021-05": 60000.0, "2021-06": float("nan"), "2021-07": 75000.0}
 TOWN_DAYS = {(dt.date(2021, 4, 1) + dt.timedelta(days=i)).isoformat(): 1500.0 + 400 * np.sin(i / 9.0) for i in range(120) if i % 13}
 
+HOMES = {"start_date": "2021-04-01", "people": {2020: 2400, 2022: 2500}, "latitude": 42.0, "end_time": 120 * DAY,
+         "wells": {"pump_elevation_m": [90.0, 95.0, 98.0, 99.5, 101.0, 104.0], "weight": [1, 1, 2, 1, 1, 0.5]},
+         "constituents": {"nitrate": {}, "chloride": {}, "iron": {}}, "power": {"lift_m": 40}, "residential": {"pool_share": 0.05}}
+
 CASES = {
     "cooling towers": (CoolingWaterBmi, {"design": "towers", "it_capacity_mw": 50, "time_step": HOUR}, HOUR),
     "cooling hybrid": (CoolingWaterBmi, {"design": "hybrid", "it_capacity_mw": 50, "time_step": HOUR, "parameters": {"design_db": 33.0}}, HOUR),
@@ -75,6 +80,8 @@ CASES = {
     "supply free consumed": (SupplySystemBmi, {**TOWN, "outdoor_to": "consumed", "end_time": 120 * DAY}, DAY),
     "supply constrained": (SupplySystemBmi, {**TOWN, "mode": "constrained", "record": TOWN_MONTHS, "customers_in_record": True,
                                              "model_totals": standalone_totals({**TOWN, "end_time": 122 * DAY}, {})}, DAY),
+    "homes free": (HomeWellsBmi, HOMES, DAY),
+    "homes free consumed": (HomeWellsBmi, {**HOMES, "outdoor_to": "consumed", "recover_m": 1.0}, DAY),
     "supply replay daily": (SupplySystemBmi, {**TOWN, "mode": "replay", "record": TOWN_DAYS, "customers_in_record": True}, DAY),
 }
 
@@ -99,6 +106,7 @@ def drive(m, step, n):
     setv(frame.INFLOW_IN, 250.0 / DAY if n % 5 else np.nan)
     setv(CUSTOMER_W, (300.0 + 2000.0 * (n % 31 == 30)) / DAY)        # a campus on the town's tap; now and then more than the town's day
     setv(CUSTOMER_R, 120.0 / DAY)
+    setv(frame.WELL_HEAD, 100.0 + 4.0 * np.sin(n / 8.0))             # each well's cell head: some wells go short and dry
     for name in ins:
         if name.startswith("water_user_intake_water_") and name.endswith("__mass_concentration"):
             setv(name, 0.02 + 0.001 * (n % 7))
