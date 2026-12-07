@@ -7,7 +7,8 @@ livestock withdrawals (waterledger_data.wateruse.usgs_2015; Sleckman, Ross and C
 
 **Head.** USDA NASS Quick Stats' bulk file of animals and products (qs.animals_products_20261121.txt.gz, the public
 download of the Census of Agriculture's tables; read only from the Rappahannock study's raw folder): county inventory,
-head, 2012 and 2017, the items in herds.CENSUS_ITEMS. A withheld value (D) is left out and counted. Each county is one
+head, 2012 and 2017, the items in herds.CENSUS_ITEMS. A withheld value (D) is counted, and the item is held at the
+other Census's count [A]. Each county is one
 herd with each kind by year {2012, 2017}, linear between (herds.head_series), so 2015 is 60% of the way: the Census
 years either side of USGS's. Other cattle are cattle excluding cows less those on feed.
 
@@ -117,7 +118,8 @@ def main():
         for y, c in cy.items():
             for k, h in census_herd(c).items():
                 herd.setdefault(k, {})[y] = h
-        herd = {k: (v if len(v) == 2 else {**{y: 0.0 for y in cy}, **v}) for k, v in herd.items()}   # a kind withheld one year: none that year [A]
+        # a kind withheld (D) in one Census is held at the other's count (head_series is flat outside its years) [A],
+        # as the Lovelace estimate below takes it
         w, where = weather(state, lat, lon)
         m = HerdBmi()
         m.initialize({"start_date": f"{YEAR}-01-01", "herd": herd, "end_time": 365 * DAY})
