@@ -1,11 +1,12 @@
 name: tests
-# Every push and pull request: lint, then the tests on each supported Python.
+# Every push and pull request: lint, then the tests on each supported Python. The nightly checks are in nightly.yml.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:                  # nightly.yml runs these again each night
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}       # called from the nightly, github.workflow is "nightly"
   cancel-in-progress: true
 jobs:
   test:
