@@ -2,7 +2,7 @@
 import time, tempfile, os
 from basinledger.users import WaterUser
 from basinledger.testing import SyntheticUser
-cfg = os.path.join(tempfile.mkdtemp(), "u.toml"); open(cfg, "w").write("time_step = 86400.0\n")
+cfg = os.path.join(tempfile.mkdtemp(), "u.toml"); open(cfg, "w", encoding="utf-8").write("time_step = 86400.0\n")
 N, D = 2000, 30
 users = [WaterUser(f"h{i}", SyntheticUser(), cfg) for i in range(N)]
 t = time.perf_counter()

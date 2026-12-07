@@ -36,7 +36,7 @@ def reported_user_day(row, limit):
 
 
 def write_series(path, rows):
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         x = csv.writer(f)
         x.writerow(["date", "withdrawal_m3", "consumption_m3", "return_m3", "source"])
         for d, (w, c) in rows.items():
@@ -61,7 +61,7 @@ def test_replay_is_reported_users_series_to_the_bit(tmp_path):
     assert m.get_var_provenance(frame.WITHDRAWAL) == "reported" and m.get_var_provenance(frame.RETURN) == "reported"
     limit = lambda d: 300.0 / DAY if 100 <= d < 160 else math.inf         # a curtailment: every part scaled
     out = run(m, 400, {frame.LIMIT: limit})
-    with open(tmp_path / "s.csv", newline="") as f:
+    with open(tmp_path / "s.csv", newline="", encoding="utf-8") as f:
         series = {r["date"]: (float(r["withdrawal_m3"]), float(r["consumption_m3"]), float(r["return_m3"])) for r in csv.DictReader(f)}
     for d in range(400):
         want = reported_user_day(series.get((start + dt.timedelta(days=d)).isoformat(), (0.0, 0.0, 0.0)), limit(d))
