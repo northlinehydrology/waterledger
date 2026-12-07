@@ -114,3 +114,32 @@ def test_wells_grid_power_and_free_only():
         HomeWellsBmi().initialize({**CFG, "mode": "constrained"})
     with pytest.raises(ValueError, match="unknown"):
         HomeWellsBmi().initialize({**CFG, "weather": "x.csv"})
+
+
+def test_basin_ledger_b7_order_sums_and_restart():
+    """B7: the arrays follow the configuration's well list (ids kept), the scalar withdrawal and ground (septic) return
+    are exactly the arrays' sums, and a restart from get_state carries every well's state (dry, column, water) to the bit."""
+    cfg = {**CFG, "wells": {**CFG["wells"], "id": ["w9", "w3", "w7", "w1", "w5"]}}
+    assert new(cfg).well_ids() == ("w9", "w3", "w7", "w1", "w5") and new().well_ids() == ("0", "1", "2", "3", "4")
+    with pytest.raises(ValueError):
+        new({**CFG, "wells": {**CFG["wells"], "id": ["a", "a", "b", "c", "d"]}})
+    m = new(cfg)
+
+    def heads(i):
+        return [150.0, 96.0 + 3 * math.sin(i / 4), 99.0 + 2 * math.sin(i / 5), 101.0, 150.0]
+    conc = {"nitrate": [0.001, 0.012, 0.003, 0.004, 0.005], "chloride": [0.02, 0.3, 0.02, 0.02, 0.02]}
+    for i in range(40):
+        out = step(m, 150 + i, head=heads(i), conc=conc)
+        assert out[frame.WITHDRAWAL][0] == out[WELL_Q].sum() and out[frame.RETURN_TO.format("ground")][0] == out[WELL_GROUND].sum()
+    assert m.well_summary()["days_dry"].max() > 0 and m.well_summary()["days_short"].max() > 0
+    saved = m.get_state()
+    m2 = new(cfg)
+    m2.set_state(saved)
+    for i in range(40, 80):
+        a, b = step(m, 150 + i, head=heads(i), conc=conc), step(m2, 150 + i, head=heads(i), conc=conc)
+        for k in a:
+            assert np.array_equal(a[k], b[k], equal_nan=True), k
+    for k, x in m.well_summary().items():
+        assert np.array_equal(x, m2.well_summary()[k]), k
+    with pytest.raises(ValueError):
+        new({**cfg, "margin_m": 2.0}).set_state(saved)

@@ -21,7 +21,9 @@ Configuration (a YAML or TOML file, or the same keys as a dict):
     households: 950 | {...}          default people over residential.persons_per_household
     wells: wells.csv | {pump_elevation_m: [...], weight: [...]}   one entry per household well (wells.read_wells): the
                                      recorded wells, and the wells placed for homes without a record [A]; the group's homes
-                                     are spread over them by weight
+                                     are spread over them by weight. Optional `id`. Every array (inputs, outputs,
+                                     well_summary, grid 1) is in this list's order, well_ids() gives it; a framework's
+                                     points file (Basin Ledger's B7) lists each well's cell in the same order
     residential: {...}               residential.Homes's settings
     outdoor_to: land | consumed      lawns and the rest as a land return (default, decision 8) or consumed
     margin_m: 3.0, recover_m: 0.0    a well is short below the margin, and a dry one draws again `recover_m` above its pump [A]
@@ -49,6 +51,10 @@ Variables (scalars on grid 0; arrays of one value a well on grid 1, a set of poi
     output  per species: return mass and by destination, unreturned, added, transformed (nitrogen)
 `well_summary()` gives each well's days short, dry and over a standard, and its smallest column, for the run so far.
 Counts by area are public; a single well's record is never published with its place (section 4.3).
+
+For Basin Ledger (B7, B1): the scalar withdrawal and ground (septic) return are exactly the sums of the wells' arrays;
+get_state/set_state carry every well's state (dry, the day's column and short count, the heads and concentrations set,
+the days short, dry and over, the smallest column) and the rain memory, to the bit, refused under other settings.
 """
 from __future__ import annotations
 
@@ -118,6 +124,7 @@ class HomeWellsBmi(UserBmi):
         if isinstance(src, (str, os.PathLike)):
             src = Path(src) if Path(src).is_absolute() else base / src
         self._wells = wells.read_wells(src)
+        self._well_ids = wells.well_ids(src)
         self._n = n = self._wells["pump_elevation_m"].size
         self._share = self._wells["weight"] / self._wells["weight"].sum()
         self._outdoor_to = str(cfg.get("outdoor_to", "land"))
@@ -238,12 +245,15 @@ class HomeWellsBmi(UserBmi):
                     unmet[c] += cut
                 excess -= cut
         q = per["indoor"] + per["outdoor"] + per["pool"]     # each well's withdrawal, m3 a day
-        wtot = float(q.sum())
         cin = h.indoor_consumed
         septic = per["indoor"] * (1.0 - cin)
-        rets = {"ground": float(septic.sum())}
+        # the scalars are the arrays' sums, in m3 s-1, so a framework summing the arrays onto its cells (B7) gets the
+        # group's withdrawal and ground (septic) return exactly
+        q_s, septic_s = q / DAY, septic / DAY
+        wtot = float(q_s.sum())
+        rets = {"ground": float(septic_s.sum())}
         if self._outdoor_to == "land":
-            rets["land"] = float(per["outdoor"].sum())
+            rets["land"] = float(per["outdoor"].sum()) / DAY
         r_sum = sum(rets.values())
         cons = max(wtot - r_sum, 0.0)
         # mass: each well's water carries its own concentration; indoor solutes all to septic [A]; the people's loads on
@@ -277,12 +287,12 @@ class HomeWellsBmi(UserBmi):
         self._days_over = self._days_over + over
         self._min_column = np.where(known, np.minimum(self._min_column, np.where(known, column, np.inf)), self._min_column)
         # outputs
-        v[frame.WITHDRAWAL][0] = wtot / DAY
+        v[frame.WITHDRAWAL][0] = wtot
         v[frame.GAIN][0] = 0.0
-        v[frame.CONSUMPTION][0] = cons / DAY
-        v[frame.RETURN][0] = r_sum / DAY
+        v[frame.CONSUMPTION][0] = cons
+        v[frame.RETURN][0] = r_sum
         for x, y in rets.items():
-            v[frame.RETURN_TO.format(x)][0] = y / DAY
+            v[frame.RETURN_TO.format(x)][0] = y
         for c in CLASSES:
             v[CLASS_FLOW.format(c)][0] = float(per[c].sum()) / DAY
             v[CLASS_UNMET.format(c)][0] = unmet[c] / DAY
@@ -290,14 +300,14 @@ class HomeWellsBmi(UserBmi):
         v[frame.WELLS_SHORT][0] = float(short.sum())
         v[frame.WELLS_DRY][0] = float(dry.sum())
         v[frame.WELLS_OVER][0] = float(over.sum())
-        v[WELL_Q][:] = q / DAY
-        v[WELL_GROUND][:] = septic / DAY
+        v[WELL_Q][:] = q_s
+        v[WELL_GROUND][:] = septic_s
         v[WELL_COLUMN][:] = column
         if self._power is not None:
             pw = self._power
             eff = pw.get("efficiency", energy.EFFICIENCY)
             if "lift_m" in pw:
-                v[frame.POWER][0] = energy.pumping_power_mw(wtot / DAY, pw["lift_m"], eff)
+                v[frame.POWER][0] = energy.pumping_power_mw(wtot, pw["lift_m"], eff)
             else:
                 head = np.where(known, v[frame.WELL_HEAD], self._wells["pump_elevation_m"])
                 lift = np.maximum(self._wells["land_surface_m"] - head, 0.0) + energy.psi_to_m(pw["pressure_psi"])
@@ -317,6 +327,12 @@ class HomeWellsBmi(UserBmi):
         head was ever given). Arrays in the wells' order."""
         return {"days_short": self._days_short.copy(), "days_dry": self._days_dry.copy(), "days_over": self._days_over.copy(),
                 "min_column_m": self._min_column.copy()}
+
+    def well_ids(self):
+        """Each well's id, in the arrays' order: the order of the configuration's well list (its `id` column, else the
+        position). Every array input and output, the summary and grid 1's points follow it; a framework's points file
+        (Basin Ledger's B7) lists each well's cell in this order."""
+        return self._well_ids
 
     def get_standards(self):
         """{species: standard, mg/L} that water_user_wells__over_standard_count counts against."""

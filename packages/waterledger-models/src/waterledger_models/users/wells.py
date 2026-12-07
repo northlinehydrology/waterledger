@@ -41,7 +41,8 @@ def standard_of(species):
 
 def read_wells(src):
     """Wells from a dict of lists or a CSV (one row a well): pump_elevation_m, or land_surface_m and pump_depth_m;
-    optional weight (homes on the well, relative; default 1), x and y. Returns a dict of float arrays."""
+    optional weight (homes on the well, relative; default 1), x, y and id. Returns a dict of float arrays, in the
+    source's order (a framework's well list, Basin Ledger's B7 points, follows it), and well_ids(src) the ids."""
     if isinstance(src, dict):
         cols = {k: list(v) for k, v in src.items()}
     elif hasattr(src, "columns"):
@@ -71,6 +72,25 @@ def read_wells(src):
     if any(v.size != n for v in out.values()):
         raise ValueError("every well column has one value a well")
     return out
+
+
+def well_ids(src):
+    """Each well's id in read_wells's order: the source's `id` column as text, else the well's position "0", "1", ..."""
+    if isinstance(src, dict):
+        ids = src.get("id")
+    elif hasattr(src, "columns"):
+        ids = list(src["id"]) if "id" in src.columns else None
+    else:
+        with open(src, encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        ids = [r["id"] for r in rows] if rows and "id" in rows[0] else None
+    n = read_wells(src)["pump_elevation_m"].size
+    if ids is None:
+        return tuple(str(i) for i in range(n))
+    ids = tuple(str(x) for x in ids)
+    if len(ids) != n or len(set(ids)) != n:
+        raise ValueError("well ids are one a well and unique")
+    return ids
 
 
 def step(head, pump, dry_before, margin=MARGIN_M, recover=RECOVER_M):
