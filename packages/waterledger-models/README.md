@@ -46,6 +46,10 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
 - `ponds`: a cooling pond that keeps its volume, temperature and dissolved mass between steps, `ponds.bmi.CoolingPondBmi`
   (`[bmi]`, design 0024), a tailings pond with the mill's water around it, `ponds.bmi.TailingsPondBmi` (design 0025), and a
   wastewater stabilization lagoon, `ponds.bmi.WastewaterLagoonBmi` (design 0027).
+- `thermal`: a thermal power plant as a water user (design 0026): steam, combined cycle, turbine and engine plants on once-through,
+  tower, pond or dry cooling, their generation set from outside. Each step closes an energy and a water balance, tied by latent and
+  sensible heat; the weather sets a tower's split, warm water costs efficiency, and water limits power (curtailment apart from
+  derating). `thermal.bmi.ThermalPlantBmi` (`[bmi]`).
 - `state`: every BMI component's `get_state()`/`set_state(text)`, exact JSON with a fingerprint of the settings (design 0024).
 - `datacenter.stac`: ensemble results as zarr with a STAC catalog (`[stac]`).
 - `hydrology`: screening hydrology: SCS curve-number runoff, Theis drawdown and Glover stream depletion (on arrays).
@@ -56,6 +60,6 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
 - `weather`: hourly weather from the Open-Meteo archive, its best match (ERA5, ERA5-Land and, from 2017, IFS HRES); humidity
   conversions (Bolton 1980) and a record's design dry-bulb.
 
-`MODEL_VERSION` is Water Ledger's model version (1.17), which changes when the numbers do; the package version (semver)
+`MODEL_VERSION` is Water Ledger's model version (1.18), which changes when the numbers do; the package version (semver)
 changes with the code. They are independent. One model version covers every water user type; `MODELS` says which types a
 version changes and which model's snapshots it reads (`snapshot_model()`): model 1.12 adds battery cell plants and reads 1.11's.

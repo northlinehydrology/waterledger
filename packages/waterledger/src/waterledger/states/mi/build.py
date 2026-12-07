@@ -38,8 +38,9 @@ from waterledger_data.layers import MI_REGIONS as REGIONS  # noqa: E402  moved t
 # Water at the power plants for Michigan's mix: the same table and rules as every state (energy.state_power_water; model 1.3,
 # docs/methods/power_water): EIA's 2024 plant-reported cooling water over Michigan's 2024 net generation, flagged reports (Midland
 # Cogeneration's consumption above 2,000 gal/MWh; zero consumption at Cook, Campbell, Belle River and other once-through plants;
-# pond circulation) replaced by Macknick et al. medians; no import blend (Michigan is a net exporter). Range over reported, adjusted,
-# Macknick bottom-up and Siddik's MISO 2022 values. MISO figures are Siddik et al.'s 2022 dataset, load-weighted, as a cross-check.
+# pond circulation) replaced by the factor for the plant's technology and cooling: from Dec 4, 2026 the thermal plant's energy balance on the
+# fleet's 2024 heat rates (design 0026), Macknick et al. medians for cooling reservoirs and biomass (Macknick's before); no import blend
+# (Michigan is a net exporter). Range over reported, adjusted, bottom-up and Siddik's MISO 2022 values. MISO figures are Siddik et al.'s 2022 dataset, load-weighted, as a cross-check.
 L_KWH_TO_GAL_MWH = energy.L_KWH_TO_GAL_MWH
 _MI = energy.state_power_water("MI")
 POWER = {
@@ -56,14 +57,14 @@ POWER = {
 # with an air-cooled chiller (about 1.20). Lake-source is not in LBNL; the cooling-tower range stands in for it [estimate].
 # Water at power plants per MWh, by what supplies the campus: consumed (gal_mwh, lo, hi) and withdrawn (wd_gal_mwh, wd_lo, wd_hi), gallons per
 # MWh. Macknick et al. 2012 medians and ranges (Table 2 consumption, Table 3 withdrawal; wind and PV withdrawal equals consumption, p. 6)
-# unless noted.
+# unless noted; the state's mix and its coal and nuclear plants take the energy balance's factors (energy.fuel_options; design 0026).
 POWER_SUPPLY = {
     "state_mix": {"label": "Michigan's current mix", "gal_mwh": round(_MI["consumed"] * L_KWH_TO_GAL_MWH), "lo": round(_MI["consumed_lo"] * L_KWH_TO_GAL_MWH),
                "hi": round(_MI["consumed_hi"] * L_KWH_TO_GAL_MWH), "wd_gal_mwh": round(_MI["withdrawn"] * L_KWH_TO_GAL_MWH),
                "wd_lo": round(_MI["withdrawn_lo"] * L_KWH_TO_GAL_MWH), "wd_hi": round(_MI["withdrawn_hi"] * L_KWH_TO_GAL_MWH),
                **energy.withdrawal_split(round(_MI["withdrawn"] * L_KWH_TO_GAL_MWH), _MI["withdrawn_saline"] * L_KWH_TO_GAL_MWH),
-               "sources": ["eia923_2024", "eia_mi", "macknick2012"],
-               "note": f"{_MI['consumed']:.2f} L/kWh consumed ({_MI['consumed_lo']:.2f} to {_MI['consumed_hi']:.2f}) and {_MI['withdrawn']:.0f} L/kWh withdrawn ({_MI['withdrawn_lo']:.0f} to {_MI['withdrawn_hi']:.0f}): EIA's 2024 plant-reported cooling water over Michigan's 2024 generation, flagged and missing reports filled with Macknick factors, updated with 2022 reports (docs/methods/power_water)"},
+               "sources": ["eia923_2024", "eia_mi", "usgs2013", "macknick2012"],
+               "note": f"{_MI['consumed']:.2f} L/kWh consumed ({_MI['consumed_lo']:.2f} to {_MI['consumed_hi']:.2f}) and {_MI['withdrawn']:.0f} L/kWh withdrawn ({_MI['withdrawn_lo']:.0f} to {_MI['withdrawn_hi']:.0f}): EIA's 2024 plant-reported cooling water over Michigan's 2024 generation, flagged and missing reports filled from a plant energy balance on the fleet's 2024 heat rates (Macknick factors for cooling reservoirs and biomass), updated with 2022 reports (docs/methods/power_water)"},
     "new_gas": energy.NEW_GAS,
     **energy.fuel_options("MI", "Michigan"),      # the same method as every state
     "renew": energy.wind_solar(_MI["pv_share_of_wind_solar"]),     # Michigan's own wind and solar mix (other states pass theirs)

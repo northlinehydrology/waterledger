@@ -1,0 +1,41 @@
+dry:
+  heat removed through the water or coil over electricity - 1: -2.72% to +2.09% (mean -1.25%) (the fans' heat and the outside air's make the gap)
+  the campus equation, electricity - (latent + sensible + air) over electricity: 6.0e-16 at most
+  fans' heat over electricity: +0.00% to +1.69% (mean +0.40%); outside air's heat brought in: -2.56% to +2.09% (mean -0.85%)
+  no evaporation
+assist:
+  heat removed through the water or coil over electricity - 1: -2.72% to +2.12% (mean -1.25%) (the fans' heat and the outside air's make the gap)
+  the campus equation, electricity - (latent + sensible + air) over electricity: 6.0e-16 at most
+  fans' heat over electricity: +0.00% to +1.69% (mean +0.40%); outside air's heat brought in: -2.56% to +2.12% (mean -0.85%)
+  latent heat against evaporation x rho x L(T_water): +0.00% to +0.00% (mean +0.00%) (T_water 18.9-29.9 C)
+  the water model's constant latent heat against L(T_water) (it sets the evaporation, unchanged): -0.64% to +0.42% (evaporation-weighted mean -0.11%)
+  latent heat over electricity: +16.94% to +58.79% (mean +34.98%); blowdown's sensible heat above a 15 C intake: -0.00% to +0.33% (mean +0.01%)
+hybrid:
+  heat removed through the water or coil over electricity - 1: -2.72% to +1.74% (mean -1.26%) (the fans' heat and the outside air's make the gap)
+  the campus equation, electricity - (latent + sensible + air) over electricity: 6.0e-16 at most
+  fans' heat over electricity: +0.00% to +1.69% (mean +0.41%); outside air's heat brought in: -2.56% to +2.21% (mean -0.85%)
+  latent heat against evaporation x rho x L(T_water): +0.00% to +0.00% (mean +0.00%) (T_water 26.2-37.1 C)
+  the water model's constant latent heat against L(T_water) (it sets the evaporation, unchanged): +0.06% to +1.13% (evaporation-weighted mean +0.67%)
+  latent heat over electricity: +0.11% to +94.87% (mean +39.20%); blowdown's sensible heat above a 15 C intake: -0.00% to +0.86% (mean +0.01%)
+towers:
+  heat removed through the water or coil over electricity - 1: -2.65% to +1.74% (mean -1.23%) (the fans' heat and the outside air's make the gap)
+  the campus equation, electricity - (latent + sensible + air) over electricity: 4.7e-16 at most
+  fans' heat over electricity: +0.09% to +0.62% (mean +0.37%); outside air's heat brought in: -2.56% to +2.21% (mean -0.86%)
+  latent heat against evaporation x rho x L(T_water): +0.00% to +0.00% (mean +0.00%) (T_water -8.1-37.1 C)
+  the water model's constant latent heat against L(T_water) (it sets the evaporation, unchanged): -3.15% to +1.13% (evaporation-weighted mean -0.89%)
+  latent heat over electricity: +65.19% to +94.87% (mean +75.70%); blowdown's sensible heat above a 15 C intake: -0.73% to +0.86% (mean -0.05%)
+outside_air:
+  heat removed through the water or coil over electricity - 1: -0.64% to -0.00% (mean -0.15%) (the fans' heat and the outside air's make the gap)
+  the campus equation, electricity - (latent + sensible + air) over electricity: 0.0e+00 at most
+  fans' heat over electricity: +0.00% to +0.64% (mean +0.15%); outside air's heat brought in: +0.00% to +0.00% (mean +0.00%)
+  latent heat against evaporation x rho x L(T_water): +0.00% to +0.00% (mean +0.00%) (T_water 18.9-29.9 C)
+  the water model's constant latent heat against L(T_water) (it sets the evaporation, unchanged): -0.26% to +0.80% (evaporation-weighted mean +0.31%)
+  latent heat over electricity: +3.89% to +22.20% (mean +9.28%); blowdown's sensible heat above a 15 C intake: -0.00% to +0.11% (mean +0.00%)
+lake (LakeCoolingBmi), booked once since Dec 3 (the return less the forced evaporation, at the rise that leaves its heat):
+  withdrawal - consumption - return: 0.00e+00 m3/s at most
+  sensible (return x rho cp x return rise) + latent (forced evaporation x rho x L(T_lake)) over electricity: -0.00% to +0.00% (mean +0.00%)
+  latent over electricity: +35.64% to +63.86% (mean +50.31%)
+cooling pond (CoolingPondBmi, a data center's heat):
+  its 2.45 MJ/kg against L(T_pond): evaporation is -0.46% to +0.63% (mean -0.20%) off what its latent heat drives (pond 15.1-26.4 C)
+  consumption is all the pond's evaporation (Andrew, Nov 26): forced evaporation is 21% of it over these days; the natural part is driven by the sun and the air, not the campus's electricity
+  forced latent heat (forced evaporation x rho x L(T)) over the campus's heat: +0.00% to +62.73% (mean +52.54%)

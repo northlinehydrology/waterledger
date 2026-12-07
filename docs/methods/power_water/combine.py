@@ -1,7 +1,8 @@
 """Proposed state power-plant water: 2024 plant data updated with the 2022 evidence on the same basis (reconciliation.md).
 
 For each state and water type (L/kWh):
-  E1 = current central value (state_power_water_2024.csv) + non-reporting steam and combined-cycle generation at Macknick et al. tower medians
+  E1 = current central value (state_power_water_2024.csv) + non-reporting steam and combined-cycle generation at tower factors (states.factor:
+       the thermal plant's balance from Dec 3, 2026; Macknick et al. medians before, and still for biomass)
   E2 = E1 with every plant's 2024 intensity replaced by its 2022 intensity (screened, at 2024 generation), times r for the main balancing
        authority, r = Siddik et al. published 2022 value / our reconstruction of it (recon_ba_2022_2024.csv)
   posterior: lognormal, precision-weighted mean of E1 and E2
@@ -30,7 +31,7 @@ BIO = {'WWW', 'MLG', 'ORW', 'OBS', 'OBG', 'AB', 'BLQ', 'LFG', 'MSW', 'OBL', 'SLW
 
 
 def nonreporter_fill():
-    """Generation at plants outside the cooling data: steam and combined cycle at tower medians; combustion turbines, engines and the rest at zero."""
+    """Generation at plants outside the cooling data: steam and combined cycle at tower factors (states.factor); combustion turbines, engines and the rest at zero."""
     p, g, _ = X.plants(2024)
     n = g[~g['Plant Id'].isin(set(p['Plant Code']))].copy()
     pm, mer = n['Reported Prime Mover'], n['MER Fuel Type Code']
@@ -41,8 +42,8 @@ def nonreporter_fill():
     n.loc[st & mer.isin(['NG', 'OOG', 'DFO', 'RFO', 'PC', 'WOO']), 'tech'] = 'gas_steam'
     n.loc[st & mer.isin(BIO | {'OTH'}), 'tech'] = 'bio'
     n = n[n.tech.notna()]
-    n['fc'] = n.gen.clip(lower=0) * n.tech.map(lambda t: S.MK[(t, 'tower')][0]) / 1e6
-    n['fw'] = n.gen.clip(lower=0) * n.tech.map(lambda t: S.MK[(t, 'tower')][1]) / 1e6
+    n['fc'] = n.gen.clip(lower=0) * n.tech.map(lambda t: S.factor(t, 'tower')[0]) / 1e6
+    n['fw'] = n.gen.clip(lower=0) * n.tech.map(lambda t: S.factor(t, 'tower')[1]) / 1e6
     return n
 
 

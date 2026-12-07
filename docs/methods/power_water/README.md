@@ -14,7 +14,7 @@ Inputs, in a work folder (`$WL_POWER_WORK`, default `./work`, not committed):
 | `dl/sep/sep_<ST>.xlsx` | EIA State Electricity Profiles, Table 10, supply and disposition: https://www.eia.gov/electricity/state/xls/SEP%20Tables%20for%20<ST>.xlsx |
 | `dl/f923/EIA923_Schedules_2_3_4_5_M_12_2024_Final.xlsx` | EIA-923 2024, Page 1, monthly net generation by plant and fuel with each plant's balancing authority: https://www.eia.gov/electricity/data/eia923/ (`f923_2024.zip`) |
 
-Order: `fetch_eia.py`, `states.py` (state totals, plant flags, Macknick-filled adjusted case, bottom-up), `ba_compare.py`
+Order: `fetch_eia.py`, `states.py` (state totals, plant flags, the adjusted case filled by `states.factor`, bottom-up), `ba_compare.py`
 (the same by balancing authority), `imports.py` (net imports, blend with the main balancing authority, ranges).
 `combine.py` writes the package's state table, and `fuels.py` the coal and nuclear table (`tables/state_fuel_water_2024.csv`).
 `verify_table.py` checks `grid_water_2022.csv` against the Siddik et al. dataset. `ba_fuels.py`, after `states.py`,
@@ -34,15 +34,24 @@ Rules, the same for every state:
   generator, month), falling back to the plant's 2024 net generation.
 - A plant is flagged when its reported consumption exceeds its withdrawal or 1,500 gal/MWh, when a once-through or
   pond plant reports zero consumption, or when a tower or pond plant reports more than 25,000 gal/MWh withdrawn
-  (circulation through a cooling reservoir reported as withdrawal). Flagged values are replaced by Macknick et al.
-  (2012) medians for the plant's technology and cooling (Table 2 consumption, Table 3 withdrawal).
+  (circulation through a cooling reservoir reported as withdrawal). From Dec 4, 2026 (design 0026) a coal, gas steam,
+  nuclear or combined cycle plant on towers or once-through is also flagged (`cons>heat`) when it reports more consumption
+  than all of its condenser heat could evaporate at its own 2024 operating heat rate (`thermal.physics.heat_limit`); ponds
+  aren't checked, since their consumption counts natural evaporation. Flagged values are replaced by the factor for the
+  plant's technology and cooling (`states.factor`): the thermal plant's energy balance at its design point on the fleet's
+  2024 operating heat rate for towers, once-through and dry cooling, and Macknick et al. (2012) medians (Table 2
+  consumption, Table 3 withdrawal) for ponds, biomass and solar thermal, which the balance doesn't give. Until Dec 4 every
+  factor was Macknick's. Macknick is kept as a reference check on the balance, never fitted to
+  (`docs/methods/heat_ledger/reference_check.py`).
+- A `review` row in `cooling_water_bodies.csv` is a plant flagged for a water body review and not applied: Martin (FL),
+  which reports a cooling pond beside its tower.
 - A plant's withdrawal is at least its consumption [A]. A few plants report water consumed with none withdrawn (2024:
   Stanton, FL; Kings Mountain, NC; Ingleside Cogeneration, TX), most likely reclaimed or utility water that EIA's
   withdrawal leaves out; they are flagged, and their withdrawal is set to their consumption.
 - State intensity = plant totals / the state's 2024 net generation, all sources (EIA).
 - Central value = (1 - s) x state + s x main balancing authority (plant-based, same method), s = net interstate imports
   / in-state consumption (EIA Table 10; 0 for net exporters).
-- Range = min and max over: state as reported (only where no plant is flagged), state adjusted, Macknick bottom-up,
+- Range = min and max over: state as reported (only where no plant is flagged), state adjusted, bottom-up (the factors),
   the blend, and the Siddik et al. (2024) balancing-authority value for 2022 (excluding hydropower).
 
 `flagged_plants_2024.csv` lists every flagged plant with its reported and adjusted values.

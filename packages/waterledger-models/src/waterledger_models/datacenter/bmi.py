@@ -56,6 +56,15 @@ Water limits, dry mode and return water (design 0006):
                                                                                 intake's mass, every step
     output  water_user_water__withdrawal_volume_flux, __gain_ (condensate), __consumption_, __return_, water_user__electric_power
                                                                                 the water-user names, the same values as the names above
+The campus's heat (design 0026; Andrew, Dec 3), so a heat ledger closes: electricity = latent + sensible heat to water + heat to air
+    input   water_user_intake_water__temperature                       degC     the makeup water as it arrives (default 15 C [A])
+    output  water_user__latent_heat_to_water_power                     MW       evaporation x density x L(T) at the water's temperature (FAO-56)
+    output  water_user__sensible_heat_to_water_power                   MW       blowdown or pad bleed above the makeup's temperature
+    output  water_user__heat_to_air_power                              MW       the rest: the tower's or coil's heat to air, plus the fans'
+                                                                                heat, less the outside air's
+    output  data_center__fan_heat_power                                MW       the heat rejection fans' heat, straight to the exhaust air
+    output  data_center__outside_air_heat_power                        MW       heat the ventilation air brings in (negative: takes out)
+    These are the heat accounting only: no water number moves.
 Under a limit the heat still goes: a hybrid's wet mode or assist's pads give up evaporative duty to the dry coolers and chillers, at more
 electricity, and a towers plant, with no dry side, sheds the load it can't cool (waterledger_models.datacenter.physics.hourly_limited). With no
 limit and dry mode off, every output above is what it was in 3.10.0, to the bit. Dry capacity needs the location's design dry-bulb (design_db),
@@ -70,7 +79,7 @@ import json
 import numpy as np
 from bmipy import Bmi
 
-from waterledger_models import state
+from waterledger_models import heat_rejection as hr, state
 from waterledger_models.datacenter import lake, physics as model
 from waterledger_models.weather import from_open_meteo_json, relative_humidity
 
@@ -90,6 +99,7 @@ INPUTS = {
     LIMIT: "m3 s-1",
     DRY_MODE: "1",
     **{INTAKE.format(k): "kg m-3" for k in CONSTITUENTS},
+    "water_user_intake_water__temperature": "degC",
 }
 HUMIDITY = ("relative", "specific")
 OUTPUTS = {
@@ -104,6 +114,11 @@ OUTPUTS = {
     "water_user_return_water__temperature": "degC",
     **{RETURN_MASS.format(k): "kg s-1" for k in CONSTITUENTS},
     **{UNRETURNED_MASS.format(k): "kg s-1" for k in CONSTITUENTS},
+    "water_user__latent_heat_to_water_power": "MW",
+    "water_user__sensible_heat_to_water_power": "MW",
+    "water_user__heat_to_air_power": "MW",
+    "data_center__fan_heat_power": "MW",
+    "data_center__outside_air_heat_power": "MW",
 }
 # The water-user names every user model reports (Basin Ledger's roles), the same values as the data center names above; condensate is the gain.
 ALIASES = {
@@ -444,6 +459,7 @@ class CoolingWaterBmi(ScalarPointBmi):
         for v in self._values.values():
             v[:] = 0.0
         self._values[LIMIT][0] = np.inf
+        self._values["water_user_intake_water__temperature"][0] = model.INTAKE_C
         self._set.clear()
 
     def _load_forcing(self):
@@ -487,6 +503,13 @@ class CoolingWaterBmi(ScalarPointBmi):
             c_in = out[INTAKE.format(k)][0]
             out[RETURN_MASS.format(k)][0] = c_in * (sewer + sw * staff_back)
             out[UNRETURNED_MASS.format(k)][0] = c_in * (drift + left + sw * (1.0 - staff_back))
+        # the campus's heat (design 0026): electricity = latent + sensible heat to water + heat to air, the air's including the fans' heat
+        # and less what the outside air brought in; latent at L(T). The cooling's only: staff water's heat is not in it [A]
+        a = model.heat_accounting(o, twb, self._design, p, out["water_user_intake_water__temperature"][0])
+        for name, key in (("water_user__latent_heat_to_water_power", "latent"), ("water_user__sensible_heat_to_water_power", "sensible"),
+                          ("water_user__heat_to_air_power", "air"), ("data_center__fan_heat_power", "fans"),
+                          ("data_center__outside_air_heat_power", "outside_air")):
+            out[name][0] = it(a[key][0])
         for alias, name in ALIASES.items():
             out[alias][0] = out[name][0]
 
@@ -510,6 +533,11 @@ LAKE_OUTPUTS = {
     "data_center_cooling_water__condensate_volume_flux": "m3 s-1",
     "lake_water__forced_evaporation_volume_flux": "m3 s-1",
     "data_center_cooling_water__return_temperature_rise": "degC",
+    "data_center_cooling_water__consumption_volume_flux": "m3 s-1",
+    "data_center_cooling_water__outfall_temperature_rise": "degC",
+    "water_user__heat_power": "MW",
+    "water_user__sensible_heat_to_water_power": "MW",
+    "water_user__latent_heat_to_water_power": "MW",
 }
 
 
@@ -517,6 +545,16 @@ class LakeCoolingBmi(ScalarPointBmi):
     """BMI 2.0 wrapper around waterledger_models.datacenter.lake: once-through lake cooling, daily by default. Inputs are the
     lake's natural surface temperature and wind speed; outputs the water drawn and returned and the extra
     evaporation the returned heat causes.
+
+    The forced evaporation is the returned water's, booked here once (design 0026; Andrew, Dec 3: nothing is ever double counted), as
+    the gas plant's lake design and the thermal plant book it: consumption is the forced evaporation, the return is the withdrawal less
+    it, and the return carries the heat less the evaporation's latent heat. So
+        withdrawal = consumption + return
+        heat = sensible + latent,  latent = forced evaporation x 1000 kg m-3 x L(T_lake) (FAO-56),
+                                   sensible = return x 1000 x 4186 x return_temperature_rise
+    and a ledger reading both heats counts each joule once. Until Dec 3 the return was the whole withdrawal at the full rise with the
+    forced evaporation beside it, which a ledger booking both counted twice. outfall_temperature_rise is the exchangers' rise, before
+    the lake sheds any of the heat: what a discharge permit reads. The water numbers (withdrawal, forced evaporation) don't change.
 
     Configuration (a YAML file, or the same keys as a dict):
         it_capacity_mw: 100
@@ -571,11 +609,20 @@ class LakeCoolingBmi(ScalarPointBmi):
         t = self._values["lake_water_surface__temperature"]
         wind_mph = self._values["atmosphere_bottom_air_flow__speed"] * lake.MPH_PER_MS
         q = lake.withdrawal_m3s(self._mw, p["utilization"], p["heat_factor"], p["rise_c"])
-        self._values["data_center_cooling_water__withdrawal_volume_flux"][0] = q
-        self._values["data_center_cooling_water__return_volume_flux"][0] = q
-        self._values["lake_water__forced_evaporation_volume_flux"][0] = lake.forced_evaporation_m3s(
-            self._mw, p["utilization"], p["heat_factor"], t, wind_mph, p["evap_error"])[0]
-        self._values["data_center_cooling_water__return_temperature_rise"][0] = p["rise_c"]
+        evap = float(lake.forced_evaporation_m3s(self._mw, p["utilization"], p["heat_factor"], t, wind_mph, p["evap_error"])[0])
+        heat = self._mw * p["utilization"] * p["heat_factor"]                        # MW: all of the campus's electricity, into the water
+        latent = evap * lake.RHO * float(hr.latent_heat(float(t[0]))) / 1e6
+        ret = q - evap
+        v = self._values
+        v["data_center_cooling_water__withdrawal_volume_flux"][0] = q
+        v["data_center_cooling_water__consumption_volume_flux"][0] = evap
+        v["data_center_cooling_water__return_volume_flux"][0] = ret
+        v["lake_water__forced_evaporation_volume_flux"][0] = evap
+        v["data_center_cooling_water__outfall_temperature_rise"][0] = p["rise_c"]
+        v["data_center_cooling_water__return_temperature_rise"][0] = (heat - latent) * 1e6 / (lake.RHO * lake.CP * ret) if ret > 0 else 0.0
+        v["water_user__heat_power"][0] = heat
+        v["water_user__latent_heat_to_water_power"][0] = latent
+        v["water_user__sensible_heat_to_water_power"][0] = heat - latent
 
     def finalize(self):
         self._forcing = None
