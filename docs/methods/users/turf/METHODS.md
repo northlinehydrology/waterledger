@@ -179,9 +179,10 @@ runs, no `Facility`. Grid water comes through the grid component, from the pumpi
 
 ## 7. Left open
 
-- The defaults' depth is about twice the reported. Whether the package should carry a regional fit (a refill ratio
-  or a store fitted to GCSAA's medians, as residential's application ratio stands below 1) is a plan question for
-  Andrew. Until then each study fits it.
+- The defaults' depth is about twice the reported. Decided (Andrew, Dec 7; design 0028, 4.7): the package carries no
+  regional fit and keeps FAO-56's defaults; each study fits the store, Kc, refill and efficiency to its courses'
+  reported volumes (or GCSAA's regional median where it has none), and runs a course with a reported volume in
+  `constrained`.
 - No course-level record with its irrigated area: EGLE's file has no names, and GCSAA has no courses. A study's own
   courses (name, area from imagery, EGLE volume) are the first real check of the daily shape.
 - Rain forecast skipping (superintendents water ahead of rain) is not modelled [A].
