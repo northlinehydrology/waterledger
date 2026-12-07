@@ -271,6 +271,12 @@ Every component built on the frame (section 3) takes `mode` [A: name]:
   - The factor for each period comes from a standalone run of the component on the study's weather before the
     coupled run [A]. That run is cheap: a year of a daily user is milliseconds.
   - The factor is reported each day, so a factor far from 1 flags a model or a record to look at.
+  - **For a town, the difference goes on outdoor water first** (Andrew, Dec 7). A model over the record comes off
+    outdoor down to zero; a record over the model goes on outdoor up to `outdoor_absorb_max` times the period's
+    modelled outdoor (1.0 [A]); any rest scales the classes alike, so a winter excess lands on indoor. Indoor use is
+    steady, and a month's departure is lawns and weather. Scaling every class alike put Round Rock's summer into the
+    sewer: its shed's July-August over January-February came out 1.33, against the plants' 1.00 (Little River, study
+    5d859f1).
   - Under a binding limit the coupled run takes less than the record, and says so.
 - **`free`:** the model alone. For scenarios, future climate, years with no record, and any user a scenario changes.
 
