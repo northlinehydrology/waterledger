@@ -54,7 +54,9 @@ Variables (one scalar point, float64, daily step; only those the configuration d
     output  the roles: withdrawal (production), gain (0), consumption, return; returns to sewer, ground and land
     output  water_user_<class>_water__volume_flux, class in indoor, outdoor, pool, commercial  delivered by class [A: names]
     output  water_user_<class>_water__unmet_demand_volume_flux       what a limit cut, by class [A: names]
-    output  water_user_water__unmet_demand_volume_flux, water_user_loss_water__volume_flux (distribution losses)
+    output  water_user_water__unmet_demand_volume_flux, water_user_loss_water__volume_flux (every loss: the
+                                                      treatment loss and distribution losses, leaked and apparent; the
+                                                      classes plus it are the withdrawal, Basin Ledger B3)
     output  water_user_water__day_over_mean_ratio     production over the mean of the last 365 days: the maximum-day
                                                       ratio's diagnostic [A: name]
     output  water_user_water__record_factor, water_user__record_missing_flag       constrained, replay
@@ -105,7 +107,7 @@ DAY = frame.DAY
 CLASSES = ("indoor", "outdoor", "pool", "commercial")
 CLASS_FLOW = "water_user_{}_water__volume_flux"                       # m3 s-1 delivered to a class [A: name]
 CLASS_UNMET = "water_user_{}_water__unmet_demand_volume_flux"         # m3 s-1 a class's demand a limit cut [A: name]
-LOSS = "water_user_loss_water__volume_flux"                           # m3 s-1 distribution losses, leaked and apparent [A: name]
+LOSS = "water_user_loss_water__volume_flux"                           # m3 s-1 every loss: treatment, and distribution leaked and apparent [A: name]
 DAY_RATIO = "water_user_water__day_over_mean_ratio"                   # 1  production over the last 365 days' mean [A: name]
 CUSTOMER_W = "water_user_customer_water__withdrawal_volume_flux"      # m3 s-1 input: users on the system inside its record [A: name]
 CUSTOMER_R = "water_user_customer_water__return_volume_flux"          # m3 s-1 input: their return to its sewer [A: name]
@@ -194,6 +196,8 @@ class SupplySystemBmi(UserBmi):
         if set(com) - {"m3_day", "gpcd", "weekday", "sewered_share"} or ("m3_day" in com and "gpcd" in com):
             raise ValueError("commercial is {m3_day or gpcd, weekday, sewered_share}")
         self._com_m3 = by_year(com.get("m3_day", 0.0), "commercial m3_day")
+        # the by-year settings as given, so a state's fingerprint covers them (functions fingerprint by type alone)
+        self._specs = {"people": cfg["people"], "households": hh, "commercial": com.get("m3_day", 0.0)}
         self._com_gpcd = float(com["gpcd"]) if "gpcd" in com else None
         self._com_week = None if com.get("weekday") is None else weekday_factors(com["weekday"])
         self._com_sewered = float(com.get("sewered_share", self._sewered))
@@ -455,7 +459,7 @@ class SupplySystemBmi(UserBmi):
             v[CLASS_FLOW.format(c)][0] = flow[c] / DAY
             v[CLASS_UNMET.format(c)][0] = unmet[c] / DAY
         v[frame.UNMET][0] = max(want - w, 0.0) / DAY
-        v[LOSS][0] = loss / DAY
+        v[LOSS][0] = (w - sum(flow.values())) / DAY            # treatment + distribution: the classes plus it are the withdrawal
         self._recent = (list(self._recent) + [w])[-MEAN_DAYS:]
         mean = float(np.mean(self._recent))
         v[DAY_RATIO][0] = w / mean if mean > 0 else 0.0

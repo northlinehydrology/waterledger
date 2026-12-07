@@ -155,3 +155,20 @@ def test_summer_extra_is_in_shaffers_range_for_a_cool_humid_town():
     share = (o[CLASS_FLOW.format("outdoor")] + o[CLASS_FLOW.format("pool")])[summer].sum() / \
         sum(o[CLASS_FLOW.format(c)][summer].sum() for c in ("indoor", "outdoor", "pool", "commercial"))
     assert 0.03 < share < 0.45
+
+
+def test_basin_ledger_b3_identities_every_day_of_a_free_year():
+    """Basin Ledger's B3 refuses a day unless return = sewer + ground + land, and the classes plus the losses (treatment
+    and distribution) are the withdrawal. Over a free year, with a restriction and a limit acting part of it."""
+    def act(m, i):
+        if 150 <= i < 200:
+            m.set_value(frame.RESTRICTION, np.array([0.4]))
+        if 200 <= i < 230:
+            m.set_value(frame.LIMIT, np.array([0.02]))
+    o = run(TOWN, n=365, each=act)
+    ret = o[frame.RETURN_TO.format("sewer")] + o[frame.RETURN_TO.format("ground")] + o[frame.RETURN_TO.format("land")]
+    assert np.abs(o[frame.RETURN] - ret).max() <= 1e-12 * o[frame.WITHDRAWAL].max()
+    classes = sum(o[CLASS_FLOW.format(c)] for c in ("indoor", "outdoor", "pool", "commercial"))
+    assert np.abs(classes + o["water_user_loss_water__volume_flux"] - o[frame.WITHDRAWAL]).max() <= 1e-12 * o[frame.WITHDRAWAL].max()
+    assert (o["water_user_loss_water__volume_flux"] >= 0).all()
+    assert o[frame.UNMET][200:230].min() > 0
