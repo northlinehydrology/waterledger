@@ -20,6 +20,7 @@ from waterledger_models.users.declared import DeclaredUserBmi
 from waterledger_models.users.herds import HerdBmi
 from waterledger_models.users.homes import HomeWellsBmi
 from waterledger_models.users.supply_system import CUSTOMER_R, CUSTOMER_W, SupplySystemBmi, standalone_totals
+from waterledger_models.users.turf import TurfIrrigationBmi
 
 HOUR, DAY = 3600.0, 86400.0
 TEMP = "atmosphere_bottom_air__temperature"
@@ -63,6 +64,9 @@ HERD = {"start_date": "2021-04-01", "end_time": 120 * DAY, "power": {"lift_m": 3
         "kinds": {"dairy_milking": {"sprinkler_share": 0.5}}, "return_to": {"land": 0.8, "stream": 0.2},
         "constituents": {"chloride": {}, "nitrate": {}}}
 HERD_MONTHS = {"2021-04": 2400.0, "2021-05": 3500.0, "2021-06": float("nan"), "2021-07": 4100.0}
+TURF = {"start_date": "2021-04-01", "end_time": 120 * DAY, "irrigated_acres": {2020: 45, 2022: 50}, "latitude": 42.0,
+        "power": {"lift_m": 70}, "constituents": {"chloride": {}}, "taw_mm": 20.0, "watering_days": [1, 1, 1, 1, 1, 0, 1]}
+TURF_YEARS = {"2021": 9000.0}       # model_totals below are given by hand: the conformance weather has no standalone file
 
 CASES = {
     "cooling towers": (CoolingWaterBmi, {"design": "towers", "it_capacity_mw": 50, "time_step": HOUR}, HOUR),
@@ -95,6 +99,12 @@ CASES = {
     "herd constrained": (HerdBmi, {**HERD, "mode": "constrained", "record": HERD_MONTHS,
                                    "model_totals": standalone_totals({**HERD, "end_time": 122 * DAY}, {}, cls=HerdBmi)}, DAY),
     "herd replay daily": (HerdBmi, {**HERD, "mode": "replay", "record": {k: v / 2 for k, v in TOWN_DAYS.items()}, "missing": "zero"}, DAY),
+    "turf free": (TurfIrrigationBmi, TURF, DAY),
+    "turf free consumed": (TurfIrrigationBmi, {**TURF, "outdoor_to": "consumed", "max_mm_day": 8.0}, DAY),
+    "turf constrained": (TurfIrrigationBmi, {**TURF, "mode": "constrained", "record": TURF_YEARS,
+                                             "model_totals": {"2021": 6000.0}}, DAY),
+    "turf replay monthly": (TurfIrrigationBmi, {**TURF, "mode": "replay", "record": TOWN_MONTHS,
+                                                "model_totals": {"2021-04": 3000.0, "2021-05": 5000.0, "2021-07": 6000.0}}, DAY),
 }
 
 
@@ -190,7 +200,7 @@ def test_every_component_closes_every_step(case):
 
 
 def test_every_mode_is_covered():
-    """The declared user, the town and the herd in all three modes, the lagoon in the two it has, every other component free."""
+    """The declared user, the town, the herd and turf in all three modes, the lagoon in the two it has, every other component free."""
     seen = {}
     for case, (cls, cfg, _) in CASES.items():
         m = cls()
@@ -200,4 +210,5 @@ def test_every_mode_is_covered():
     assert seen["WastewaterLagoonBmi"] == {"replay", "free"}
     assert seen["SupplySystemBmi"] == set(frame.MODES)
     assert seen["HerdBmi"] == set(frame.MODES)
+    assert seen["TurfIrrigationBmi"] == set(frame.MODES)
     assert {"CoolingWaterBmi", "LakeCoolingBmi", "GasPlantBmi", "BatteryCellBmi", "CoolingPondBmi", "TailingsPondBmi"} <= set(seen)
