@@ -2,6 +2,16 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+waterledger-data. **Of a place's own sewer plants not named for it, one under 0.5 MGD design now goes after a larger one**
+(`wastewater.rank`, `MIN_OWN_DESIGN` [A], the size the nearest plants are held to). A new ECHO permit, TX0148636 (Tennessee Township WWTP,
+0.05 MGD), mails from Austin and sits 0.6 km from downtown, so it had come before Walnut Creek (75 MGD) as Austin's plant; the nightly's
+live test caught it. A plant named for the place, a place's only own plant and an own plant of unknown size keep their places. In the
+nearest-plant order, without the survey's sewers (`served_by`) ahead of it, 8 of 4,121 places in Texas, Ohio and Virginia change their
+first plant, each from a package plant to the town's larger one (Hinckley Township, Ohio: Sewer District #9, 0.01 MGD, to #300, 3.25 MGD).
+The site's fallback order (`wq.js`, for data without the package's choice) follows at the next site update.
+
 ## 3.30.1 (Dec 5, 2026; model 1.18)
 
 3.30.0 was tagged but never published: its publish run stopped on `test_site.py`, which compared the estimate's model with
