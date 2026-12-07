@@ -1,5 +1,5 @@
-sewershed,plants_m3_day,free_m3_day,bias,r_monthly,jul_aug_over_jan_feb_free,jul_aug_over_jan_feb_plants
-Round Rock,71709.2063,60238.2421,-0.16,0.8958,1.0732,1.0029
-Hutto,6036.6945,5624.5826,-0.0683,0.9276,1.1084,0.9168
-Taylor,5300.6824,4472.0112,-0.1563,0.0586,1.0621,0.8408
-Thorndale,197.2133,172.3447,-0.1261,-0.1687,1.0643,0.749
+sewershed,plants_m3_day,free_m3_day,bias,r_monthly,jul_aug_over_jan_feb_free,jul_aug_over_jan_feb_plants,bias_outdoor_first,r_monthly_outdoor_first,jul_aug_over_jan_feb_outdoor_first,bias_all_classes,r_monthly_all_classes,jul_aug_over_jan_feb_all_classes
+Round Rock,71709.2063,60238.2421,-0.16,0.8958,1.0732,1.0029,-0.1235,0.7143,1.1302,-0.0623,0.6125,1.3463
+Hutto,6036.6945,5624.5826,-0.0683,0.9276,1.1084,0.9168,-0.0814,0.9258,1.1785,-0.1034,0.9129,1.1807
+Taylor,5300.6824,4472.0112,-0.1563,0.0586,1.0621,0.8408,-0.1579,-0.0457,1.0784,-0.2081,-0.1228,1.0465
+Thorndale,197.2133,172.3447,-0.1261,-0.1687,1.0643,0.749,-0.1392,-0.1668,1.0793,-0.1886,-0.1553,1.0601

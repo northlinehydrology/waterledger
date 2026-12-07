@@ -17,7 +17,11 @@ Each system runs `free` over 1999-2025 (the skill: nothing fitted to the summers
 
 Written next to this file:
     little_river_systems.csv      production against each system's TWDB record: bias, monthly r, Jul-Aug over Jan-Feb
-    little_river_sewersheds.csv   sewer returns (with the campuses') against the plants' DMR flows by sewershed
+    little_river_sewersheds.csv   sewer returns (with the campuses') against the plants' DMR flows by sewershed: free;
+                                  constrained to each system's TWDB months (its own record, the campuses' outside it), the
+                                  month's difference on outdoor water first (Andrew, Dec 7); and, for comparison, the same
+                                  months with every class scaled alike (the rule before Dec 7: the free month times the
+                                  record over the model, exact because the day is linear in the classes when nothing acts)
     little_river_campuses.csv     constrained with the campuses inside their cities' records: own + campuses = record, the
                                   campuses' water grossed by the town's loss share (their production, as the chain asks it)
 """
@@ -154,7 +158,7 @@ def season_ratio(monthly):
 def main():
     pop = twdb_population()
     info = systems()
-    sys_rows, monthly_sewer = [], {}
+    sys_rows, monthly_sewer, sewer_c, sewer_all = [], {}, {}, {}
     for name, si in info.items():
         lat, lon = PLACES[name]
         weather, sta, elev = station_weather(lat, lon)
@@ -173,12 +177,27 @@ def main():
                          "jul_aug_over_jan_feb_free": season_ratio(mon.production[ok]),
                          "jul_aug_over_jan_feb_record": season_ratio(rec[ok]),
                          "max_day_ratio_free_median": float(o.production.groupby(o.index.year).apply(lambda x: x.max() / x.mean()).median())})
-        sw = mon.sewer
+        # constrained to the system's own TWDB months: the difference on outdoor first
+        rec_own = {mo: float(x) for mo, x in zip(own.month, own.withdrawal_m3)}
+        rcfg = {**cfg, "record": rec_own}
+        oc = run({**rcfg, "mode": "constrained", "model_totals": standalone_totals(rcfg, weather),
+                  "model_outdoor_totals": standalone_totals(rcfg, weather, part="outdoor")}, weather)
+        monc = oc.resample("MS").sum()
+        monc.index = monc.index.strftime("%Y-%m")
+        held = float((monc.production[ok] / rec[ok] - 1.0).abs().max())
+        # every class alike (before Dec 7): the free month times the record over the model
+        fac = (rec / mon.production).where(ok & (mon.production > 0), 1.0)
+        sys_rows[-1].update({"constrained_max_rel_error": held,
+                             "jul_aug_over_jan_feb_outdoor_first_sewer": season_ratio(monc.sewer[ok]),
+                             "jul_aug_over_jan_feb_all_classes_sewer": season_ratio((mon.sewer * fac)[ok])})
+        sw, swc, swa = mon.sewer, monc.sewer, mon.sewer * fac
         if name in CAMPUSES:
             c = campus_daily(CAMPUSES[name]).resample("MS").sum()
             c.index = c.index.strftime("%Y-%m")
-            sw = sw + c.return_m3
+            sw, swc, swa = sw + c.return_m3, swc + c.return_m3, swa + c.return_m3
         monthly_sewer[si["shed"]] = monthly_sewer.get(si["shed"], 0.0) + sw
+        sewer_c[si["shed"]] = sewer_c.get(si["shed"], 0.0) + swc
+        sewer_all[si["shed"]] = sewer_all.get(si["shed"], 0.0) + swa
         print(f"{name}: bias {sys_rows[-1]['bias']:+.3f}, r {sys_rows[-1]['r_monthly']:.2f}, "
               f"summer/winter free {sys_rows[-1]['jul_aug_over_jan_feb_free']:.3f} record {sys_rows[-1]['jul_aug_over_jan_feb_record']:.3f}")
     pd.DataFrame(sys_rows).round(4).to_csv(HERE / "little_river_systems.csv", index=False)
@@ -189,9 +208,14 @@ def main():
         p = plants[plants.sewershed.str.startswith(shed)].set_index("month").plants_m3
         mm = model.reindex(p.index)
         days = float(np.sum(pd.PeriodIndex(p.index, freq="M").days_in_month))
+        mc, ma = sewer_c[shed].reindex(p.index), sewer_all[shed].reindex(p.index)
         shed_rows.append({"sewershed": shed, "plants_m3_day": p.sum() / days, "free_m3_day": mm.sum() / days,
                           "bias": mm.sum() / p.sum() - 1.0, "r_monthly": float(np.corrcoef(mm, p)[0, 1]),
-                          "jul_aug_over_jan_feb_free": season_ratio(mm), "jul_aug_over_jan_feb_plants": season_ratio(p)})
+                          "jul_aug_over_jan_feb_free": season_ratio(mm), "jul_aug_over_jan_feb_plants": season_ratio(p),
+                          "bias_outdoor_first": mc.sum() / p.sum() - 1.0, "r_monthly_outdoor_first": float(np.corrcoef(mc, p)[0, 1]),
+                          "jul_aug_over_jan_feb_outdoor_first": season_ratio(mc),
+                          "bias_all_classes": ma.sum() / p.sum() - 1.0, "r_monthly_all_classes": float(np.corrcoef(ma, p)[0, 1]),
+                          "jul_aug_over_jan_feb_all_classes": season_ratio(ma)})
         print(shed_rows[-1])
     pd.DataFrame(shed_rows).round(4).to_csv(HERE / "little_river_sewersheds.csv", index=False)
 
@@ -206,8 +230,10 @@ def main():
         cfg = config(name, si, pop, own, lat, elev)
         rec = {m: float(x) for m, x in zip(total.month, total.withdrawal_m3)}
         totals = standalone_totals({**cfg, "record": rec}, weather)
+        outdoor_totals = standalone_totals({**cfg, "record": rec}, weather, part="outdoor")
         c = campus_daily(dcs)
-        o = run({**cfg, "mode": "constrained", "record": rec, "model_totals": totals, "customers_in_record": True}, weather, c)
+        o = run({**cfg, "mode": "constrained", "record": rec, "model_totals": totals, "model_outdoor_totals": outdoor_totals,
+                 "customers_in_record": True}, weather, c)
         # the campuses' water at the plant: their delivered water grossed by the day's loss share (LOSS over the
         # production), as Basin Ledger's chain asks a tap user's water
         o["campus_production"] = c.withdrawal_m3.to_numpy() / (1.0 - o.loss / o.production)
