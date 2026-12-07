@@ -45,6 +45,28 @@ changes numbers: the water at power plants.
   - Seepage is a ground return. The pool evaporates on the cooling pond's energy balance with no plant heat. Dissolved mass includes what
     the solids release.
   - Water, heat and mass close every step (`tests/test_tailings_pond.py`).
+- **A wastewater stabilization lagoon, `ponds.bmi.WastewaterLagoonBmi`** (design 0027): a town's sewage held in cells in series and
+  discharged in Michigan's MIG580000 windows, keeping each cell's volume and dissolved mass and the water's temperature between steps. It
+  is a new component; nothing existing changes.
+  - The sewage comes in as its own input and is reported as `water_user_water__inflow_volume_flux`. Withdrawal is 0, and the balance reads
+    inflow + gain = consumption + return + change in storage.
+  - Discharge goes to `stream_return` and seepage to `ground_return`, as the other ponds report them.
+  - Permit mode follows MIG580000: the windows Mar 1-May 31 and Oct 1-Dec 31; under 1 ft a day of drawdown; events of at most 10 days, at
+    least 7 days apart; at least 2 ft of water in every cell. A daily limit, an outlet capacity and narrower windows are settings.
+  - Replay mode discharges a dated series (the DMR flows) and reports what the cells can't supply. A discharge set each step wins in
+    either mode.
+  - Seepage defaults to the Ten States Standards' 500 gallons an acre a day. Evaporation comes from the cooling pond's energy balance.
+    Water above the dike top overflows and is reported on its own.
+  - Chloride, nitrate, phosphorus and dissolved solids are carried by volume, each with an optional first-order loss.
+  - Water, heat and mass close every day (`tests/test_wastewater_lagoon.py`). `examples/wastewater_lagoon_dmr_check.py` sets it beside
+    Decatur's and Marcellus's DMRs, and its evaporation beside NOAA NWS 33's.
+- **Surface weather estimates, `weather.surface_weather`**, for components given only air temperature and humidity, as Basin Ledger's
+  user forcing gives them:
+  - shortwave from the latitude and day of year (FAO-56);
+  - longwave from Brutsaert's clear sky, with Crawford and Duchon's cloud;
+  - wind at 3 m s-1.
+  The lagoon uses them by default. `CoolingPondBmi` and `TailingsPondBmi` use them only with `latitude` and `start_date` in their
+  configuration. Without those, their outputs and their saved states are unchanged to the bit (checked against 2199c32).
 
 - **A thermal power plant as a water user, `thermal.bmi.ThermalPlantBmi`** (design 0026; round P2 of Basin Ledger's power design). Its
   generation is set from outside (`power_plant__electric_power`, the grid's dispatch). A new component; nothing existing changes.

@@ -71,6 +71,57 @@ def specific_humidity(t_c, rh, p):
     return EPSILON * e / (np.asarray(p, dtype=float) - (1 - EPSILON) * e)
 
 
+# Surface weather a framework may not supply (Basin Ledger's user forcing gives air temperature and humidity only, Dec 2026). A component
+# uses these where an input is unset, so its energy balance and evaporation stay sane on temperature and humidity alone [A]. Rain has no
+# such estimate: it comes from the forcing or not at all.
+FALLBACK_WIND_M_S = 3.0             # wind at 10 m, m s-1: a lowland Great Lakes mean [A]
+CLEARNESS = 0.5                     # shortwave at the ground over extraterrestrial: Angstrom's 0.25 + 0.50 n/N at half the possible
+                                    # sunshine hours (FAO-56 eq. 35's defaults) [A]
+SIGMA = 5.670374419e-8              # W m-2 K-4
+
+
+def extraterrestrial_shortwave(latitude, doy):
+    """Daily mean extraterrestrial shortwave, W m-2, at a latitude (degrees north) on a day of the year (FAO-56 eq. 21-25)."""
+    phi = np.radians(latitude)
+    dr = 1.0 + 0.033 * np.cos(2.0 * np.pi * doy / 365.0)
+    decl = 0.409 * np.sin(2.0 * np.pi * doy / 365.0 - 1.39)
+    ws = np.arccos(np.clip(-np.tan(phi) * np.tan(decl), -1.0, 1.0))
+    return 1367.0 / np.pi * dr * (ws * np.sin(phi) * np.sin(decl) + np.cos(phi) * np.cos(decl) * np.sin(ws))
+
+
+def estimated_shortwave(latitude, doy):
+    """Shortwave down at the ground, W m-2: CLEARNESS of the extraterrestrial, a day of average cloud [A]."""
+    return CLEARNESS * extraterrestrial_shortwave(latitude, doy)
+
+
+def cloud_share(shortwave, latitude, doy):
+    """The day's cloud share, 0-1, from its shortwave against a clear sky's (FAO-56 eq. 37: 0.75 of the extraterrestrial)."""
+    clear = 0.75 * extraterrestrial_shortwave(latitude, doy)
+    return np.clip(1.0 - np.asarray(shortwave, dtype=float) / np.maximum(clear, 1e-9), 0.0, 1.0)
+
+
+def estimated_longwave(t_c, ea_hpa, cloud):
+    """Longwave down, W m-2: Brutsaert's (1975) clear-sky emissivity 1.24 (ea / T)^(1/7), with ea in hPa and T in K, raised for the cloud
+    share as Crawford and Duchon (1999): emissivity = cloud + (1 - cloud) x clear [A]."""
+    tk = np.asarray(t_c, dtype=float) + 273.15
+    clear = 1.24 * (np.clip(np.asarray(ea_hpa, dtype=float), 0.0, None) / tk) ** (1.0 / 7.0)
+    return (cloud + (1.0 - cloud) * clear) * SIGMA * tk ** 4
+
+
+def surface_weather(shortwave, longwave, wind, t_c, ea_hpa, latitude, doy):
+    """(shortwave, longwave, wind) for a day, each estimated where it's NaN: shortwave from the latitude (refused without one), longwave
+    from the air and the day's cloud (a third without a latitude), wind at FALLBACK_WIND_M_S."""
+    if np.isnan(shortwave):
+        if latitude is None:
+            raise ValueError("no shortwave: set land_surface_radiation~incoming~shortwave__energy_flux each step, or give latitude (and "
+                             "a start_date) in the configuration for its estimate")
+        shortwave = float(estimated_shortwave(latitude, doy))
+    if np.isnan(longwave):
+        cloud = float(cloud_share(shortwave, latitude, doy)) if latitude is not None else 1.0 / 3.0
+        longwave = float(estimated_longwave(t_c, ea_hpa, cloud))
+    return shortwave, longwave, FALLBACK_WIND_M_S if np.isnan(wind) else max(wind, 0.0)
+
+
 def local_standard_offset(lon):
     """Hours from UTC to local standard time at a longitude, the same rule the NOAA station records use, for any place. No daylight time, so every day has 24 hours."""
     return round(lon / 15)

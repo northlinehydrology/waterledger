@@ -44,7 +44,8 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
   `CoolingWaterBmi` takes a withdrawal limit, dry mode and intake concentrations, and reports heat not removed, the return's
   temperature and the dissolved mass in it (design 0006); with no limit its outputs are unchanged.
 - `ponds`: a cooling pond that keeps its volume, temperature and dissolved mass between steps, `ponds.bmi.CoolingPondBmi`
-  (`[bmi]`, design 0024), and a tailings pond with the mill's water around it, `ponds.bmi.TailingsPondBmi` (design 0025).
+  (`[bmi]`, design 0024), a tailings pond with the mill's water around it, `ponds.bmi.TailingsPondBmi` (design 0025), and a
+  wastewater stabilization lagoon, `ponds.bmi.WastewaterLagoonBmi` (design 0027).
 - `thermal`: a thermal power plant as a water user (design 0026): steam, combined cycle, turbine and engine plants on once-through,
   tower, pond or dry cooling, their generation set from outside. Each step closes an energy and a water balance, tied by latent and
   sensible heat; the weather sets a tower's split, warm water costs efficiency, and water limits power (curtailment apart from

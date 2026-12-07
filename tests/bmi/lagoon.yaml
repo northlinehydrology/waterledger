@@ -1,0 +1,9 @@
+# WastewaterLagoonBmi config for CSDMS bmi-tester: a two-cell lagoon for a town of about 1,100, ten daily steps, inputs set through set_value.
+cells: [21000, 21000]
+start_date: "2021-03-01"
+inflow_m3_day: 420
+initial_depth_m: 1.2
+time_step: 86400
+end_time: 864000
+initial_temperature: 5
+latitude: 42.0

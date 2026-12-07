@@ -367,6 +367,12 @@ The settled tailings lock water in their pores, counted as consumption, and fill
 the operating capacity is released, or held to the crest with zero discharge. Under a limit the mill processes only what its
 water allows and reports what it lost.
 
+`waterledger_models.ponds.bmi.WastewaterLagoonBmi` is a wastewater stabilization lagoon (design 0027). A town's sewage goes
+into cells in series, which hold it for months. It evaporates and seeps to the aquifer, and is discharged only in the
+permit's spring and fall windows, at the permit's drawdown and event limits, or on a replayed dated series such as the DMR
+flows. Seepage and discharge are reported as separate returns, so a framework can send one to the ground and the other to
+the stream.
+
 `waterledger_models.thermal.bmi.ThermalPlantBmi` is a thermal power plant (design 0026): steam, combined cycle, turbine or
 engine, on once-through, tower, pond or dry cooling, generating what the grid dispatches (`power_plant__electric_power`). Each
 step closes its energy balance (fuel heat = electricity + heat to water, sensible and latent, + heat to air + stack) and its

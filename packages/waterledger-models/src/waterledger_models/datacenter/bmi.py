@@ -132,12 +132,16 @@ OUTPUTS.update({k: OUTPUTS[v] for k, v in ALIASES.items()})
 
 
 def read_config(config):
-    """A component's configuration: a path to a YAML file, or the same settings as a dict (a framework that runs several campuses need not
+    """A component's configuration: a path to a YAML file (or a .toml file), or the same settings as a dict (a framework that runs several campuses need not
     write a file for each), or None for the defaults. The dict is copied, so the component never changes the caller's."""
     if config is None:
         return {}
     if isinstance(config, dict):
         return dict(config)
+    if str(config).lower().endswith(".toml"):      # Basin Ledger's own configs are TOML (design 0028: a declared user swapped in for a ReportedUser)
+        import tomllib
+        with open(config, "rb") as f:
+            return tomllib.load(f)
     try:                                    # only a YAML file needs pyyaml, so the components import with bmipy alone (Basin Ledger, Nov 4, 2026)
         import yaml
     except ImportError as e:
@@ -248,6 +252,22 @@ class ScalarPointBmi(Bmi):
         self._set = set(s["set"])
         for k, v in s["carried"].items():
             setattr(self, k, state.unpack(v))
+
+    # ---------- mode and provenance (design 0028; not part of BMI 2.0) ----------
+    def get_mode(self):
+        """How the component runs (waterledger_models.users.frame.MODES): replay (its record), constrained (its model held to
+        the record's totals) or free (its model alone). A component with no record runs free."""
+        return "free"
+
+    def get_var_provenance(self, name):
+        """Where an output's value comes from (frame.PROVENANCE): reported, permit, declared, range, ratio, model or input.
+        A component computes its outputs (model) unless it says otherwise."""
+        self._units(name)
+        return "input" if name in self.INPUTS else "model"
+
+    def get_provenance(self):
+        """{output: provenance} for every output."""
+        return {n: self.get_var_provenance(n) for n in self.get_output_var_names()}
 
     # ---------- information ----------
     def get_component_name(self):
