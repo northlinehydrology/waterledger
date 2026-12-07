@@ -97,6 +97,7 @@ def plants(y):
     p = p[(p.wd > 0) | (p.cons > 0) | (p.gen_basis > 0)].copy()
     p['wd_gpm'] = np.where(p.gen_basis > 0, p.wd * 1e6 / p.gen_basis, np.nan)
     p['c_gpm'] = np.where(p.gen_basis > 0, p.cons * 1e6 / p.gen_basis, np.nan)
+    p['heat_rate'] = p['Plant Code'].map(S.plant_heat_rates(g))      # the year's own (states.py's heat flag)
     fl, ca, wa = [], [], []
     for r in p.itertuples():
         f = []
@@ -114,6 +115,9 @@ def plants(y):
             f.append('withdrawal>25000')
         if g_ == 0 and (r.wd > 0 or r.cons > 0):
             f.append('water, no generation')
+        h = S.heat_flag(r.tech, r.cool, r.c_gpm, r.heat_rate)
+        if h and not any(x.startswith('cons>') for x in f):
+            f.append(h)
         fl.append('; '.join(f))
         c = mc * g_ / 1e6 if any(x.startswith(('cons>', 'zero cons')) for x in f) else r.cons
         w = mw_ * g_ / 1e6 if any(x.startswith('withdrawal>') for x in f) else r.wd

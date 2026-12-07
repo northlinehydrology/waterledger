@@ -1,0 +1,11 @@
+technology,fuel,heat_rate_btu_kwh,tested_2023,twh,plants
+cc,gas,7168,7549,1396.6,426
+cc,oil,8638,9696,1.4,136
+ct,gas,11352,11010,108.3,640
+ct,oil,13544,13088,1.5,471
+engine,gas,9394,8900,8.0,354
+engine,oil,10227,10506,0.8,716
+steam,coal,10775,10020,640.1,262
+steam,gas,11103,10285,124.3,284
+steam,nuclear,10445,10452,781.9,54
+steam,oil,11421,10314,5.9,261

@@ -30,6 +30,7 @@ LAKE_T = "lake_water_surface__temperature"
 DEMAND = "power_plant__electric_power_demand"
 # LakeCoolingBmi reports the data center's names only: its roles, as Basin Ledger maps them (its config's variables)
 LAKE_ROLES = {frame.WITHDRAWAL: "data_center_cooling_water__withdrawal_volume_flux", frame.GAIN: "data_center_cooling_water__condensate_volume_flux",
+              frame.CONSUMPTION: "data_center_cooling_water__consumption_volume_flux",  # the forced evaporation, booked once (3.30.0)
               frame.RETURN: "data_center_cooling_water__return_volume_flux"}
 
 # Where a component takes more than its limit, and why (each one a known behavior, not a balance error).

@@ -2,11 +2,16 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## Unreleased
+## 3.30.1 (Dec 5, 2026; model 1.18)
+
+3.30.0 was tagged but never published: its publish run stopped on `test_site.py`, which compared the estimate's model with
+waterledger.org's files (still model 1.17 until the site deploys). The test now compares with the snapshot the estimate read. 3.30.1 is
+3.30.0's packages with that test fixed; the twelve 2026-12-05 snapshots were built with that code and name 3.30.0.
 
 waterledger-models. State on the BMI components, and a cooling pond that keeps it (design 0024), for Basin Ledger's request 6, so scenarios
 can start from a shared warm-up. No model change: every output of every existing component is the same to the bit, and no estimate moves.
-The pond is a BMI component only, not a design in the runs, the snapshots or the site.
+The pond is a BMI component only, not a design in the runs, the snapshots or the site. The last entry, model 1.18 (Dec 4), is the one that
+changes numbers: the water at power plants.
 
 - **`get_state()` and `set_state(text)`** on `ScalarPointBmi`, so on every component, after the CSDMS proposal (bmi PR #112). A state is one
   JSON string holding the clock, every input and output, the inputs set since the last update, and anything a component names in `_STATE`.
@@ -62,6 +67,64 @@ The pond is a BMI component only, not a design in the runs, the snapshots or the
   - wind at 3 m s-1.
   The lagoon uses them by default. `CoolingPondBmi` and `TailingsPondBmi` use them only with `latitude` and `start_date` in their
   configuration. Without those, their outputs and their saved states are unchanged to the bit (checked against 2199c32).
+
+- **A thermal power plant as a water user, `thermal.bmi.ThermalPlantBmi`** (design 0026; round P2 of Basin Ledger's power design). Its
+  generation is set from outside (`power_plant__electric_power`, the grid's dispatch). A new component; nothing existing changes.
+  - Steam (coal, gas, oil, nuclear), combined cycle, combustion turbine and engine plants, on once-through, tower, pond or dry cooling.
+  - Every step it closes an energy balance (fuel heat, HHV = electricity + sensible and latent heat to water + heat to air + stack) and a
+    water balance (withdrawal + gain = consumption + return + storage change). Tests tie them every step: latent heat = evaporation x
+    density x L(T) at the water's temperature (FAO-56), and sensible heat = the return's (and a pond's storage's) above the intake.
+  - The weather sets a tower's split between evaporation and warm air, by an air-side heat and mass balance: more evaporation on hot, dry
+    hours.
+  - Warm cooling water lowers the steam cycle's efficiency (0.45%/K nuclear, 0.25%/K fossil), so the plant burns more per MWh and rejects
+    more heat. At full fuel it makes less; that is reported as derating.
+  - Water limits power: a withdrawal or consumption cap, a share of the river, the pumps, a discharge temperature permit or a permitted rise
+    caps the heat the water takes. The output is solved on the energy balance, and the shortfall is reported as curtailment, apart from
+    derating. `power_plant__available_capacity_fraction` is for the grid's next window.
+  - With its efficiency term off, the once-through limit is van Vliet et al. 2012's Eq. 3b exactly (a test). Miara et al. 2017's
+    efficiency loss is there for comparison (`physics.miara_efficiency_loss`).
+  - It runs on the fleet's 2024 operating heat rates by prime mover and fuel (EIA-923; `docs/methods/heat_ledger/fleet_heat_rates.py`) and
+    its sourced physics. Nothing is solved to meet a published factor (Andrew, Dec 3: the balance wins). Its water per MWh at the design
+    point is reported beside tier 1's factors for all 24 cases (`physics.tier1_comparison`, `docs/methods/heat_ledger/tier1_comparison.csv`,
+    design 0026), and a test holds the table.
+  - A pond's volume carries in `get_state`/`set_state`. The CSDMS bmi-tester runs on it in CI (`tests/bmi/thermal.yaml`).
+- `docs/methods/heat_ledger/campus_tie.py`: the same latent heat and electricity ties run on the existing campus cooling models (results in
+  design 0026).
+- **`LakeCoolingBmi` books its forced evaporation once** (Andrew, Dec 3: nothing is ever double counted). The return was the whole withdrawal
+  at the full rise with the forced evaporation reported beside it, so a heat ledger reading both counted the evaporated heat twice (136-164%
+  of the electricity). Now consumption is the forced evaporation, the return is the withdrawal less it, and
+  `data_center_cooling_water__return_temperature_rise` is the rise that leaves the heat less the latent heat. New outputs:
+  `data_center_cooling_water__consumption_volume_flux`, `data_center_cooling_water__outfall_temperature_rise` (the exchangers' rise, what a
+  permit reads), `water_user__heat_power`, `water_user__sensible_heat_to_water_power` and `water_user__latent_heat_to_water_power` (at
+  L(T_lake), FAO-56). A test holds withdrawal = consumption + return and sensible + latent = the campus's heat. The withdrawal and the
+  forced evaporation don't change; no Water Ledger estimate reads the component's return.
+- `heat_rejection.latent_heat(t)`: L(T) from FAO-56, shared by the heat accounting (the water models keep their constants).
+- **The campus's heat equation closes** (Andrew, Dec 3; design 0026). `datacenter.physics.heat_accounting` books each hour as electricity =
+  latent + sensible heat to water + heat to air, the air's term carrying the heat rejection fans' heat and less the heat outside air brings in
+  (either sign); latent heat is the evaporation at L(T) of its water, so freezing hours tie. `hourly_heat_parts` gives the fans' and outside
+  air's heat by name, and `hourly_limited` returns them. `CoolingWaterBmi` adds the five heat outputs and an input for the makeup water's
+  temperature (default 15 C [A]). No water number and no electricity number changes (a test holds them to the bit).
+
+- **Model 1.18: tier 1's power plant water on the thermal plant's balance** (Andrew, Dec 4: decision 6 (a) of design 0026; methods log,
+  Dec 4, has every state's before and after). Numbers change: national plant consumption −4.1%; the snapshot states' mixes consumed AZ −6%,
+  GA −15%, IL +2%, IN −14%, MI +10%, MN −32%, NY +16%, OH −11%, PA −4%, TX −6%, VA +6%, WI +19%, withdrawal under 1%; coal and nuclear
+  options −16 to −19% on towers, +48 to +64% once-through. Built, not released.
+  - `docs/methods/power_water/states.py`: a `cons>heat` flag on tower and once-through plants that report more consumption than their
+    condenser heat can evaporate at their own 2024 heat rate (57 plants), also on the 2022 and 2023 years (`reconcile.py`); `factor()`
+    gives the balance's design-point values for coal, gas steam, nuclear and combined cycles on towers, once-through and dry cooling, and
+    Macknick et al.'s medians for ponds, biomass and solar thermal. `combine.py` (non-reporters) and `fuels.py` (the options, whose ranges
+    widen Macknick's to take in the balance [A]) use it. The package tables `state_power_water_2024.csv`, `state_fuel_water_2024.csv`
+    and `ba_fuel_water_2024.csv` are rebuilt; `balance_before_after.py` compares them with any commit's.
+  - `thermal.physics`: `heat_limit(p)`, the most consumption a plant's heat can evaporate; `design_water` adds `plant_only`;
+    `MACKNICK` (Tables 2 and 3: minimum, median, maximum) and `reference_check()`, the balance beside Macknick's range, like for like.
+    `docs/methods/heat_ledger/reference_check.py` writes it with a reason for every value outside the range, and for every state's
+    options; tests fail on a value outside with no reason and hold that Macknick's table feeds no number.
+  - `MODEL_VERSION` 1.18 (`MODELS`: data center, battery and supply, snapshots rebuilt; `era5.RUN_MODEL`): the cell runs carry each
+    balancing authority's grid water from the hourly table.
+  - The notes that said "Macknick factors" (the state mix, the coal and nuclear options, Michigan's mix, the briefs) say what fills now,
+    and cite USGS 2013 beside Macknick et al.
+  - Martin (FL) is listed for a water body review (`cooling_water_bodies.csv`, class `review`, not applied): a cooling pond beside its
+    tower.
 
 ## 3.29.0 (Nov 26, 2026; model 1.17)
 

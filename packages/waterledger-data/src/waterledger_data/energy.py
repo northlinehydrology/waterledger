@@ -85,8 +85,10 @@ COOLING_WORDS = (("once", "once-through"), ("tower", "towers"), ("pond", "coolin
 
 
 def fuel_options(state, name):
-    """A state's coal and nuclear plants as power options, for each it has: Macknick et al. 2012 factors for how they are cooled (EIA-860, by water body), weighted by
-    their 2024 generation (docs/methods/power_water/fuels.py). {"coal": factors, "nuclear": factors}, without a fuel the state did not generate with in 2024."""
+    """A state's coal and nuclear plants as power options, for each it has: factors for how they are cooled (EIA-860, by water body), weighted by
+    their 2024 generation (docs/methods/power_water/fuels.py). From Dec 4, 2026 the factors are the thermal plant's energy balance on the fleet's
+    2024 heat rates for towers, once-through and dry cooling, and Macknick et al. 2012 medians for cooling reservoirs (design 0026); the ranges
+    are Macknick's, widened to take in the balance [A]. Macknick et al. was the source for all of them before. {"coal": factors, "nuclear": factors}, without a fuel the state did not generate with in 2024."""
     out = {}
     for r in csv.DictReader(open(FUEL_TABLE, encoding="utf-8")):
         if r["state"] != state:
@@ -96,8 +98,9 @@ def fuel_options(state, name):
         how = ", ".join(f"{round(100 * float(r['share_' + k]))}% {w}" for k, w in COOLING_WORDS if round(100 * float(r["share_" + k])))
         out[r["fuel"]] = {"label": f"{name}'s {fuel} plants", "gal_mwh": g("consumed_gal_mwh"), "lo": g("consumed_lo"), "hi": g("consumed_hi"),
                           "wd_gal_mwh": wd, "wd_lo": g("withdrawn_lo"), "wd_hi": g("withdrawn_hi"), **withdrawal_split(wd, wd * float(r["saline_share"])),
-                          "sources": ["macknick2012", "eia923_2024"],
-                          "note": f"Macknick factors for how {name}'s {fuel} plants are cooled, weighted by 2024 generation: {how}"}
+                          "sources": ["eia923_2024", "usgs2013", "macknick2012"],
+                          "note": f"A plant energy balance on the fleet's 2024 heat rates (Macknick factors for cooling reservoirs) for how {name}'s "
+                                  f"{fuel} plants are cooled, weighted by 2024 generation: {how}"}
     return out
 
 
@@ -128,7 +131,8 @@ def ba_fuel_water(ba):
 
 def state_power_water(state):
     """Water at power plants per kWh of electricity used in a state, 2024, from plant-reported data (EIA-923 cooling water and
-    EIA-860, flagged reports replaced by Macknick et al. 2012 medians, blended with the main balancing authority by the state's
+    EIA-860, flagged reports replaced by the factor for the plant's technology and cooling (from Dec 4, 2026 the thermal plant's energy balance
+    on the fleet's 2024 heat rates, design 0026; Macknick et al. 2012 medians for cooling reservoirs and biomass, and for every factor before), blended with the main balancing authority by the state's
     net import share, then updated with the 2022 plant reports and Siddik et al. 2024 on the same basis; docs/methods/power_water): {"consumed", "consumed_lo", "consumed_hi", "withdrawn", "withdrawn_lo",
     "withdrawn_hi" (L/kWh), "withdrawn_fresh", "withdrawn_saline" (L/kWh, adding to "withdrawn"; saline includes brackish), "main_ba", "import_share", "wind_share", "solar_share", "pv_share_of_wind_solar", "year"}, or None."""
     num = lambda v: float(v) if v not in ("", None) else None

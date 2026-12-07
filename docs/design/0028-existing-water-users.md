@@ -271,6 +271,12 @@ Every component built on the frame (section 3) takes `mode` [A: name]:
   - The factor for each period comes from a standalone run of the component on the study's weather before the
     coupled run [A]. That run is cheap: a year of a daily user is milliseconds.
   - The factor is reported each day, so a factor far from 1 flags a model or a record to look at.
+  - **For a town, the difference goes on outdoor water first** (Andrew, Dec 7). A model over the record comes off
+    outdoor down to zero; a record over the model goes on outdoor up to `outdoor_absorb_max` times the period's
+    modelled outdoor (1.0 [A]); any rest scales the classes alike, so a winter excess lands on indoor. Indoor use is
+    steady, and a month's departure is lawns and weather. Scaling every class alike put Round Rock's summer into the
+    sewer: its shed's July-August over January-February came out 1.33, against the plants' 1.00 (Little River, study
+    5d859f1).
   - Under a binding limit the coupled run takes less than the record, and says so.
 - **`free`:** the model alone. For scenarios, future climate, years with no record, and any user a scenario changes.
 
@@ -880,6 +886,12 @@ HRUs, as the land-application design already tests with a golf course on an inta
 **Alternative (Q7).** Give a large course its own turf HRU in SWAT+ with a decision table, as the farms have. That is
 better physics where the course is mapped as its own HRU, which at Dowagiac's HRU size most aren't [A].
 
+**The fit is each study's (Andrew, Dec 7).** S5's defaults (FAO-56's sandy loam over a 0.3 m root zone, cool-season
+Kc 0.95, a full refill, 0.75 efficiency) put on about 2.4 times what courses report: 1.94 acre-feet an irrigated acre
+against GCSAA's North Central median 0.77, mostly rain a 39 mm store can't hold. The package keeps FAO-56's defaults
+and carries no regional fit. A study fits the store, Kc, refill and efficiency (B8) to its courses' reported volumes,
+or to GCSAA's regional median where it has none, and runs a course with a reported volume in `constrained`.
+
 **Evidence:** EGLE's reported volumes (the courses and Dowagiac Union Schools' 1.5 million gallons); GCSAA's regional
 medians.
 
@@ -1132,8 +1144,8 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 | Session | Repository | Builds | Done when |
 |---|---|---|---|
 | S1. Frame and declared user (Dec 6, first) | waterledger | `waterledger_models.users`: `frame` with the modes, destinations, provenance and the mass ledger; `calendar`; `energy` at a fixed lift [A]; `DeclaredUserBmi`; the conformance test over every component, old and new; the merged lagoon given provenance and `mode` (no number changes); the record readers (Q10) | the conformance test passes in every mode; `replay` gives back its record; the Rappahannock's 38 reported users, replayed from the same series, give its ledger to the bit. **Built Dec 6 (a0bbf19, eb86497, 503e005, cb23f43, 63c95f0); all three met.** The conformance test passes in every mode (15 cases). A daily replay gives its record back to the bit. All 198 of t4_allusers_full's ReportedUsers (79 reported and estimated, 119 unreported homes; more than the 38 counted here), replayed by `DeclaredUserBmi` through Basin Ledger 0.19.0's `WaterUser` for 10,227 days, match ReportedUser and the run's `ledger.csv` (withdrawal, consumption, return, gain) to the bit. Open: CoolingWaterBmi's staff water above a limit; DELIVERED for B4; decision 11's versions and changelog |
-| S2. Basin Ledger (Dec 6-9) | basinledger | on branch `user-models` (from afbdb5b: B0's weather, the inflow role, the plant's outfall into a user, the ground return), then reference ET as an input; then, in the Rappahannock's order (homes and campuses first), B12, B3, B1, B13, B2, B11, B4, B8; then Little River's B16, B17 and B18; then B14 and tier 2's B6, B9, B7. Before any of it, `user-models` rebased onto 0.33.0 (it conflicts in config.py, driver.py, testing.py and the changelog) | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer |
-| S3. Homes, then towns (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `wells`; `HomeWellsBmi` first (the Rappahannock's calibration waits on it), at the industrial standard with its sensitivity and methods notes; then `SupplySystemBmi` with a campus inside its record | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; Little River's sewer returns against its plants' DMRs by sewershed (Jul-Aug over Jan-Feb: 1.003 Round Rock, 0.917 Hutto, 0.841 Taylor, 0.749 Thorndale), with TWDB's months held in `constrained`; a campus inside its city's record (Little River's five; the Rappahannock's); homes against USGS's county self-supply |
+| S2. Basin Ledger (Dec 6-9) | basinledger | on branch `user-models` (from afbdb5b: B0's weather, the inflow role, the plant's outfall into a user, the ground return), then reference ET as an input; then, in the Rappahannock's order (homes and campuses first), B12, B3, B1, B13, B2, B11, B4, B8; then Little River's B16, B17 and B18; then B14 and tier 2's B6, B9, B7. Before any of it, `user-models` rebased onto 0.33.0 (it conflicts in config.py, driver.py, testing.py and the changelog) | each with tests on the synthetic examples, every ledger pair closed; a town from S3 on the chain with a campus as its customer. **Built Dec 6-7 on `user-models` (8b1196c to a53f4b1, 18 commits; B0 4aa2bd8 and 68c6ea0, B16 1674903, B17 8a26bd4, B18 c9ac40f, B12 ca4f347, B3 3e6e683 and f89bb2c, B1 6083890, B7 bd9ba16 with a test on the real HomeWellsBmi, B13 d274ca5, B2 2055a46, B11 cfee8a8, B4 a65ddab, B8 206c107, B14 0e7b7ff, B6 2cbbdfe, B9 e018f95, B20 a53f4b1).** Full suite 1,284 passed, 12 skipped; synthetic examples only. Open: B3 with transport and in replays; SWAT+'s PET to users; per-well delivered arrays (B4); spread intakes and well transfers carrying mass; a reservoir's stage without LAK; B20 for a replay spread over a period. Tier 3 not built: B5, B10, B15, B19 |
+| S3. Homes, then towns (Dec 7-8, after S1's frame) | waterledger | `residential`, `outdoor`, `wells`; `HomeWellsBmi` first (the Rappahannock's calibration waits on it), at the industrial standard with its sensitivity and methods notes; then `SupplySystemBmi` with a campus inside its record | in `free`: Cassopolis's 1.98 maximum-day ratio, winter against summer (Shaffer 2009), the Dowagiac systems' EGLE volumes and three Rappahannock systems' DEQ months reported as skill; Little River's sewer returns against its plants' DMRs by sewershed (Jul-Aug over Jan-Feb: 1.003 Round Rock, 0.917 Hutto, 0.841 Taylor, 0.749 Thorndale), with TWDB's months held in `constrained`; a campus inside its city's record (Little River's five; the Rappahannock's); homes against USGS's county self-supply. **Built Dec 6-7 on `s3-towns-homes` (f37f5ac to 47e8093), towns first for Little River.** Skill in `free`: Little River's 10 systems against TWDB months, bias -0.24 to +0.33, monthly r 0.55-0.98; its sewersheds' Jul-Aug over Jan-Feb 1.07 / 1.11 / 1.06 / 1.06 against plants 1.00 / 0.92 / 0.84 / 0.75 (Taylor's and Thorndale's gap is inflow, B18 then B5); its five campuses inside their records to 9e-16 (`constrained`); Culpeper, New Baltimore and Bealeton against DEQ months, bias +0.06 to +0.17, r 0.43-0.77; Cassopolis's maximum-day ratio 1.88 against 1.98; summer outdoor share 24-28% against Shaffer's 16-20% (irrigated area and application ratio to calibrate); homes against USGS 2015 at 0.93-0.95 (Michigan), 0.84-0.86 (Virginia), 0.76-0.82 (Texas). Morris screens and methods notes in `docs/methods/users/`. Open: the Dowagiac systems' EGLE volumes and a campus inside Culpeper's record (no data reachable), the softener share (no source), real heads on the wells (the Rappahannock's calibration is the first check), B10, B15 |
 
 **Tier 2, the Dowagiac's types (Dec 8-9).**
 
@@ -1199,7 +1211,7 @@ it. Each session writes only its own files. Nothing is pushed, tagged or release
 6. **The standard treatment for existing users** (section 3): no designs, runner, stored runs or facility for now.
    Grid water comes through the grid component, from each user's electricity.
 7. **Golf courses:** a turf component on `land:`. A course large enough to be its own SWAT+ HRU may use a decision
-   table instead, the study's choice.
+   table instead, the study's choice. Its watering depth is fitted by each study, not by the package (Andrew, Dec 7; 4.7).
 8. **Lawns:** water on SWAT+'s urban HRUs by `land:`, so the town's urban land and its users meet. Counting it as
    consumed stays as a setting.
 9. **Manure:** stays in SWAT+'s management in this update. `HerdBmi` carries the herd's water. The CAFO manure route

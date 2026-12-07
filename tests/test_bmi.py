@@ -26,8 +26,8 @@ def test_information_and_variables(tmp_path):
     m = CoolingWaterBmi()
     m.initialize(write_config(tmp_path, design="towers", it_capacity_mw=100))
     assert m.get_component_name()
-    assert m.get_input_item_count() == len(m.get_input_var_names()) == len(INPUTS) == 9
-    assert m.get_output_item_count() == len(m.get_output_var_names()) == len(OUTPUTS) == 20
+    assert m.get_input_item_count() == len(m.get_input_var_names()) == len(INPUTS) == 10
+    assert m.get_output_item_count() == len(m.get_output_var_names()) == len(OUTPUTS) == 25
     for name in list(INPUTS) + list(OUTPUTS):
         assert m.get_var_grid(name) == 0
         assert m.get_var_type(name) == "float64"
@@ -364,3 +364,53 @@ def test_water_user_names_carry_the_same_values():
     o = _hour(_model("hybrid"), 30.0)
     for alias, name in B.ALIASES.items():
         assert o[alias] == o[name]
+
+
+@pytest.mark.parametrize("design", ["towers", "hybrid", "assist", "dry", "outside_air"])
+def test_the_campus_heat_closes_and_ties(design):
+    """Design 0026 (Andrew, Dec 3): electricity in = latent + sensible heat to water + heat to air, every hour, where heat to air carries the
+    heat rejection fans' heat and less the outside air's (either sign); latent heat is the evaporation at L(T) of the water where it
+    evaporates, freezing hours included; the water outputs are the model's, unchanged by the accounting."""
+    from waterledger_models import heat_rejection as hr
+    from waterledger_models.datacenter import physics as ph
+    m = CoolingWaterBmi()
+    m.initialize({"design": design, "it_capacity_mw": 100, "parameters": {"design_db": 33.0}})
+    p = m._params
+    seen = set()
+    for t, rh_, limit in ((-15, 70, np.inf), (-2, 90, np.inf), (10, 50, np.inf), (22, 60, np.inf), (35, 30, np.inf), (38, 20, 0.05), (30, 80, 0.02)):
+        m.set_value(TEMP, np.array([float(t)]))
+        m.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", np.array([float(rh_)]))
+        m.set_value("water_user_water__withdrawal_volume_flux_limit", np.array([limit]))
+        m.update()
+        o = {k: m.get_value(k, np.empty(1))[0] for k in m.get_output_var_names()}
+        elec = o["data_center__electric_power"]
+        parts = o["water_user__latent_heat_to_water_power"] + o["water_user__sensible_heat_to_water_power"] + o["water_user__heat_to_air_power"]
+        assert elec == pytest.approx(parts, rel=1e-12)
+        if design != "outside_air":
+            assert o["data_center__fan_heat_power"] > 0
+        seen.add(np.sign(o["data_center__outside_air_heat_power"]))
+        # latent heat ties to the cooling's evaporation at L(T) of its water (staff water evaporates nowhere near the tower)
+        twb = o["atmosphere_bottom_air__wet_bulb_temperature"]
+        lim = ph.hourly_limited(np.array([float(t)]), np.array([twb]), design, p, np.inf if limit == np.inf else 1e9, np.array([float(rh_)]))
+        if limit == np.inf:
+            evap_m3s = lim["evap"][0] * 100 * 1000 * p["utilization"] / 3600 / ph.GAL_M3
+            assert o["water_user__latent_heat_to_water_power"] == pytest.approx(
+                evap_m3s * 1000 * hr.latent_heat(ph.evaporation_temperature(twb, design, p)) / 1e6, rel=1e-6, abs=1e-12)   # KG_GAL is 3.78541
+    if design != "outside_air":
+        assert seen >= {-1.0, 1.0}          # the outside air brings heat in on hot hours and takes it out on cold ones
+
+
+def test_the_heat_accounting_moves_no_water():
+    """The new outputs are accounting: the water and the electricity are hourly_limited's, exactly as before."""
+    from waterledger_models.datacenter import physics as ph
+    p = {**ph.with_plant(ph.central_parameters()), "design_db": 33.0}
+    tdb = np.linspace(-20, 40, 61)
+    rh_ = np.full_like(tdb, 55.0)
+    twb = ph.wet_bulb(tdb, rh_)
+    for design in ph.DESIGNS:
+        power, heat = ph.hourly_heat_power(tdb, twb, design, p, rh_)
+        w, c, r = ph.hourly_rates(tdb, twb, design, p, rh_)
+        o = ph.hourly_limited(tdb, twb, design, p, np.inf, rh_)
+        assert np.array_equal(o["power"], power) and np.array_equal(o["heat"], heat)
+        assert np.array_equal(o["withdrawn"], w) and np.array_equal(o["consumed"], c) and np.array_equal(o["returned"], r)
+        assert np.allclose(o["power"] + o["outside_air"], o["removed"] + o["fans"], rtol=0, atol=1e-12)
