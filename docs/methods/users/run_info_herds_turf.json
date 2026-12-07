@@ -1,0 +1,16 @@
+{
+ "seed": 20261207,
+ "r": 60,
+ "levels": 4,
+ "herds_weather": "Rappahannock sta070, 2010-2019",
+ "turf_weather": "Dowagiac gridMET, the cell nearest Cass County's centre, 2009-2024",
+ "herds": {
+  "runs": 780,
+  "k": 12
+ },
+ "turf": {
+  "runs": 480,
+  "k": 7
+ },
+ "seconds": 93.9
+}
