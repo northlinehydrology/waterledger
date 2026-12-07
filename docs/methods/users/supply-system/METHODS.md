@@ -52,10 +52,14 @@ Ledger sets the study's station weather on every user (B0); standalone, a script
 
    Every class is scaled alike to reach the target.
 4. **Customers inside the record** (`customers_in_record`, a campus on city water). Each day the chain sets the
-   customers' withdrawal and return as inputs. Their consumption x k comes off outdoor and pool first, spilling to
-   indoor; their return x k off indoor and commercial [A: the campus's water is taken off the classes in delivered
-   water]. The town's own production plus the customers' is then the record, so nothing is counted twice (Andrew's
-   standing rule for campuses inside a utility's total). What could not be covered is reported.
+   customers' withdrawal and return as inputs. Their water is delivered water: their consumption comes off outdoor
+   and pool first, spilling to indoor, and their return off indoor and commercial [A: which classes]. At the plant
+   their water is their withdrawal over k, the town's losses on it included, the same grossing Basin Ledger's chain
+   applies to a tap user (the loss share, `water_user_loss_water__volume_flux` over the withdrawal, is 1 - k). So the
+   town's own production plus the customers' withdrawal over k is the record every day, and nothing is counted twice
+   (Andrew's standing rule for campuses inside a utility's total). What could not be covered is reported. (Until
+   f4526f7 the campus's delivered water came off the record without its losses, so the town ran over the record by
+   them: 2,826 m3 at Hutto in August 2025, found by Little River on Basin Ledger 28e8fad.)
 5. **A restriction** (input fraction) cuts outdoor only; pools are kept [A]. **A limit** on production cuts outdoor,
    then pools, then commercial, then indoor [A], each cut reported as that class's unmet demand (in delivered water;
    the total unmet in production is the classes' over k).
@@ -121,9 +125,11 @@ B18 (infiltration by month), then B5. The bias is partly the stand-in's sewered 
 delivered water [A].
 
 **Little River's five campuses inside their cities' records** (`constrained`, 324 months). Switch and Sabey on Round
-Rock, Skybox Hutto 2 on Hutto, Skybox Austin I and 19025 N Heatherwilde on Pflugerville. Own production plus the
-campuses' equals TWDB's record to 8.9e-16, 6.7e-16 and 7.8e-16 (relative). The campuses are 0.22%, 1.6% and 0.8% of
-2025's water. Pflugerville's sewered share is the median of the fitted ones, 0.6158 [A].
+Rock, Skybox Hutto 2 on Hutto, Skybox Austin I and 19025 N Heatherwilde on Pflugerville. The town's own production plus
+the campuses' production (their delivered water grossed by the town's loss share, as the chain asks it) equals TWDB's
+record to 8.9e-16, 6.7e-16 and 7.8e-16 (relative, worst month). The campuses are 0.27%, 1.9% and 0.96% of 2025's
+production; 0.22%, 1.6% and 0.80% as delivered water. Pflugerville's sewered share is the median of the fitted ones,
+0.6158 [A].
 
 **Rappahannock, Virginia, 1999-2025** (`skill_virginia_michigan.py`). DEQ's monthly withdrawals; SDWIS's people; the
 study's AORC forcing stations. New Baltimore Regional replaces Warrenton Service Area, whose DEQ record (234 m3 a day)

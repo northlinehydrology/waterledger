@@ -18,7 +18,8 @@ Each system runs `free` over 1999-2025 (the skill: nothing fitted to the summers
 Written next to this file:
     little_river_systems.csv      production against each system's TWDB record: bias, monthly r, Jul-Aug over Jan-Feb
     little_river_sewersheds.csv   sewer returns (with the campuses') against the plants' DMR flows by sewershed
-    little_river_campuses.csv     constrained with the campuses inside their cities' records: own + campuses = record
+    little_river_campuses.csv     constrained with the campuses inside their cities' records: own + campuses = record, the
+                                  campuses' water grossed by the town's loss share (their production, as the chain asks it)
 """
 import datetime as dt
 import math
@@ -30,7 +31,7 @@ import pandas as pd
 
 from waterledger_data import records
 from waterledger_models.users import frame, outdoor
-from waterledger_models.users.supply_system import CUSTOMER_R, CUSTOMER_W, SupplySystemBmi, drive_day, standalone_totals
+from waterledger_models.users.supply_system import CUSTOMER_R, CUSTOMER_W, LOSS, SupplySystemBmi, drive_day, standalone_totals
 
 HERE = Path(__file__).resolve().parent
 STUDY = Path(sys.argv[1] if len(sys.argv) > 1 else "/Users/andrew/repos/little-river-basin-study")
@@ -117,8 +118,8 @@ def config(name, sysinfo, pop, own, lat, elev):
 def run(cfg, weather, campus=None):
     m = SupplySystemBmi()
     m.initialize(cfg)
-    names = [frame.WITHDRAWAL, frame.RETURN_TO.format("sewer")]
-    out = np.zeros((DAYS, 2))
+    names = [frame.WITHDRAWAL, frame.RETURN_TO.format("sewer"), LOSS]
+    out = np.zeros((DAYS, 3))
     ptr = [m.get_value_ptr(n) for n in names]
     for i in range(DAYS):
         d = START + dt.timedelta(days=i)
@@ -129,7 +130,7 @@ def run(cfg, weather, campus=None):
         m.update()
         out[i] = [p[0] * DAY for p in ptr]
     idx = pd.to_datetime([START + dt.timedelta(days=i) for i in range(DAYS)])
-    return pd.DataFrame(out, index=idx, columns=["production", "sewer"])
+    return pd.DataFrame(out, index=idx, columns=["production", "sewer", "loss"])
 
 
 def campus_daily(names):
@@ -207,15 +208,20 @@ def main():
         totals = standalone_totals({**cfg, "record": rec}, weather)
         c = campus_daily(dcs)
         o = run({**cfg, "mode": "constrained", "record": rec, "model_totals": totals, "customers_in_record": True}, weather, c)
+        # the campuses' water at the plant: their delivered water grossed by the day's loss share (LOSS over the
+        # production), as Basin Ledger's chain asks a tap user's water
+        o["campus_production"] = c.withdrawal_m3.to_numpy() / (1.0 - o.loss / o.production)
         mon = o.resample("MS").sum()
         mon.index = mon.index.strftime("%Y-%m")
         cm = c.resample("MS").sum()
         cm.index = cm.index.strftime("%Y-%m")
         r = pd.Series(rec).reindex(mon.index)
         ok = r.notna() & (r > 0)
-        err = ((mon.production + cm.withdrawal_m3)[ok] / r[ok] - 1.0).abs()
+        err = ((mon.production + mon.campus_production)[ok] / r[ok] - 1.0).abs()
+        y25 = mon.index.str.startswith("2025")
         camp_rows.append({"city": name, "campuses": ";".join(dcs), "months": int(ok.sum()), "max_rel_error_own_plus_campuses": float(err.max()),
-                          "campus_share_2025": float(cm.withdrawal_m3[cm.index.str.startswith("2025")].sum() / r[r.index.str.startswith("2025")].sum())})
+                          "campus_share_2025": float(mon.campus_production[y25].sum() / r[y25].sum()),
+                          "campus_delivered_share_2025": float(cm.withdrawal_m3[cm.index.str.startswith("2025")].sum() / r[r.index.str.startswith("2025")].sum())})
         print(camp_rows[-1])
     pd.DataFrame(camp_rows).to_csv(HERE / "little_river_campuses.csv", index=False)
 
