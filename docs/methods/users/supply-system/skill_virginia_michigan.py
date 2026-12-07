@@ -3,16 +3,16 @@ maximum-day ratio (design 0028, S3's done-when). Each study's files are read onl
 
     uv run python docs/methods/users/supply-system/skill_virginia_michigan.py
 
-**Rappahannock** (virginia-basin-study): DEQ's monthly withdrawals (rappahannock/sources/data/deq_withdrawals_monthly.csv,
-waterledger_data.records.virginia_deq), the study's forcing as SWAT+ station files (rappahannock/forcing/swatplus/weather,
-AORC v1.1 corrected to GHCN-Daily), 1999-2025. Three town systems: Culpeper, New Baltimore and Bealeton (Fauquier County WSA's Warrenton Service Area reports only
+**Rappahannock** (virginia-basin-study): DEQ's monthly withdrawals (the methods inputs' public set's
+va-deq/deq_withdrawals_monthly.csv, waterledger_data.records.virginia_deq), the study's forcing as SWAT+ station files (its
+own set's forcing/swatplus/weather, AORC v1.1 corrected to GHCN-Daily), 1999-2025, each read through waterledger_data.methods. Three town systems: Culpeper, New Baltimore and Bealeton (Fauquier County WSA's Warrenton Service Area reports only
 a few wells, 234 m3 a day against 11,801 people, so it is left out). People and
 households: SDWIS's population served and connections (waterledger_data.supply, EPA's service areas), held over the
 years [A]; commercial: each year's January-February daily rate left after residential indoor (design 0028, 4.2), the
 standalone fit; cool-season turf and the default watering season.
 
-**Cassopolis** (dowagiac-basin-study's Basinworks gridMET pack: tmmx, tmmn, pr and gridMET's ETo, the cell nearest the
-village [A]): 2017, SDWIS's 1,815 people and 842 connections as households [A]. Wightman (2019), the village's asset
+**Cassopolis** (dowagiac-basin-study's Basinworks gridMET pack, the public set's gridmet-dowagiac/: tmmx, tmmn, pr and
+gridMET's ETo, the cell nearest the village [A]): 2017, SDWIS's 1,815 people and 842 connections as households [A]. Wightman (2019), the village's asset
 management plan: 2017 average day 218,000 gallons, maximum day 431,000, a ratio of 1.98. The commercial base is set so
 the year's mean is the plan's average day (the only use of the plan's numbers in the run), so the skill is the
 maximum day from the weather.
@@ -20,21 +20,20 @@ maximum day from the weather.
 Written next to this file: virginia_systems.csv, cassopolis_2017.csv.
 """
 import datetime as dt
-import glob
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy.io import netcdf_file
 
-from waterledger_data import records
+from waterledger_data import methods, records
 from waterledger_data.supply import water_systems
 from waterledger_models.users import frame, outdoor
 from waterledger_models.users.supply_system import CLASS_FLOW, SupplySystemBmi, drive_day
 
 HERE = Path(__file__).resolve().parent
-VA = Path("/Users/andrew/repos/virginia-basin-study/rappahannock")
-GRIDMET = sorted(glob.glob("/Users/andrew/.cache/basinworks/packs/9c2fc36fe9e3a357/download-series-spatial/2026-12-03.2/forcing_gridmet"))[0]
+VA = "rappahannock"                         # the study's set (waterledger_data.methods.STUDIES)
+GRIDMET = "gridmet-dowagiac"                # in the public set
 DAY = 86400.0
 GAL = frame.GAL_M3
 SYSTEMS_VA = {   # DEQ facility: (SDWIS name, place centroid [A])
@@ -53,12 +52,12 @@ def season_ratio(monthly):
 
 
 def va_station(lat, lon):
-    st = pd.read_csv(VA / "forcing/swatplus/stations.csv")
+    st = pd.read_csv(methods.path("forcing/swatplus/stations.csv", study=VA))
     k = ((st.lat - lat) ** 2 + ((st.lon - lon) * np.cos(np.radians(lat))) ** 2).idxmin()
     sta, elev = st.station[k], float(st.elev_m[k])
 
     def read(ext, cols):
-        d = pd.read_csv(VA / "forcing/swatplus/weather" / f"{sta}.{ext}", sep=r"\s+", skiprows=3, header=None, names=["yr", "jd"] + cols)
+        d = pd.read_csv(methods.path(f"forcing/swatplus/weather/{sta}.{ext}", study=VA), sep=r"\s+", skiprows=3, header=None, names=["yr", "jd"] + cols)
         d.index = [dt.date(int(y), 1, 1) + dt.timedelta(days=int(j) - 1) for y, j in zip(d.yr, d.jd)]
         return d[cols]
     w = read("tmp", ["tmax", "tmin"]).join(read("hmd", ["rh"])).join(read("pcp", ["pcp"])).join(read("slr", ["srad"])).join(read("wnd", ["wind"]))
@@ -81,7 +80,7 @@ def run(cfg, weather, start, days):
 
 
 def virginia():
-    deq = records.virginia_deq(VA / "sources/data/deq_withdrawals_monthly.csv")
+    deq = records.virginia_deq(methods.path("va-deq/deq_withdrawals_monthly.csv"))
     sdwis = water_systems("VA")
     start, end = dt.date(1999, 1, 1), dt.date(2025, 12, 31)
     days = (end - start).days + 1
@@ -118,7 +117,7 @@ def virginia():
 
 
 def gridmet_cell(var, year, lat, lon):
-    f = netcdf_file(f"{GRIDMET}/{var}_{year}.nc", mmap=False)
+    f = netcdf_file(methods.path(f"{GRIDMET}/{var}_{year}.nc"), mmap=False)
     name = [k for k in f.variables if k not in ("day", "lat", "lon", "crs")][0]
     v = f.variables[name]
     la, lo = f.variables["lat"][:], f.variables["lon"][:]
