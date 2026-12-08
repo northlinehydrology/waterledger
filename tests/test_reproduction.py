@@ -14,7 +14,7 @@ import pytest
 from waterledger_models import MODEL_VERSION
 from waterledger_models.datacenter.ensemble import run_ensemble, summarize
 from waterledger_models.datacenter.physics import DRAWS, STAFF_PARAMETERS, sample_staff
-from waterledger_models.weather import fetch_open_meteo, from_open_meteo_json
+from waterledger_models.weather import fetch_open_meteo, from_open_meteo_json, local_standard_offset
 
 REF = json.loads((Path(__file__).parent / "data" / "water_ledger_west_michigan.json").read_text())
 PUBLISHED = 0.5e-5 + 1e-12          # published values are rounded to 5 decimal places
@@ -27,7 +27,7 @@ def weather():
     if path and os.path.exists(path):
         return from_open_meteo_json(path)
     if os.environ.get("WATERLEDGER_FETCH"):
-        return fetch_open_meteo(42.88, -85.52, cache=str(Path(__file__).parent / ".cache" / "west_michigan.json"))
+        return fetch_open_meteo(42.88, -85.52, cache=str(Path(__file__).parent / ".cache" / f"west_michigan_utc{local_standard_offset(-85.52):+d}.json"))
     pytest.skip("set WATERLEDGER_WEST_MICHIGAN_WEATHER or WATERLEDGER_FETCH=1 to run the reproduction test")
 
 
