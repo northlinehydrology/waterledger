@@ -8,6 +8,28 @@ Layer-by-layer notes for the national tier (places, water supply, wastewater, re
 [national-tier-notes.md](national-tier-notes.md); county water use sources are in [water-use-sources.md](water-use-sources.md).
 This log covers decisions that cut across layers, and points there for detail.
 
+## Dec 7, 2026: the hours are on the sun's clock (a correction to Nov 1's "local standard time")
+
+**What it is.** Since Nov 1 every hourly record (ERA5 cells, ISD stations, Open-Meteo points) is fetched in UTC and its hours labelled
+`round(lon / 15)` hours from UTC, and trimmed to whole days. The Nov 1 entry, the code and the design notes called that "local standard
+time", "the rule the station records already use". It is not: NOAA's Local Climatological Data keep the legal zone's standard time
+(Eastern for Grand Rapids, UTC-5), and `round(lon / 15)` is NASA POWER's "local solar time", the 15-degree band centred on the longitude:
+the mean sun to the nearest hour (within 30 minutes, plus the equation of time's quarter hour). The text now says local solar time.
+
+**Decided** (Andrew, Dec 7). Time matters only to get the physical world right: the weather, the sun, the atmosphere. Daylight time and
+legal zones don't enter. So the rule stays: the hours are real instants (the sun's position, ERA5's hour-mean radiation and the grid's
+EIA-930 hours are all worked on UTC), and the label only sets where hours are added up into days, near solar midnight. No number changes.
+
+**How much the day's cut matters.** West Michigan, 400 draws, the same weather at UTC-6 and UTC-5: average days, months and years
+identical; daily peaks under 1% (assist's record day -0.6%, hybrid's 1-in-10 day -0.4%, dry +0.3%, towers 0.04%). Midnight falls at
+night, when cooling water is low however the day is cut.
+
+**Coupled runs** (Basin Ledger 0.34, "The run's clock"). There a day is the calibration observations' day: USGS daily values are kept
+on the gage's local standard time, so a Michigan run's days are UTC-5. The components say since when they count: `get_time_units()` is
+"s since <date>T00:00:00" for one with a start_date, "s since <first hour><offset>" for the cooling component on its own forcing file
+(its clock from the file: UTC, or local solar time), and "s since <start>+00:00" for the grid component, so a framework can hold each
+to its own clock. A saved Open-Meteo file now records its offset (`utc_offset_seconds`), and one saved before reads it from its label.
+
 ## Dec 4, 2026: tier 1's power plant water on the thermal plant's balance, with Macknick et al. as a reference check (model 1.18; built, not released)
 
 **Decided** (Andrew, Dec 3-4). The mass and energy balance wins over published power plant water factors. Tier 1's grid component (design

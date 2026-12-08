@@ -241,7 +241,7 @@ model change. Towers and dry designs do not need either change.
 - Distances are from the Census internal point of each place. Large counties (unincorporated land) can be far from
   that point in every direction.
 - Gap filling (linear to 6 hours, then the station's month-hour mean) and the 85% rule are as published; stations near
-  the threshold carry more filled hours. Times are local standard time from longitude.
+  the threshold carry more filled hours. Times are local solar time from longitude.
 - The p50 of a 200-run Monte Carlo with a fixed seed. Station-to-station differences are single comparisons; no
   sampling error for them was estimated.
 - Assist averages are a few thousandths of an MGD per 100 MW, so their percentage differences are unstable.

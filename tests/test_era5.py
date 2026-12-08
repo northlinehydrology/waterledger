@@ -1,4 +1,4 @@
-"""The ERA5 path (design 0004): the land rule's cells, the raw cache, local standard time, parts, the per-cell results cache and
+"""The ERA5 path (design 0004): the land rule's cells, the raw cache, local solar time, parts, the per-cell results cache and
 the optional R2 step (a folder stands in for the bucket; wrangler is faked). Offline but for the `live` tests, which read a few cells
 from Open-Meteo's open copy of ERA5."""
 import csv, json, os, subprocess, sys
@@ -71,7 +71,7 @@ def test_a_cell_in_local_standard_time_is_whole_days_1995_2024(cache):
     times, t, rh = era5.hourly("41.50_-82.00")
     assert times[0] == "1995-01-01T00:00" and times[-1] == "2024-12-31T23:00" and len(times) == 262992
     utc, ut, _ = era5.series("41.50_-82.00")
-    assert t[0] == pytest.approx(ut[5])                            # 82 W: local standard time is UTC - 5 h
+    assert t[0] == pytest.approx(ut[5])                            # 82 W: local solar time is UTC - 5 h
     assert 1 <= min(rh) and max(rh) <= 100
 
 

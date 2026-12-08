@@ -66,7 +66,7 @@ def test_isd_hourly_leaves_out_poor_years_and_bad_hours(monkeypatch):
     raw = pd.DataFrame({"T": T, "Td": T - 10})
     raw = raw[~((raw.index.year == 2001) & (raw.index.day_of_year > 7))]     # 2001: a week observed
     monkeypatch.setattr(climate, "_isd_frame", lambda s, y: raw)
-    # lon 0: local standard time is UTC, so the hours are as written
+    # lon 0: local solar time is UTC, so the hours are as written
     got = climate.isd_hourly({"id": "1-2", "lat": 40.0, "lon": 0.0}, 2000, 2002, min_share=0.5, neighbors=lambda years: [])
     times, temps, rh, share, screen = got
     assert screen == {"years_left_out": [2001], "hours_removed": 1, "dew_points_removed": 0}
