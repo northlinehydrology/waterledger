@@ -1,6 +1,6 @@
 # 0029: Air from water users: emissions on every user, deposition into the basin, no dispersion yet
 
-Status: **proposed Dec 8, 2026, for Andrew's review; no code.** It picks up what 0008 (decision 3) and 0014 left open: "an air
+Status: **proposed Dec 8, 2026, for Andrew's review; amended the same day with his two points (stepped in the run; tier 1b, air limits as operating limits); no code.** It picks up what 0008 (decision 3) and 0014 left open: "an air
 quality model coupled through BMI may come later". Every number cites a source or is marked [A]; [S] is a secondary source
 not yet checked against the primary record.
 
@@ -58,16 +58,41 @@ and `formaldehyde` for engines. That last one is the hazardous air pollutant eng
 - **Context lines, never verdicts:** a user's tons a year sit beside the Title V major-source line (100 tpy, 40 CFR 70.2) and
   PSD's (250 tpy, 100 for listed categories). Those lines are lower in ozone nonattainment areas (as low as 25 tpy NOx in a
   severe area) [to verify the current Texas classifications]. They are context, not compliance findings.
-- **Which version changes:** new outputs only. No water number moves, so this is a package release, not a model version step.
+- **Which version changes:** with no air limit set (tier 1b), these are new outputs only and no water number moves, so this is a
+  package release, not a model version step. This is 0006's rule: with no limit set, nothing changes.
+- **Stepped in the run, not computed afterward** (Andrew, Dec 8). Emissions are an output, but their inputs come out of the
+  coupled feedback. On a hot, still day, a water limit cuts the towers, chillers draw more electricity, and engines or the
+  grid's peakers run harder, so the NOx lands on the days that make ozone. A component stepped in the run sees those hours as
+  the run makes them. Computing it afterward gives the same answer only if every input was stored at every step.
 
 Scale, for a sense of it only (all [A]): 2.6 GW of engines at a 70% capacity factor is about 16 TWh a year. With SCR at
 about 0.1 lb NOx/MWh, that's about 800 short tons of NOx a year. At JJJJ's 1.0 g/hp-hr without SCR (about 3 lb/MWh), it's
 about 24,000. At about 8,500 Btu/kWh, CO2 is about 7 Mt a year. A fuel cell plant of the same size would emit under 80 tons
 of NOx and about 5.5 Mt of CO2.
 
-### Tier 2: deposition into the basin (Basin Ledger), the link that comes back to water
+### Tier 1b: air limits as operating limits, the feedback that runs through operations
 
-This is the part in Andrew's field, and the only path by which air comes back into the water models. NOx becomes nitrate
+Andrew (Dec 8): the link back need not be physical. An estimate of the pollution can change how the plant runs, and that is
+the feedback loop. Design 0006 already works this way for water: a limit changes operation, and what the limit costs is
+reported (heat not removed). Air permits set limits of the same kind, and several of them land on water:
+
+| Limit | What it changes | Where it lands |
+|---|---|---|
+| Annual or rolling 12-month tons (NOx, CO, formaldehyde) on on-site generation | engines throttle back as the running total nears the cap | more grid draw (power plant water) or load shed |
+| Hourly lb/hr | caps output in the hours it is wanted most | the same, on peak hours |
+| Emergency engine hours (NSPS IIII and JJJJ, NESHAP ZZZZ: 100 hours a year for maintenance and testing, to verify) and testing restrictions on ozone action days | when generators can run, and how many hot-day assist hours (0008 part 4) are allowed | grid draw on hot days |
+| NOx control by water injection (0014's water-to-fuel ratio) | NOx traded for water, by choice | campus withdrawal and demineralization reject |
+| A cap on dissolved solids in circulating tower water, to limit drift PM | caps cycles of concentration | more blowdown and withdrawal, lower blowdown concentration (0006) |
+
+- **State, honestly kept.** A rolling 12-month total is state: it is carried from step to step and through a restart, unlike
+  0019's fuel cell age (a setting). It goes through `get_state`/`set_state` (0024).
+- **The operator's rule is a setting [A]:** throttle on-site output evenly as the cap nears, or run until the cap and stop.
+  The two give different summers, and the permit doesn't say which.
+- **With no limit set, nothing changes.**
+
+### Tier 2: deposition into the basin (Basin Ledger), the physical link back to water
+
+This is the part in Andrew's field, and the physical path by which air comes back into the water models. NOx becomes nitrate
 deposition, and SWAT+ already takes atmospheric nitrogen as an input (wet and dry NO3 and NH4). Ammonia slip from SCR adds NH3
 [A]. Drift solids land within a few hundred metres of the towers [A].
 
@@ -108,6 +133,8 @@ permit's modeling. Regional ozone (CAMx, TCEQ's SIP model) is out of scope.
 5. **Public pages:** emission tons beside the major-source lines, as context (also open in
    `northline/docs/design/water-ledger-tradeoffs.md`, item 5).
 6. **Fuel cells:** no more work past 0019; their row in tier 1 is the datasheet's.
+7. **Tier 1b:** which limits to build first. Proposed: the annual or rolling cap on on-site generation, and the circulating
+   dissolved solids cap on cycles, because both move water. Also, the operator's default rule as the cap nears.
 
 ## Sources
 
