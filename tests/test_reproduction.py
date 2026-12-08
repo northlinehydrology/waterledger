@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from waterledger_models import MODEL_VERSION
 from waterledger_models.datacenter.ensemble import run_ensemble, summarize
 from waterledger_models.datacenter.physics import DRAWS, STAFF_PARAMETERS, sample_staff
 from waterledger_models.weather import fetch_open_meteo, from_open_meteo_json
@@ -32,6 +33,11 @@ def weather():
 
 def ensemble(w, mw):
     return run_ensemble(w.time.values, w.air_temperature.values, w.relative_humidity.values, mw=mw, n=DRAWS, seed=7)
+
+
+def test_reference_is_at_the_model_version():
+    """The reference is rewritten with each model version (tests/reproduction_reference.py), so the nightly checks the model as released."""
+    assert REF["model_version"] == MODEL_VERSION, f"rerun tests/reproduction_reference.py: the reference is at model {REF['model_version']}, the package at {MODEL_VERSION}"
 
 
 def test_staff_draws_match_water_ledger():
