@@ -220,6 +220,56 @@ def test_upload_sends_the_manifest_last(env):
     assert ("waterledger-data", f"methods/{DATE}/siddik2024/table.csv", "text/csv") in sent
 
 
+def _pending_spec(src):
+    spec = _spec(src)
+    spec["files"][0]["pending"] = "too big for wrangler; goes up later"
+    return spec
+
+
+def test_a_pending_file_is_in_the_manifest_but_not_uploaded(env):
+    sets, plan = methods.build(_pending_spec(env / "src"))
+    e = sets["public"]["files"]["siddik2024/table.csv"]
+    assert e["pending"] == "too big for wrangler; goes up later" and len(e["sha256"]) == 64
+    assert sets["public"]["sources"]["siddik2024/table.csv"]["pending"] == e["pending"]
+    sent = []
+
+    class Store:
+        def publish(self, key, path, content_type, cache_control=None):
+            sent.append(key)
+    methods.upload(sets, plan, methods.write(sets, str(env / "out")), {m["bucket"]: Store() for m in sets.values()})
+    assert f"methods/{DATE}/siddik2024/table.csv" not in sent
+    assert f"methods/{DATE}/gridmet-dowagiac/pr_2015.nc" in sent and sent.count(f"methods/{DATE}/manifest.json") == 2
+    assert any("pending, not uploaded" in line for line in methods.summary(sets, plan))
+
+
+def test_reading_a_pending_file_says_so_unless_a_copy_is_held(env, monkeypatch):
+    sets, plan = methods.build(_pending_spec(env / "src"))
+    methods.stage(sets, plan, str(env / "r2"))
+    os.remove(env / "r2" / "waterledger-data" / "methods" / DATE / "siddik2024" / "table.csv")     # as on R2: not there
+    monkeypatch.setenv("WATERLEDGER_DATA_URL", (env / "r2" / "waterledger-data").as_uri())
+    with pytest.raises(methods.InputUnavailable, match="siddik2024/table.csv is not uploaded yet: too big for wrangler"):
+        methods.path("siddik2024/table.csv")
+    assert methods.path("gridmet-dowagiac/pr_2015.nc")                                            # the rest of the set reads
+    _write(env / "cache" / "methods" / "public" / DATE / "siddik2024" / "table.csv", b"ba,x\nPJM,1\n")
+    assert open(methods.path("siddik2024/table.csv"), "rb").read() == b"ba,x\nPJM,1\n"
+
+
+def test_a_missing_public_file_is_named(env, monkeypatch):
+    import io, urllib.error
+    sets, plan = methods.build(_spec(env / "src"))
+    methods.stage(sets, plan, str(env / "r2"))
+    monkeypatch.setenv("WATERLEDGER_DATA_URL", "https://data.example")
+    man = (env / "r2" / "waterledger-data" / "methods" / DATE / "manifest.json").read_bytes()
+
+    def get(url, part, timeout=300):
+        if url.endswith("manifest.json"):
+            return _write(part, man)
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO())
+    monkeypatch.setattr(methods, "_get", get)
+    with pytest.raises(methods.InputUnavailable, match=f"https://data.example has no methods/{DATE}/siddik2024/table.csv"):
+        methods.path("siddik2024/table.csv")
+
+
 def sets_files(sets, bucket):
     return next(m["files"] for m in sets.values() if m["bucket"] == bucket)
 

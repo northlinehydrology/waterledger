@@ -21,7 +21,7 @@ from, unless WATERLEDGER_METHODS_DATE names another; WATERLEDGER_DATA_URL moves 
 build(spec, roots) lists what a set would hold from the files on the machine that has them, and writes its manifests;
 `waterledger methods-inputs` shows that list, and only uploads when told to.
 """
-import datetime as dt, functools, glob, json, mimetypes, os, shutil, sys, urllib.request
+import datetime as dt, functools, glob, json, mimetypes, os, shutil, sys, urllib.error, urllib.request
 
 from waterledger_data import r2
 from waterledger_data.fetching import ChecksumMismatch, sha256, verified
@@ -76,7 +76,15 @@ def _fetcher(study, date):
     """fetch(name, part): writes the set's file `name` to `part`."""
     if study is None:
         url = (os.environ.get("WATERLEDGER_DATA_URL") or DATA_URL).rstrip("/")
-        return lambda name, part: _get(f"{url}/methods/{date}/{name}", part)
+
+        def get(name, part):
+            try:
+                _get(f"{url}/methods/{date}/{name}", part)
+            except urllib.error.HTTPError as e:
+                if e.code in (403, 404):
+                    raise InputUnavailable(f"{url} has no methods/{date}/{name} (HTTP {e.code})") from None
+                raise
+        return get
     s = store(study)
 
     def fetch(name, part):
@@ -112,8 +120,13 @@ def path(name, study=None, date=None):
     f = manifest(study, date)["files"].get(name)
     if f is None:
         raise InputUnavailable(f"the {_set(study)} methods set {date} has no {name}")
+
+    def fetch(part):
+        if f.get("pending"):                         # listed with its checksum, not uploaded yet: a copy already held still reads
+            raise InputUnavailable(f"the {_set(study)} methods set {date}'s {name} is not uploaded yet: {f['pending']}")
+        _fetcher(study, date)(name, part)
     try:
-        return verified(os.path.join(_folder(study, date), name), f["sha256"], lambda part: _fetcher(study, date)(name, part))
+        return verified(os.path.join(_folder(study, date), name), f["sha256"], fetch)
     except ChecksumMismatch as e:
         raise InputUnavailable(f"the {_set(study)} methods set {date}: {e}") from None
 
@@ -152,7 +165,7 @@ def _group_files(g, roots):
                   if os.path.isfile(p) and not p.endswith(".source.json"))
 
 
-SOURCE_KEYS = ("source", "url", "licence", "citation", "built_by", "read_by", "note")
+SOURCE_KEYS = ("source", "url", "licence", "citation", "built_by", "read_by", "note", "pending")
 
 
 def build(spec, roots=None, date=None):
@@ -185,6 +198,8 @@ def build(spec, roots=None, date=None):
             if name in m["files"]:
                 raise ValueError(f"{name} is listed twice in the {st} set")
             e = {"bytes": os.path.getsize(p), "sha256": sha256(p), "from": g["name"]}
+            if g.get("pending"):                                # in the manifest with its checksum, held back from the upload
+                e["pending"] = g["pending"]
             if g.get("provenance") == "source.json":            # a Basinworks pack's file: its own record of where it came from
                 rec = json.load(open(p + ".source.json", encoding="utf-8"))
                 if rec.get("sha256") and rec["sha256"] != e["sha256"]:
@@ -231,8 +246,11 @@ def stage(sets, plan, out):
 
 
 def upload(sets, plan, manifests, stores):
-    """Upload each file, then each set's manifest last (a reader sees a set only once it is whole). `stores` is {bucket: r2 store}."""
-    for _, bucket, key, p, _ in plan:
+    """Upload each file, then each set's manifest last (a reader sees a set only once it is whole). `stores` is {bucket: r2 store}.
+    A file marked pending is left out: it goes up later, and the manifest is rebuilt without its mark."""
+    for st, bucket, key, p, _ in plan:
+        if sets[st]["files"][key[len(sets[st]["prefix"]) + 1:]].get("pending"):
+            continue
         stores[bucket].publish(key, p, mimetypes.guess_type(key)[0] or "application/octet-stream", "public, max-age=31536000, immutable")
     for st, m in sets.items():
         stores[m["bucket"]].publish(f"{m['prefix']}/manifest.json", manifests[st], "application/json", "public, max-age=300")
@@ -247,6 +265,8 @@ def summary(sets, plan):
         for g in m["sources"]:
             gr = [r for r in rows if m["files"][r[2][len(m['prefix']) + 1:]]["from"] == g]
             out.append(f"    {g:<58} {len(gr):>5} files {_mb(sum(r[4] for r in gr)):>10}   {m['sources'][g].get('licence', '')[:60]}")
+            if m["sources"][g].get("pending"):
+                out.append(f"        pending, not uploaded: {m['sources'][g]['pending']}")
     out.append(f"in all: {len(plan)} files, {_mb(sum(r[4] for r in plan))}")
     return out
 

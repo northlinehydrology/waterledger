@@ -74,6 +74,7 @@ fetched = "2026-11-21"
 licence = "U.S. federal government work: not under copyright in the U.S. (17 U.S.C. 105)"
 citation = "USDA National Agricultural Statistics Service, Quick Stats, https://quickstats.nass.usda.gov/"
 read_by = ["docs/methods/users/herds/skill_lovelace_usgs_2015.py (with --extract)"]
+pending = "464 MB, over the 300 MiB that wrangler can put, so held back from the Dec 7, 2026 upload; it goes up through R2's S3 API (R2_* credentials), under this name and checksum. Until then skill_lovelace_usgs_2015.py --extract can't run from R2; the census_counts.csv it wrote is committed beside it"
 
 [[files]]
 set = "public"

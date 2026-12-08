@@ -27,6 +27,14 @@ credentials that can read its bucket, as `waterledger_data.r2` takes them: `R2_A
 The date the scripts read is `waterledger_data.methods.DATE`, the set the methods notes' numbers came from (2026-12-07).
 `WATERLEDGER_METHODS_DATE` reads another; a set, once uploaded, is not changed: new or changed files make a new date.
 
+**A file still to come.** A file marked `pending` in the spec is in its set's manifest, with its bytes and sha256, but
+is not uploaded; the reader says so by name rather than failing on a missing URL (a copy already in the cache still
+reads). When it goes up, under the same name and checksum, the mark comes off the spec and the manifest is rebuilt; no
+file changes. In the public set of 2026-12-07 one file is pending: `nass/qs.animals_products_20261121.txt.gz` (464 MB,
+over the 300 MiB that wrangler can put; it goes up through R2's S3 API). Until it is up,
+`users/herds/skill_lovelace_usgs_2015.py --extract` can't run from R2; without `--extract` the script reads the
+`census_counts.csv` committed beside it.
+
 **Adding a file.** List it in `tools/methods_inputs.toml` with its source, URL, fetch date, licence and citation (a raw
 public file goes to the public set only if its licence allows copying it; a study's file goes to its study's set), then:
 
