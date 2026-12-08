@@ -324,7 +324,19 @@ class ScalarPointBmi(Bmi):
         return self._end
 
     def get_time_units(self):
-        return "s"
+        """Seconds, and since when where the component has a calendar ("s since 2010-01-01T00:00:00", from its start_date): a
+        framework then holds its time 0 to its own clock. A clock stated with an offset from UTC ends in it ("+00:00")."""
+        t0 = self._time_origin()
+        return "s" if t0 is None else f"s since {t0}"
+
+    def _time_origin(self):
+        """Time 0 as ISO date and time, or None for a component with no calendar: a start_date (a dated record, shapes,
+        the sun's estimates) starts at its midnight."""
+        import datetime as dt
+        start = getattr(self, "_place", (None, None))[1]
+        if start is None and isinstance(getattr(self, "_start", None), dt.date):
+            start = self._start.isoformat()
+        return None if start is None else f"{str(start)[:10]}T00:00:00"
 
     def get_time_step(self):
         return self._dt
@@ -446,9 +458,12 @@ class CoolingWaterBmi(ScalarPointBmi):
         if unknown:
             raise ValueError(f"unknown parameters: {sorted(unknown)}")
         self._time = 0.0
+        self._forcing_origin = None
         if cfg.get("forcing"):
             w = from_open_meteo_json(cfg["forcing"])
             self._forcing = (w["air_temperature"].values, w["relative_humidity"].values)
+            off = w.attrs.get("utc_offset_h")
+            self._forcing_origin = str(w.time.values[0].astype("datetime64[s]")) + ("" if off is None else f"{off:+03d}:00")
             self._params.setdefault("design_db", model.design_dry_bulb(self._forcing[0]))
             self._end = float(cfg.get("end_time", len(self._forcing[0]) * self._dt))
         else:
@@ -461,6 +476,10 @@ class CoolingWaterBmi(ScalarPointBmi):
         self._values[LIMIT][0] = np.inf
         self._values["water_user_intake_water__temperature"][0] = model.INTAKE_C
         self._set.clear()
+
+    def _time_origin(self):
+        """With its own forcing file, time 0 is the file's first hour, on the file's clock (weather.from_open_meteo_json)."""
+        return self._forcing_origin
 
     def _load_forcing(self):
         i = min(int(self._time // self._dt), len(self._forcing[0]) - 1)

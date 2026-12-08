@@ -64,6 +64,10 @@ class GridWaterBmi(ScalarPointBmi):
             v[:] = 0.0
         self._set.clear()
 
+    def _time_origin(self):
+        """start, the UTC time of the first step."""
+        return f"{self._start}+00:00"
+
     def _compute(self):
         t = (self._start + np.timedelta64(int(self._time), "s")).astype("datetime64[h]")
         month = np.array([t.astype("datetime64[M]").astype(int) % 12])
