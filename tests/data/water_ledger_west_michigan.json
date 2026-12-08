@@ -8,7 +8,7 @@
 "lat": 42.88,
 "lon": -85.52
 },
-"weather": "Open-Meteo best match 1995-2024, local standard time, UTC-6",
+"weather": "Open-Meteo best match 1995-2024, local solar time, UTC-6",
 "note": "West Michigan's estimates per 100 MW of IT capacity (cooling water with loop top-ups; p10/p50/p90 over 400 runs, seed 7, and the central run), rounded to 5 decimal places as published, and the 400 staff water draws [core people, people per MW, gallons per person a day, share used up, maintenance base, maintenance per MW, maintenance share used up], seed 13, which Water Ledger adds at the campus's size.",
 "per_100mw": {
 "dry": {

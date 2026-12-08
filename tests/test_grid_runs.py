@@ -49,13 +49,13 @@ def test_hourly_factors_follow_the_hour():
 
 
 def test_local_hours_meet_the_grid_tables_utc_hours(monkeypatch):
-    """A BA whose water per MWh is its UTC hour of day: the cell's local standard hours (round(lon / 15) from UTC) read it back shifted."""
+    """A BA whose water per MWh is its UTC hour of day: the cell's local solar hours (round(lon / 15) from UTC) read it back shifted."""
     from waterledger_data import grid930
     hours = np.arange(np.datetime64("2019-01-01T00"), np.datetime64("2025-01-01T00"), np.timedelta64(1, "h"))
     hod = hours.astype(int) % 24
     monkeypatch.setattr(grid930, "intensity", lambda ba: {"hour": hours, "consumed": hod.astype(float), "withdrawn": 10.0 * hod,
                                                           "generation": np.full(len(hours), 1000.0)})
-    cid = "42.75_-85.50"                                      # 85.5 W: local standard time is UTC - 6 h
+    cid = "42.75_-85.50"                                      # 85.5 W: local solar time is UTC - 6 h
     local = (hours + np.timedelta64(-6, "h"))
     times = [str(x)[:16] for x in local.astype("datetime64[m]")]
     t = np.random.default_rng(1).normal(10, 8, len(hours))

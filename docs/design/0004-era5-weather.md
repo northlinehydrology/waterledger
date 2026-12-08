@@ -220,7 +220,7 @@ snapshot exactly (Findlay, every statistic). In short:
   - `fetch(cells)` reads the open copy (s3://openmeteo/data/copernicus_era5), every cell per file read, into the raw cache.
     The cache is `CACHE/era5/raw/<cell>/<fetch date>.npz` (float32, UTC, as fetched, about 0.85 MB a cell, about 1 GB for the four states), with a `.json`
     holding the request, the file's sha256, any missing hours, the licence and the attribution. Two cells took 24 s.
-  - `hourly(cell, correct=None)` gives local standard time by isd_hourly's rule, whole days 1995-2024, with RH by Magnus.
+  - `hourly(cell, correct=None)` gives local solar time by isd_hourly's rule, whole days 1995-2024, with RH by Magnus.
     A missing hour is an error.
   - **Source.** The open copy is what's built: the source of every check so far, with values to 0.05 C. CDS
     (section 1's build source) needs an ECMWF key, which Andrew creates. It isn't built and is a small addition when he
@@ -271,7 +271,7 @@ snapshot exactly (Findlay, every statistic). In short:
   the one `land_rule.py` here prototypes, tested against `cell_assignment.csv`.
 - `era5.fetch(cell, source="cds" | "s3")`: the cell's hourly 2 m temperature and dew point (and pressure from CDS),
   1995-2024, cached raw. `"s3"` is Open-Meteo's open copy, for anyone without a CDS key.
-- `era5.hourly(cell)`: `(times, temp_c, rh_pct)` in local standard time from longitude, the form `isd_hourly` and
+- `era5.hourly(cell)`: `(times, temp_c, rh_pct)` in local solar time from longitude, the form `isd_hourly` and
   `run_location` use, with RH by the stations' Magnus form.
 
 `waterledger` (building and reading):

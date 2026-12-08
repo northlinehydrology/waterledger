@@ -39,7 +39,7 @@ def lake_temperatures(lake):
 
 
 def place_weather(place):
-    """(times, temperature C, relative humidity %) at the place: Open-Meteo's best match, 1995-2024, local standard time."""
+    """(times, temperature C, relative humidity %) at the place: Open-Meteo's best match, 1995-2024, local solar time."""
     from waterledger_data.climate import hourly_weather
     return hourly_weather(place.lat, place.lon, "1995-01-01", "2024-12-31", f"place_{place.geoid}")
 
