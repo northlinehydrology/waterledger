@@ -176,6 +176,23 @@ with concentration only is minutes a year, but 3,000 receptors and 10 groups wit
 the basin grid is coarse away from the sources, and AERMOD runs once per scenario (branched at the decision hour), never
 inside calibration, where its deposition is a fixed input.
 
+### Gas supply: no free lunch for on-site power (Andrew, Dec 9)
+
+The point of this design is that putting gas engines, turbines or fuel cells on site is never modeled as a water win
+with nothing counted against it. The emitting unit is the on-site plant (and the backup diesels); the campus sets its
+load. Three things keep the comparison honest:
+
+- **The grid alternative carries its share.** In studies with pypsa-bmi, the NOx and CO2 charged to grid power come
+  from the plants the dispatch actually runs more or less because of the campus (marginal, plant by plant, at each
+  plant's eGRID rates [A]), not from a balancing-authority average. Plain Water Ledger runs, with no dispatch, use the
+  hourly EIA-930 mix × eGRID rates by fuel [A] as the fallback.
+- **On-site gas competes for gas.** The on-site plant is a generator in the power layer at the campus's bus (the Dec 5
+  three-layer decision), burning from the same supply as the grid's gas plants: PyPSA-USA's state-level gas carrier,
+  for supply limits [to check what PyPSA-USA's gas sector carries, and what pypsa-bmi exposes]. When supply binds on
+  a cold day, what is curtailed or redispatched instead, and its water and air, is the campus's externality.
+- **Upstream is counted.** Methane leakage and the water to produce the gas, per MMBtu by supply basin, as ranges [A],
+  on top of what leaves the stacks.
+
 ## What it's for
 
 - **0014 comparisons:** on-site engines, turbines and fuel cells against the grid, each with water, fuel, CO2 and NOx, so the
@@ -186,7 +203,8 @@ inside calibration, where its deposition is a fixed input.
 ## Decisions for Andrew
 
 1. **Tier 1 as proposed:** the species list, AP-42 factors with the NSPS limits as ceilings, and control as a setting.
-2. **Grid emissions:** CO2 and NOx from the hourly mix × eGRID rates by fuel [A], or CO2 only.
+2. **Grid emissions:** proposed Dec 9, after Andrew's no-free-lunch point: CO2 and NOx, from pypsa-bmi's dispatch
+   plant by plant in studies, and from the hourly mix × eGRID rates by fuel [A] in plain Water Ledger runs.
 3. **Tier 2:** bound with TDep first, and build the deposition link only if the bound says it matters.
 4. **Tier 3:** AERMOD stepped in the run through aermod-bmi, for concentrations as a control signal and deposition into the
    basin, built only for studies with an on-site combustion scenario or a large existing combustion user. Concentrations
@@ -203,6 +221,8 @@ inside calibration, where its deposition is a fixed input.
    study's convergence check.
 10. **One weather for AERMOD:** AERMET's onsite path fed from the study's forcing, or AERMOD on the nearest airport's record
     with the difference stated.
+11. **Upstream gas:** methane leakage and production water per MMBtu as [A] ranges (Andrew, Dec 9: count it, plus
+    the gas consumption externality through PyPSA); which sources set the ranges.
 
 ## Sources
 
