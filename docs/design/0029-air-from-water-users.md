@@ -219,7 +219,8 @@ on the fuel the plant reports each hour.
   (90%, "as high as 90 percent", p. 3.2-5 [A]). An oxidation catalyst cuts CO by 90% for 4-stroke lean burn (AP-42,
   p. 3.2-5). AP-42 gives no formaldehyde reduction for it, so formaldehyde is left uncontrolled, an upper bound.
   Methane slip (1.25 lb/MMBtu) is reported, because it is part of the free lunch.
-- **Fuel cells:** the vendor figures 0019 cites, labeled vendor [S].
+- **Fuel cells:** the vendor's data sheet figures per MWh (NOx < 0.01, CO < 0.10, VOC < 0.02 lb/MWh), labeled vendor [S]; 0019
+  cites the sheet for heat rate, not emissions, so these are still to check against it.
 - **ppm at 15% O2 to lb/MMBtu:** EPA Method 19's F-factor for natural gas (Fd 8,710 dscf/MMBtu, 40 CFR 60 App. A-7).
   It reproduces KKKKa's own conversions (5 ppm = 0.018 lb/MMBtu), which a test checks.
 - **Standards as context:** each output's standard (KKKKa by size and utilization, JJJJ) is reported beside it as
