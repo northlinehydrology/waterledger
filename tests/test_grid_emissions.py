@@ -61,7 +61,7 @@ def _synthetic(n=24 * 400, seed=3):
     return hours, inten, gen, temp
 
 
-def test_fit_gives_back_the_fit_hours_and_saves():
+def test_fit_gives_back_the_fit_hours_and_saves(tmp_path):
     hours, inten, gen, temp = _synthetic()
     t = grid.fit_emissions("X", hours, inten, gen, temp)
     month, hod, _ = grid.calendar(hours)
@@ -70,10 +70,9 @@ def test_fit_gives_back_the_fit_hours_and_saves():
         assert e[k].sum() == pytest.approx(np.sum(inten[k] * gen) * grid.LB_KG, rel=1e-9), k
     # gas follows load at 0.0001 a MW: the marginal CO2 is the slope of (share x 900 + (1 - share) x 300) x gen on gen
     assert np.nanmean(t.marginal["co2"]) == pytest.approx(600 * 0.0001 * 2 * 5000 + 600 * (0.3 - 0.5) + 300, rel=0.05)
-    path = os.path.join(os.environ.get("TMPDIR", "/tmp"), "grid_emissions_test.npz")
+    path = tmp_path / "table.npz"
     t.save(path)
     u = grid.EmissionTable.load(path)
-    os.remove(path)
     assert u.ba == "X" and u.years == t.years
     for k in grid.SPECIES:
         np.testing.assert_array_equal(u.average[k], t.average[k])
