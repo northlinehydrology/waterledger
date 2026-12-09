@@ -129,6 +129,23 @@ def ba_fuel_water(ba):
     return out
 
 
+BA_EMISSIONS_TABLE = os.path.join(os.path.dirname(__file__), "tables", "ba_fuel_emissions_2023.csv")
+EMISSION_SPECIES = ("co2", "nox", "so2", "ch4", "n2o")
+
+
+def ba_fuel_emissions(ba):
+    """Grid emissions per MWh by EIA-930 fuel class in a balancing authority: eGRID2023's annual output emission rates (design 0029,
+    tier 1, round 2; built by docs/methods/power_air/ba_fuel_emissions.py): {fuel: {species: lb/MWh}} for CO2, NOx, SO2, CH4 and
+    N2O. Coal, gas and oil are eGRID's rates for the class in the BA (the U.S. rate where the BA has none) [A], "other" the BA's
+    combustion rate and "unknown" its total rate [A], and the classes that burn nothing zero. The rates are annual. None for a BA
+    not in eGRID."""
+    with open(BA_EMISSIONS_TABLE, encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["ba"] == ba]
+    if not rows:
+        return None
+    return {r["fuel"]: {k: float(r[f"{k}_lb_mwh"]) for k in EMISSION_SPECIES} for r in rows}
+
+
 def state_power_water(state):
     """Water at power plants per kWh of electricity used in a state, 2024, from plant-reported data (EIA-923 cooling water and
     EIA-860, flagged reports replaced by the factor for the plant's technology and cooling (from Dec 4, 2026 the thermal plant's energy balance

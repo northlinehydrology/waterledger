@@ -4,6 +4,23 @@ Package changes (code). Changes to the numbers are listed by model version on th
 
 ## Unreleased
 
+waterledger-models, waterledger-data. **The grid's share of a user's air (design 0029, tier 1, round 2).** Without it, on-site gas
+is compared with a grid that looks emission-free. No water number moves: the water tables refit to the bit, and no estimate, snapshot
+or page changes.
+
+- **Rates:** `waterledger_data.energy.ba_fuel_emissions(ba)` gives CO2, NOx, SO2, CH4 and N2O per MWh by EIA-930 fuel class, from
+  eGRID2023's own rates by BA and fuel (a new table, `ba_fuel_emissions_2023.csv`, built by `docs/methods/power_air/`). EIA-930's
+  "other" takes eGRID's residual, so the classes add back to eGRID's total for each BA; where EIA-930's "other" is far larger than
+  eGRID's, the excess takes the BA's combustion rate [A].
+- **Hourly:** `grid930.emission_intensity(ba)` puts the rates on EIA-930's hourly mix, on the water's hours and screen.
+  `waterledger_models.grid.fit_emissions` fits an `EmissionTable`, average and marginal, like the water's, and `GridEmissionsBmi`
+  applies it to a user's electricity each step (`power_plant_<species>__emission_rate` and `__marginal_emission_rate`, kg s-1).
+- **Against eGRID, 2023:** the median BA is within 4.5% (CO2) and 5.0% (NOx) of eGRID's own rate. Where it isn't (DUK, BPAT, CISO,
+  PACW), EIA-930 classes or bounds the BA's generation differently (`docs/methods/power_air/README.md`).
+- **Shared:** `grid.fit` and `fit_emissions` share one fit (`grid._fit`), and `grid930.intensity` and `emission_intensity` one hour
+  screen (`grid930._own_hours`), which now also requires positive generation. That matters only where a BA's median generation is
+  negative (HGMA); its water table is unchanged, as are HST's.
+
 waterledger-models. **Air emissions from on-site gas plants (design 0029, tier 1, round 1)**, so on-site engines, turbines or fuel
 cells are never modeled as a water win with nothing counted against them. A new module, `waterledger_models.air`, and eight new
 outputs on `GasPlantBmi`, `water_user_<species>__emission_rate` in kg s-1: carbon dioxide, methane, nitrogen oxides (as NO2), carbon

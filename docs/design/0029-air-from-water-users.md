@@ -225,8 +225,17 @@ on the fuel the plant reports each hour.
   It reproduces KKKKa's own conversions (5 ppm = 0.018 lb/MMBtu), which a test checks.
 - **Standards as context:** each output's standard (KKKKa by size and utilization, JJJJ) is reported beside it as
   `air.standard(...)`, never applied.
-- **Later rounds:** backup diesel (AP-42 §3.4, NSPS IIII) on 0008's hours; the grid share (decision 2); upstream gas
-  (decision 11); cooling tower drift PM; `ThermalPlantBmi`.
+
+### Tier 1 as built: round 2, the grid's share (Dec 9)
+
+`GridEmissionsBmi`, beside `GridWaterBmi`: CO2, NOx, SO2, CH4 and N2O at the plants supplying a user's electricity, average and
+marginal, from EIA-930's hourly mix and eGRID2023's rates by BA and fuel class. EIA-930's "other" takes eGRID's residual, so the
+rates add back to eGRID's total for each BA. In 2023 the median BA comes within 5% of eGRID's own rate, and the gaps are mix
+differences (`docs/methods/power_air/README.md`). This is the plain Water Ledger path in decision 2. In studies, pypsa-bmi's
+dispatch, plant by plant, is the next step: Basin Ledger's grid slot already books CO2 by carrier.
+
+- **Later rounds:** backup diesel (AP-42 §3.4, NSPS IIII) on 0008's hours; NOx by carrier in Basin Ledger's grid slot (decision 2's
+  study path); upstream gas (decision 11); cooling tower drift PM; `ThermalPlantBmi`.
 
 ## Decisions for Andrew
 

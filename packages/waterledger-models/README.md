@@ -39,7 +39,9 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
 - `daily`: daily totals and their statistics (average, 1-in-10-year peak day, months, worst year), shared by every water user.
 - `grid`: water at the power plants supplying any user's hourly electricity, at grid level (design 0008): a balancing
   authority's table by month, UTC hour and the user's temperature, average and marginal, with `GridWaterBmi` (`[bmi]`);
-  `RunWater`, the plant water in any user's Monte Carlo, which the data center and battery runs both call.
+  `RunWater`, the plant water in any user's Monte Carlo, which the data center and battery runs both call. The same for the
+  plants' air (design 0029): `fit_emissions`, an `EmissionTable` of CO2, NOx, SO2, CH4 and N2O per MWh from EIA-930's mix and
+  eGRID's rates, and `GridEmissionsBmi`.
 - `datacenter.lake`: lake-source (once-through) cooling for a campus, on `once_through`.
 - `datacenter.ensemble`: vectorized ensembles as xarray, dask across locations (`[ensemble]`).
 - `datacenter.bmi`: `CoolingWaterBmi` and `LakeCoolingBmi`, CSDMS BMI 2.0 with CSDMS Standard Names (`[bmi]`), on the public
