@@ -4,6 +4,14 @@ Package changes (code). Changes to the numbers are listed by model version on th
 
 ## Unreleased
 
+waterledger-data. **Emission rates for a study's power network (design 0029, tier 1, round 3: the study path).**
+`waterledger_data.grid_rates` writes Basin Ledger's `[grid] emission_rates` (basinledger#85) for a network's generators from a new
+table of eGRID2023's combustion units (`egrid_units_2023.csv.gz`, built by `docs/methods/power_air/egrid_units.py`): CO2, NOx,
+SO2, CH4 and N2O per MWh of fuel, from the generator's own EIA plant where the network names it, else the units of its technology
+at its bus, its BA, the network's region or the U.S. Combined cycle and other gas units are rated apart, a blank eGRID source is
+unknown rather than zero, and each row says how it was matched. `python -m waterledger_data.grid_rates <network> <out.csv>` (needs
+PyPSA). No water number moves, and no estimate, snapshot or page changes.
+
 waterledger-models, waterledger-data. **The grid's share of a user's air (design 0029, tier 1, round 2).** Without it, on-site gas
 is compared with a grid that looks emission-free. No water number moves: the water tables refit to the bit, and no estimate, snapshot
 or page changes.

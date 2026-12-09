@@ -237,6 +237,17 @@ dispatch, plant by plant, is the next step: Basin Ledger's grid slot already boo
 - **Later rounds:** backup diesel (AP-42 §3.4, NSPS IIII) on 0008's hours; NOx by carrier in Basin Ledger's grid slot (decision 2's
   study path); upstream gas (decision 11); cooling tower drift PM; `ThermalPlantBmi`.
 
+### Tier 1 as built: round 3, the study path (Dec 9)
+
+Basin Ledger's grid slot books each generator's air by species (`[grid] emission_rates`, kg per MWh of fuel by generator or
+carrier, or a plant user's own; basinledger#85). `waterledger_data.grid_rates` writes that table for a study's network from
+eGRID2023's combustion units (`egrid_units_2023.csv.gz`: each unit's unadjusted heat input, NOx, SO2 and CO2, with CH4 and N2O
+from its plant). A generator takes its own plant's units where the network names the EIA plant; otherwise the units of its
+technology at its bus (a clustered network's generators stand for their bus's plants), then its BA, the network's region, the U.S.
+Combined cycle and the other gas units are rated apart: their 2023 NOx is 0.04 against 0.29 kg per MWh of fuel nationally. Fuel
+cells are out (eGRID gives them no emissions). `python -m waterledger_data.grid_rates <network> <out.csv>` runs it on a PyPSA
+network.
+
 ## Decisions for Andrew
 
 1. **Tier 1: settled Dec 9 (Andrew: "settle now and keep going"), with one change.** Species, factors by technology and
