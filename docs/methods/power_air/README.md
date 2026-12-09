@@ -12,6 +12,12 @@ is compared with a grid that carries its own emissions (Andrew, Dec 9, 2026: no 
   as the water (`grid930.intensity`). `waterledger_models.grid.fit_emissions` fits a table like the water's, average by
   month, UTC hour and temperature bin and marginal by month and bin. `GridEmissionsBmi` applies it to a user's
   electricity each step.
+- `egrid_units.py` builds `packages/waterledger-data/src/waterledger_data/tables/egrid_units_2023.csv.gz` (round 3, the
+  study path): every combustion unit in eGRID2023 with its unadjusted heat input, NOx, SO2 and CO2, its plant's CH4 and
+  N2O by heat input [A], its prime mover, fuel, BA and location, and where each figure comes from (measured, estimated, or
+  none given). 11,785 units at 3,490 plants; they add up to the plants' own totals within 0.2% (heat input +0.16%, NOx
+  -0.11%, SO2 and CO2 0.00%). `waterledger_data.grid_rates` turns it into Basin Ledger's `[grid] emission_rates` for a
+  study's network, generator by generator (plant, then bus, BA, region, U.S.).
 - `compare_egrid.py` writes `compare_egrid_2023.csv`: each BA's 2023 hourly result against eGRID's own BA rate.
 
 ## How close it comes
