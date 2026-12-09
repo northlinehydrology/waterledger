@@ -1,6 +1,6 @@
-# 0029: Air from water users: emissions on every user, deposition into the basin, no dispersion yet
+# 0029: Air from water users: emissions on every user, dispersion stepped with aermod-bmi, deposition into the basin
 
-Status: **proposed Dec 8, 2026, for Andrew's review; amended the same day with his two points (stepped in the run; tier 1b, air limits as operating limits); no code.** It picks up what 0008 (decision 3) and 0014 left open: "an air
+Status: **proposed Dec 8, 2026, for Andrew's review; amended the same day with his two points (stepped in the run; tier 1b, air limits as operating limits); amended Dec 9 for aermod-bmi 0.1.0 (tier 3 now proposed: AERMOD stepped hour by hour, concentrations as a control signal, deposition into the basin, and how the air balance closes); no code in this repo.** It picks up what 0008 (decision 3) and 0014 left open: "an air
 quality model coupled through BMI may come later". Every number cites a source or is marked [A]; [S] is a secondary source
 not yet checked against the primary record.
 
@@ -99,23 +99,82 @@ deposition, and SWAT+ already takes atmospheric nitrogen as an input (wet and dr
 1. **Bound it first, in every study that has an on-site gas scenario:** compare the campus's NOx-N a year to the basin's
    present total N deposition, from NADP's TDep grids, which are public and national. If the campus is a few percent or less
    of what already lands on the basin, the study says so and stops.
-2. **Only if the bound says it matters:** an `air:` link in Basin Ledger, like the `heat:` ledger. It sums the users' NOx-N and
-   NH3-N each day, and a near-field deposition fraction [A, a range] adds them to SWAT+'s atmospheric inputs in the run's copy.
-   This needs swatplus-bmi to take deposition as a settable input [to check: not confirmed that
-   it can today]. Every link conserves: what is not deposited in the basin is
-   reported as exported, not dropped.
+2. **Only if the bound says it matters:** an `air:` link in Basin Ledger, like the `heat:` ledger. It takes the users' NOx-N
+   and NH3-N each day and adds what lands in the basin to SWAT+'s atmospheric inputs in the run's copy. What lands comes
+   from tier 3's deposition where AERMOD is run, or from a near-field deposition fraction [A, a range] where it is not.
+   This needs swatplus-bmi to take deposition as a settable input. Checked Dec 9: it can't today. Its settable weather is
+   the six daily variables (precipitation, maximum and minimum temperature, radiation, humidity, wind); SWAT+ reads
+   atmospheric deposition from `atmo.cli`, and the exchange would need a setter for it. Every link conserves: what is not
+   deposited in the basin is reported as exported, not dropped.
 
-### Tier 3: dispersion: not proposed
+### Tier 3: dispersion, stepped in the run with aermod-bmi (proposed Dec 9)
 
-AERMOD is EPA's preferred model for this (40 CFR 51 Appendix W). It could be wrapped as a BMI component, but it would buy
-little:
-- concentrations don't feed back into the water, so the coupling would be one-way;
-- regulatory dispersion is outside Andrew's field, and a wrong contour would hurt the water numbers
-  (`northline/docs/design/what-reaches-you.md`, "Air is permit facts only");
-- TCEQ's new source review already requires the applicant's own dispersion modeling, which is public in the permit file.
+On Dec 8 this tier was not proposed, for three reasons: concentrations don't feed back, dispersion is outside Andrew's field,
+and the applicant's permit modeling is public. Two things changed:
 
-If a study needs concentrations: run AERMOD one-way on tier 1's hourly emissions with an air quality collaborator, or read the
-permit's modeling. Regional ozone (CAMx, TCEQ's SIP model) is out of scope.
+- **Concentrations are a control signal** (Andrew, Dec 8). Operating choices at the campus (engines or the grid or batteries,
+  cooling mode, load shifting, when generators are tested) can be made on modeled and ambient air, hour by hour. That is
+  feedback through operations, as in tier 1b, and it needs hourly concentrations at receptors, which only dispersion gives.
+- **The tool exists.** aermod-bmi 0.1.0 (github.com/northlinehydrology/aermod-bmi, Dec 9) runs EPA's AERMOD 26135 one hour
+  at a time through BMI: each source's emission rate and each stack's exit temperature and velocity in, the hour's
+  concentration and dry and wet deposition at every receptor out. Stepped through it, AERMOD writes output identical to
+  stock AERMOD's on all 46 of EPA's test cases that can be stepped. A paused run can be branched, so the hours before a
+  decision run once and each scenario goes on from there. Branching needs Linux or macOS.
+
+The third reason still holds for what is published: concentrations used inside a run are fine; concentrations, contours
+and anything that reads as a health or compliance finding stay off public pages (`northline/docs/design/what-reaches-you.md`).
+The applicant's permit modeling becomes the check on our setup, not a replacement for it.
+
+**How it couples.** One `AermodBmi` per study area, stepped hourly in Basin Ledger's run:
+
+| From | To | Variable |
+|---|---|---|
+| tier 1 emissions (`water_user__nox_emission_mass_flux` etc., kg s-1) | AERMOD sources | `source_pollutant__emission_rate` (g s-1), each hour |
+| the engine or turbine's load | stacks | `source_flue_gas__exit_temperature`, `source_flue_gas__exit_speed`: plume rise follows load |
+| AERMOD receptors at the fence line and in town | operating rules (tier 1b) | `air_pollutant__mass_concentration:<group>`, the hour's value |
+| AERMOD receptors on a grid over the basin | the `air:` link (tier 2) | `land_surface_pollutant__dry_deposition_mass_per_area`, `..._wet_...`, by HRU, summed to the day |
+
+AERMOD steps by the hour and SWAT+ by the day, so the `air:` link sums 24 hours of deposition before it hands a day to
+SWAT+. The control signal runs one hour behind: a rule that reads hour h's NO2 sets hour h+1's dispatch, as an operator
+reading a monitor would. Basin Ledger steps its components by the day today; an hourly component inside the day (24 AERMOD
+steps per SWAT+ step, with the users' hourly dispatch) is the driver change this needs [to check against the universal
+driver's time steps].
+
+**What AERMOD does not do, and what stands in:**
+
+- **No chemistry from NOx to nitric acid or nitrate.** Nitrate deposition comes from a second pollutant group, HNO3, at an
+  assumed conversion fraction [A, a range] with its own gas deposition parameters. That needs AERMOD's `ALPHA` flag.
+- **NO2 from NOx needs hourly ozone** (OLM, PVMRM or GRSM). AERMOD reads it from `OZONEFIL`, `O3VALUES` or `OZONEVAL`, and
+  GRSM also reads NOx background (`NOX_FILE`, `NOX_VALS`). These are not yet settable through the BMI (aermod-bmi's next
+  step), so for now the ozone record is fixed when the run starts. Source: the nearest AQS monitor's hourly ozone [A, its
+  distance stated].
+- **Range.** Appendix W applies AERMOD out to 50 km. A basin that reaches farther gets AERMOD's deposition inside 50 km of the
+  sources and the bound (tier 2, step 1) beyond it.
+- **One weather.** AERMOD reads AERMET's surface and profile files, not the study's forcing. To keep to one forcing per study,
+  AERMET's onsite path takes the study's wind, temperature, humidity, pressure, radiation and precipitation, with upper air
+  from the nearest radiosonde [to build and check]. Otherwise the study states that the air runs on a different weather
+  record.
+
+**How the air balance closes.** Per pollutant (as N for NOx) every step: emitted = deposited in the basin + leaving the basin.
+AERMOD keeps no mass ledger, so this is not a check AERMOD can fail by itself:
+
+- deposited in the basin is the receptor grid's deposition integrated over the basin's area (receptor cells weighted by
+  area, then by HRU);
+- leaving is the difference, emitted minus deposited, so it can't be negative and the balance closes by construction;
+- what can be tested is that the integrated deposition never exceeds what was emitted, hour by hour and in total, and that
+  it settles as the receptor grid is refined (a convergence check per study, its spacing stated).
+
+AERMOD's dry and wet plume depletion is standard whenever deposition is computed (`coset.f`: `NODRYDPLT` and `NOWETDPLT`
+turn it off), so the plume loses what it deposits. Area-source depletion (`AREADPLT`) is non-default and off. Tests state
+this rather than claim a conservation AERMOD doesn't make.
+
+**Compute.** AERMOD's cost grows with sources × receptors. Timed Dec 9 on the Mac (Apple silicon) through aermod-bmi: about
+12 µs per source-receptor-hour for concentration alone (EPA's aertest: 144 receptors, 96 hours), and up to about 200 µs with
+gas deposition (testgas: 46 receptors, only 6 hours, so start-up is in that figure). So 3,000 receptors and one stack group
+with concentration only is minutes a year, but 3,000 receptors and 10 groups with gas deposition is about 6 s an hour, about
+15 hours a year: as much as a calibration iteration's budget. Hundreds of engines go in as a few representative stacks [A],
+the basin grid is coarse away from the sources, and AERMOD runs once per scenario (branched at the decision hour), never
+inside calibration, where its deposition is a fixed input.
 
 ## What it's for
 
@@ -129,12 +188,21 @@ permit's modeling. Regional ozone (CAMx, TCEQ's SIP model) is out of scope.
 1. **Tier 1 as proposed:** the species list, AP-42 factors with the NSPS limits as ceilings, and control as a setting.
 2. **Grid emissions:** CO2 and NOx from the hourly mix × eGRID rates by fuel [A], or CO2 only.
 3. **Tier 2:** bound with TDep first, and build the deposition link only if the bound says it matters.
-4. **Tier 3:** no dispersion modeling; AERMOD one-way, with a collaborator, only if a study needs it.
+4. **Tier 3:** AERMOD stepped in the run through aermod-bmi, for concentrations as a control signal and deposition into the
+   basin, built only for studies with an on-site combustion scenario or a large existing combustion user. Concentrations
+   stay inside runs and private reports, never on public pages.
 5. **Public pages:** emission tons beside the major-source lines, as context (also open in
    `northline/docs/design/water-ledger-tradeoffs.md`, item 5).
 6. **Fuel cells:** no more work past 0019; their row in tier 1 is the datasheet's.
 7. **Tier 1b:** which limits to build first. Proposed: the annual or rolling cap on on-site generation, and the circulating
    dissolved solids cap on cycles, because both move water. Also, the operator's default rule as the cap nears.
+8. **The first control rule on concentrations:** proposed, on-site engines throttled to grid or batteries when the hour's
+   NO2 at the fence line passes a share of the 1-hour standard (100 ppb, 40 CFR 50.11) [A, the share], with the cost
+   reported as extra grid draw and its power plant water.
+9. **HNO3 conversion and receptor grid:** a conversion range for nitrate deposition [A], and the receptor spacing set by each
+   study's convergence check.
+10. **One weather for AERMOD:** AERMET's onsite path fed from the study's forcing, or AERMOD on the nearest airport's record
+    with the difference stated.
 
 ## Sources
 
@@ -143,6 +211,9 @@ permit's modeling. Regional ozone (CAMx, TCEQ's SIP model) is out of scope.
 - 40 CFR 60 Subparts IIII, JJJJ, KKKK; 40 CFR 70.2; 40 CFR 52.21; 40 CFR 98 Table C-1; 40 CFR 51 Appendix W.
 - U.S. EPA. eGRID (Emissions & Generation Resource Integrated Database). U.S. EIA. Form EIA-930.
 - NADP. Total Deposition (TDep) grids.
+- U.S. EPA (2004). AERMOD: Description of Model Formulation. EPA-454/R-03-004. U.S. EPA. User's Guide for the AMS/EPA
+  Regulatory Model (AERMOD), version 26135. 40 CFR 50.11 (NO2 standard).
+- aermod-bmi 0.1.0 (Dec 2026). github.com/northlinehydrology/aermod-bmi.
 - Reisman, J., and Frisbie, G. (2002). Calculating realistic PM10 emissions from cooling towers. Environmental Progress 21(2).
 - Cleanview (Dec 2026). Texas clears the way for OpenAI's 2.6 GW on-site gas power plant.
   https://newsletter.cleanview.co/p/texas-clears-the-way-for-openais [S]
