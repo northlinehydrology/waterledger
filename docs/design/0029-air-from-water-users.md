@@ -44,8 +44,8 @@ and `formaldehyde` for engines. That last one is the hazardous air pollutant eng
 | Source | How | Sources |
 |---|---|---|
 | CO2, any gas burner | fuel (HHV) × 53.06 kg/MMBtu, from the fuel's carbon. Exact, not a factor | 40 CFR 98 Table C-1 |
-| Gas turbines | factor by control (`dln`, `water injection`, `scr`) | AP-42 §3.1; NSPS KKKK limits as the ceiling |
-| Gas engines | factor by type (2-stroke lean, 4-stroke lean, 4-stroke rich) and control (`none`, `scr`, `oxcat`, `nscr`) | AP-42 §3.2; NSPS JJJJ limits as the ceiling |
+| Gas turbines | factor by control (`dln`, `water injection`, `scr`) | AP-42 §3.1; NSPS KKKKa limits as context |
+| Gas engines | factor by type (2-stroke lean, 4-stroke lean, 4-stroke rich) and control (`none`, `scr`, `oxcat`, `nscr`) | AP-42 §3.2; NSPS JJJJ (engine-out NOx as the build spec) |
 | Backup diesel | factor by EPA tier, on 0008's run hours | AP-42 §3.4; NSPS IIII |
 | Fuel cells | the vendor's datasheet figures, labeled vendor | 0019's datasheet |
 | Grid share | each hour: the user's electricity × the BA's mix × emission rates by fuel [A] | EIA-930 (mix); eGRID (rates by fuel and BA) |
@@ -54,7 +54,7 @@ and `formaldehyde` for engines. That last one is the hazardous air pollutant eng
 - **Balances (held by tests):** the carbon in the fuel equals the carbon in CO2 + CO + VOC
   every hour. Drift PM never exceeds the dissolved mass the drift carries, so 0006's split still closes.
 - **Settings, not samples, for control:** the control technology comes from the permit or proposal when known, and is stated
-  [A] when not. Factors within a control class are sampled between AP-42's value and the NSPS limit [A].
+  [A] when not. Factors are set by control class, each with its source, and overridable (the Nov 9 rule: set, not sampled).
 - **Context lines, never verdicts:** a user's tons a year sit beside the Title V major-source line (100 tpy, 40 CFR 70.2) and
   PSD's (250 tpy, 100 for listed categories). Those lines are lower in ozone nonattainment areas (as low as 25 tpy NOx in a
   severe area) [to verify the current Texas classifications]. They are context, not compliance findings.
@@ -203,11 +203,43 @@ load. Three things keep the comparison honest:
 - **The Little River study (Texas):** an on-site gas scenario for a Central Texas campus is now realistic, not hypothetical.
 - **Water Ledger:** tons beside the major-source lines, as context, if Andrew agrees (decision 5). Never a health claim.
 
+### Tier 1 as built: round 1, the on-site gas plant (Dec 9)
+
+`waterledger_models.air` and new outputs on `GasPlantBmi`; no water number moves. Factors are per MMBtu of fuel (HHV),
+on the fuel the plant reports each hour.
+
+- **Carbon closes by construction.** The fuel's carbon is 40 CFR 98 Table C-1's 53.06 kg CO2/MMBtu as carbon. CO, VOC
+  (as propane) and methane take their carbon from it, and CO2 is what's left, so the carbon out equals the carbon in
+  every hour (a test).
+- **Turbines (`ct`, `cc`):** AP-42 Tables 3.1-1, 3.1-2a and 3.1-3, natural gas. NOx and CO by control: `dln` (lean
+  premix), `water` (water-steam injection), `scr` (lean premix with SCR at 90% NOx removal, the top of AP-42's 65-90%
+  for SCR in good order, p. 3.1-6 [A]). SO2 3.4E-03 lb/MMBtu (note h's default).
+- **Engines:** 4-stroke lean-burn, AP-42 Table 3.2-2 (the type of the large gas gensets now proposed [A]), at 90-105%
+  load. Engine-out NOx at JJJJ's 82 ppm at 15% O2 (≥500 hp, after July 1, 2010), as above. Controls `none` and `scr`
+  (90%, "as high as 90 percent", p. 3.2-6 [A]). An oxidation catalyst cuts CO by 90% for 4-stroke lean burn (AP-42,
+  p. 3.2-6). AP-42 gives no formaldehyde reduction for it, so formaldehyde is left uncontrolled, an upper bound.
+  Methane slip (1.25 lb/MMBtu) is reported, because it is part of the free lunch.
+- **Fuel cells:** the vendor figures 0019 cites, labeled vendor [S].
+- **ppm at 15% O2 to lb/MMBtu:** EPA Method 19's F-factor for natural gas (Fd 8,710 dscf/MMBtu, 40 CFR 60 App. A-7).
+  It reproduces KKKKa's own conversions (5 ppm = 0.018 lb/MMBtu), which a test checks.
+- **Standards as context:** each output's standard (KKKKa by size and utilization, JJJJ) is reported beside it as
+  `air.standard(...)`, never applied.
+- **Later rounds:** backup diesel (AP-42 §3.4, NSPS IIII) on 0008's hours; the grid share (decision 2); upstream gas
+  (decision 11); cooling tower drift PM; `ThermalPlantBmi`.
+
 ## Decisions for Andrew
 
-1. **Tier 1 as proposed:** the species list, AP-42 factors with the NSPS limits as ceilings, and control as a setting.
-2. **Grid emissions:** proposed Dec 9, after Andrew's no-free-lunch point: CO2 and NOx, from pypsa-bmi's dispatch
-   plant by plant in studies, and from the hourly mix × eGRID rates by fuel [A] in plain Water Ledger runs.
+1. **Tier 1: settled Dec 9 (Andrew: "settle now and keep going"), with one change.** Species, factors by technology and
+   control, control as a setting. The change: the NSPS limits are **context beside the number, not a ceiling on it**,
+   by the Nov 1 rule that a limit never changes a number. A unit set to a control that can't meet its standard (a new
+   turbine on dry low-NOx alone, under KKKKa) keeps its AP-42 number, and the standard sits beside it as a line it
+   passes. One place a standard does set a number, as a build spec and not a limit: a new gas engine's engine-out NOx,
+   because engines are certified and tuned to JJJJ and AP-42's 4-stroke lean-burn factor (4.08 lb/MMBtu at full load)
+   describes a pre-2000 fleet that couldn't be sold today [A]. Factors are set, not sampled (Nov 9 rule), each with its
+   source and overridable. The turbine standard is **KKKKa** (91 FR 43568, July 16, 2026), for turbines started after
+   Dec 13, 2024, not KKKK. The tier 1 build is below, under "Tier 1 as built".
+2. **Grid emissions: settled Dec 9.** CO2 and NOx, from pypsa-bmi's dispatch plant by plant in studies, and from the
+   hourly mix × eGRID rates by fuel [A] in plain Water Ledger runs. Built after the on-site plant (its own round).
 3. **Tier 2:** bound with TDep first, and build the deposition link only if the bound says it matters.
 4. **Tier 3:** AERMOD stepped in the run through aermod-bmi, for concentrations as a control signal and deposition into the
    basin, built only for studies with an on-site combustion scenario or a large existing combustion user. Concentrations
@@ -224,14 +256,15 @@ load. Three things keep the comparison honest:
    study's convergence check.
 10. **One weather for AERMOD:** AERMET's onsite path fed from the study's forcing, or AERMOD on the nearest airport's record
     with the difference stated.
-11. **Upstream gas:** methane leakage and production water per MMBtu as [A] ranges (Andrew, Dec 9: count it, plus
-    the gas consumption externality through PyPSA); which sources set the ranges.
+11. **Upstream gas: settled Dec 9.** Count methane leakage and production water per MMBtu as [A] ranges, plus the gas
+    consumption externality through PyPSA (Andrew). Which sources set the ranges is chosen in that round, from the
+    primary literature, and recorded there.
 
 ## Sources
 
 - U.S. EPA. AP-42, Fifth Edition: §3.1 Stationary Gas Turbines (2000); §3.2 Natural Gas-fired Reciprocating Engines (2000);
   §3.4 Large Stationary Diesel Engines (1996); §13.4 Wet Cooling Towers (1995).
-- 40 CFR 60 Subparts IIII, JJJJ, KKKK; 40 CFR 70.2; 40 CFR 52.21; 40 CFR 98 Table C-1; 40 CFR 51 Appendix W.
+- 40 CFR 60 Subparts IIII, JJJJ, KKKK and KKKKa (91 FR 43568, July 16, 2026); 40 CFR 60 Appendix A-7, Method 19; 40 CFR 70.2; 40 CFR 52.21; 40 CFR 98 Table C-1; 40 CFR 51 Appendix W.
 - U.S. EPA. eGRID (Emissions & Generation Resource Integrated Database). U.S. EIA. Form EIA-930.
 - NADP. Total Deposition (TDep) grids.
 - U.S. EPA (2004). AERMOD: Description of Model Formulation. EPA-454/R-03-004. U.S. EPA. User's Guide for the AMS/EPA
