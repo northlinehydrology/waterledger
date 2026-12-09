@@ -20,7 +20,10 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
   one location, with the data centers' designs, full-capacity peak and water at the power plants; `bmi.BatteryCellBmi` (`[bmi]`).
 - `gas`: new gas plants (design 0014): `physics`, output, fuel, heat and water hour by hour for the demand served, by
   technology (combined cycle, simple-cycle turbine, engine, solid oxide fuel cell, design 0019) and cooling design, where the wastewater goes;
-  `plant.run_location`, the Monte Carlo on the shared runner; `bmi.GasPlantBmi` (`[bmi]`).
+  `plant.run_location`, the Monte Carlo on the shared runner; `bmi.GasPlantBmi` (`[bmi]`), which also reports what the stacks emit.
+- `air`: air emissions from water users (design 0029, tier 1): factors by technology and control (AP-42; a new engine's NOx at NSPS
+  JJJJ), CO2 as the fuel's carbon left over so carbon closes every hour, and `standard()`, the federal standard a new unit faces (NSPS
+  KKKKa, JJJJ), as context beside the number, never applied to it.
 - `supply`: power supply scenarios (design 0014): `pv` (PVWatts, tested against pvlib) and `wind` (the IEA 3.4 MW reference
   curve) from ERA5 radiation and 100 m wind; on a study's own forcing (design 0018), `pv.hourly_from_ghi` from global horizontal
   radiation alone (`pv.decompose`, `pv.RANGES_AORC`) and `wind.hourly_from_10m` with a month-by-hour shear table, and `scenario.ForcingWeather` to run scenarios on it; `scenario`, resources and a residual rule as the shared runner's `extra=`, with

@@ -4,6 +4,24 @@ Package changes (code). Changes to the numbers are listed by model version on th
 
 ## Unreleased
 
+waterledger-models. **Air emissions from on-site gas plants (design 0029, tier 1, round 1)**, so on-site engines, turbines or fuel
+cells are never modeled as a water win with nothing counted against them. A new module, `waterledger_models.air`, and eight new
+outputs on `GasPlantBmi`, `water_user_<species>__emission_rate` in kg s-1: carbon dioxide, methane, nitrogen oxides (as NO2), carbon
+monoxide, VOC, particulate matter, sulfur dioxide and formaldehyde, from the fuel the plant burns each hour. No water number moves (a
+test), and no estimate, snapshot or page changes.
+
+- **Factors** are AP-42's for natural gas (turbines §3.1, by dry low-NOx or water injection; engines §3.2, 4-stroke lean burn [A]), set
+  by control, not sampled. A new engine's engine-out NOx is NSPS JJJJ's 82 ppm at 15% O2, the standard it is certified to [A]. SCR
+  removes 90% of NOx [A, the top of AP-42's range]; an engine's oxidation catalyst removes 90% of its CO. Fuel cells use the vendor's
+  figures per MWh [S]. Settings: `scr` (on for turbines, off for engines by default, the least control that meets the federal standard),
+  `oxidation_catalyst`, and `emission_factors`, a permit's own.
+- **Carbon closes every hour:** the fuel's carbon (40 CFR 98 Table C-1) less the carbon in CO, VOC and methane is the CO2.
+- **Standards are context:** `air.standard()` gives NSPS KKKKa (turbines started after Dec 13, 2024) or JJJJ, converted with Method
+  19's F-factor, which reproduces KKKKa's own figures. A turbine on dry low-NOx alone keeps its number, above its standard.
+- **States:** a `GasPlantBmi` state saved by 3.30.1 won't load (it has eight more outputs); rerun the warm-up.
+
+Still to come (design 0029): backup diesel, the grid's share, upstream gas, cooling tower drift, and `ThermalPlantBmi`.
+
 waterledger-data. **Of a place's own sewer plants not named for it, one under 0.5 MGD design now goes after a larger one**
 (`wastewater.rank`, `MIN_OWN_DESIGN` [A], the size the nearest plants are held to). A new ECHO permit, TX0148636 (Tennessee Township WWTP,
 0.05 MGD), mails from Austin and sits 0.6 km from downtown, so it had come before Walnut Creek (75 MGD) as Austin's plant; the nightly's
