@@ -136,9 +136,11 @@ The applicant's permit modeling becomes the check on our setup, not a replacemen
 
 AERMOD steps by the hour and SWAT+ by the day, so the `air:` link sums 24 hours of deposition before it hands a day to
 SWAT+. The control signal runs one hour behind: a rule that reads hour h's NO2 sets hour h+1's dispatch, as an operator
-reading a monitor would. Basin Ledger steps its components by the day today; an hourly component inside the day (24 AERMOD
-steps per SWAT+ step, with the users' hourly dispatch) is the driver change this needs [to check against the universal
-driver's time steps].
+reading a monitor would. Basin Ledger steps by the day, but its grid slot (0.33.0, round P3) already works in hours inside the day: the
+demand users' hourly electricity goes to pypsa-bmi's 24-hour window, and the plants step their day on the hourly
+dispatch. AERMOD would take its 24 hours inside the same day, after the dispatch, from the plants' hourly fuel and
+emissions; a rule on its concentrations would act on the next day's window, not the next hour, unless the slot moves
+to hourly windows [to decide].
 
 **What AERMOD does not do, and what stands in:**
 
@@ -182,7 +184,8 @@ The point of this design is that putting gas engines, turbines or fuel cells on 
 with nothing counted against it. The emitting unit is the on-site plant (and the backup diesels); the campus sets its
 load. Three things keep the comparison honest:
 
-- **The grid alternative carries its share.** In studies with pypsa-bmi, the NOx and CO2 charged to grid power come
+- **The grid alternative carries its share.** Basin Ledger's grid slot already books fuel by carrier and CO2 where
+  the carrier has an emission factor; NOx and the other species are what tier 1 adds. In studies with pypsa-bmi, the NOx and CO2 charged to grid power come
   from the plants the dispatch actually runs more or less because of the campus (marginal, plant by plant, at each
   plant's eGRID rates [A]), not from a balancing-authority average. Plain Water Ledger runs, with no dispatch, use the
   hourly EIA-930 mix × eGRID rates by fuel [A] as the fallback.
