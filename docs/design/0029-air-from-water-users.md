@@ -216,8 +216,8 @@ on the fuel the plant reports each hour.
   for SCR in good order, p. 3.1-6 [A]). SO2 3.4E-03 lb/MMBtu (note h's default).
 - **Engines:** 4-stroke lean-burn, AP-42 Table 3.2-2 (the type of the large gas gensets now proposed [A]), at 90-105%
   load. Engine-out NOx at JJJJ's 82 ppm at 15% O2 (≥500 hp, after July 1, 2010), as above. Controls `none` and `scr`
-  (90%, "as high as 90 percent", p. 3.2-6 [A]). An oxidation catalyst cuts CO by 90% for 4-stroke lean burn (AP-42,
-  p. 3.2-6). AP-42 gives no formaldehyde reduction for it, so formaldehyde is left uncontrolled, an upper bound.
+  (90%, "as high as 90 percent", p. 3.2-5 [A]). An oxidation catalyst cuts CO by 90% for 4-stroke lean burn (AP-42,
+  p. 3.2-5). AP-42 gives no formaldehyde reduction for it, so formaldehyde is left uncontrolled, an upper bound.
   Methane slip (1.25 lb/MMBtu) is reported, because it is part of the free lunch.
 - **Fuel cells:** the vendor figures 0019 cites, labeled vendor [S].
 - **ppm at 15% O2 to lb/MMBtu:** EPA Method 19's F-factor for natural gas (Fd 8,710 dscf/MMBtu, 40 CFR 60 App. A-7).
