@@ -217,6 +217,18 @@ def screen(d):
     return {"hour_ok": hour_ok, "pair_ok": pair_ok, "screened": screened, "floor_mw": floor}
 
 
+def _own_hours(d):
+    """A BA's own generation each hour (MW, every class summed), the hours kept (reported, not screened, positive and over 1% of
+    the BA's median), and the start of intensity()'s result: "hour", "generation" (NaN where not kept), "pair_ok" and "screened"."""
+    gen = np.nansum(np.vstack([d[k] for k in FUELS]), axis=0)
+    have = ~np.all(np.isnan(np.vstack([d[k] for k in FUELS])), axis=0)
+    sc = screen(d)
+    ok = have & sc["hour_ok"] & (gen > 0) & (gen > 0.01 * np.nanmedian(np.where(have, gen, np.nan)))   # a BA whose median is negative (HGMA)
+    out = {"hour": d["hour"], "generation": np.where(ok, gen, np.nan), "pair_ok": sc["pair_ok"] & ok & np.r_[False, ok[:-1]],
+           "screened": sc["screened"]}
+    return gen, ok, out
+
+
 def intensity(ba, factors=None):
     """Water at power plants per MWh of a balancing authority's own generation, hour by hour (design 0008, part 1, step 3):
     {"hour", "consumed", "withdrawn", "withdrawn_saline" (gal/MWh), "generation" (MW), "pair_ok", "screened", "bounds"}. Each hour is the sum
@@ -232,12 +244,7 @@ def intensity(ba, factors=None):
         raise KeyError(f"no plant water factors for {ba!r}")
     d = hourly(ba)
     month = (d["hour"].astype("datetime64[h]").astype("datetime64[M]").astype(int) % 12)
-    gen = np.nansum(np.vstack([d[k] for k in FUELS]), axis=0)
-    have = ~np.all(np.isnan(np.vstack([d[k] for k in FUELS])), axis=0)
-    sc = screen(d)
-    ok = have & sc["hour_ok"] & (gen > 0.01 * np.nanmedian(np.where(have, gen, np.nan)))
-    out = {"hour": d["hour"], "generation": np.where(ok, gen, np.nan), "pair_ok": sc["pair_ok"] & ok & np.r_[False, ok[:-1]],
-           "screened": sc["screened"]}
+    gen, ok, out = _own_hours(d)
     for k in ("consumed", "withdrawn", "withdrawn_saline"):
         water = sum(np.nan_to_num(d[fuel]) * f[fuel][k][month] for fuel in FUELS)
         out[k] = np.where(ok, water / np.where(ok, gen, 1.0), np.nan)
@@ -246,4 +253,21 @@ def intensity(ba, factors=None):
     for k in ("consumed", "withdrawn"):
         v = [[f[fuel][k][m] for fuel in runs[m]] or [np.nan] for m in range(12)]
         out["bounds"][k] = (np.array([min(x) for x in v]), np.array([max(x) for x in v]))
+    return out
+
+
+def emission_intensity(ba, rates=None):
+    """Grid emissions per MWh of a balancing authority's own generation, hour by hour (design 0029, tier 1, round 2): {"hour",
+    "co2", "nox", "so2", "ch4", "n2o" (lb/MWh), "generation" (MW), "pair_ok", "screened"}. Each hour is the sum over fuel classes of
+    generation x the class's rate (energy.ba_fuel_emissions, eGRID2023), over net generation, on the same hours and screen as
+    intensity(): imports are not counted, and a screened or empty hour is NaN."""
+    from waterledger_data import energy
+    f = rates or energy.ba_fuel_emissions(ba)
+    if f is None:
+        raise KeyError(f"no eGRID emission rates for {ba!r}")
+    d = hourly(ba)
+    gen, ok, out = _own_hours(d)
+    for k in energy.EMISSION_SPECIES:
+        mass = sum(np.nan_to_num(d[fuel]) * f[fuel][k] for fuel in FUELS)
+        out[k] = np.where(ok, mass / np.where(ok, gen, 1.0), np.nan)
     return out
