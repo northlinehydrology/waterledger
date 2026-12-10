@@ -226,6 +226,10 @@ def system_town(name):
     return re.sub(r"\s+(charter township|township|twp|village|borough|boro)$", "", n)      # not "city" or "town": Bay City, Boyne City, Charlestown
 
 
+# Of a place's own plants not named for it, the size below which a plant goes after a larger one [A]: the size the nearest plants are held to (nearest's min_design).
+MIN_OWN_DESIGN = 0.5
+
+
 def main_system(systems):
     """Of a place's water systems ({name, share}), the one on MAIN_SYSTEM_SHARE or more of it, or None."""
     big = [w for w in systems or [] if (w.get("share") or 0) >= MAIN_SYSTEM_SHARE]
@@ -236,7 +240,8 @@ def rank(rows, city=None, township=False, system=None):
     """Sewer plants in the order a place's sewer most likely reaches them [A], in every state. Each row has name (or n), km and own (is_own); a row gets
     "system" when it is named for the place's main water system. First the place's own plants, the one named for the place before one that only shares its mailing city
     (Sand Lake's lagoons mail from Grand Rapids; Delta Township's plant from Lansing), and of two named for it, a township's plant before a city's of the same name
-    (Saginaw Township's before Saginaw's); then the plant of the
+    (Saginaw Township's before Saginaw's), and of those not named for it, one of MIN_OWN_DESIGN MGD or more before a smaller one (a 0.05 MGD package plant that mails
+    from Austin is not where Austin's sewer goes; Walnut Creek, 75 MGD, is); then the plant of the
     town whose water system serves most of the place (Cascade Township is on Grand Rapids' water, and the Grand Rapids plant comes before Lowell's, which is nearer):
     water and sewer service often come from the same city, though not always; then the rest, nearest first."""
     twp = re.compile(r"\bTWP\b|TOWNSHIP", re.I)
@@ -248,7 +253,9 @@ def rank(rows, city=None, township=False, system=None):
         n = q.get("name") or q.get("n")
         if q["own"]:
             named = named_for(n, city, plant_word=False)
-            return (0, not named, named and bool(twp.search(n)) != bool(township), q["km"])
+            design = q.get("design_mgd", q.get("design"))
+            small = not named and design is not None and design < MIN_OWN_DESIGN
+            return (0, not named, named and bool(twp.search(n)) != bool(township), small, q["km"])
         return (1 if q["system"] else 2, q["km"])
     return sorted(rows, key=key)
 

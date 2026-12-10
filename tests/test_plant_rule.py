@@ -114,6 +114,16 @@ def test_own_plant_named_for_the_place_first():
     assert ww.nearest(rows, 0, 0, "perkasie")[0]["id"] == "EAST ROCKHILL TOWNSHIP WWTP"
 
 
+def test_own_package_plant_after_the_citys_plant():
+    """Austin: a 0.05 MGD package plant that mails from Austin, 0.6 km from downtown (ECHO's TX0148636), is not where the city's sewer goes; Walnut Creek, 75 MGD,
+    8.8 km, is. A small own plant still comes first where it is the only one, or named for the place, and an own plant of unknown size keeps its place."""
+    rows = [named("TENNESSEE TOWNSHIP WWTP", "austin", 0.6, 0.05), named("WALNUT CREEK WWTP", "austin", 8.8, 75), named("LOST CREEK WWTP", "austin", 9.4, 0.52)]
+    assert [q["id"] for q in ww.nearest(rows, 0, 0, "austin")] == ["WALNUT CREEK WWTP", "LOST CREEK WWTP", "TENNESSEE TOWNSHIP WWTP"]
+    assert ww.nearest(rows[:1], 0, 0, "austin")[0]["id"] == "TENNESSEE TOWNSHIP WWTP"
+    assert ww.nearest([named("AUSTIN STP", "austin", 0.6, 0.05)] + rows[1:], 0, 0, "austin")[0]["id"] == "AUSTIN STP"
+    assert ww.nearest([named("UNSIZED STP", "austin", 0.6, None)] + rows[1:], 0, 0, "austin")[0]["id"] == "UNSIZED STP"
+
+
 def test_main_water_systems_plant_after_own_before_nearest():
     """Cascade Township is on Grand Rapids' water: the Grand Rapids plant before Lowell's, which is nearer, and after a plant of its own."""
     rows = [named("LOWELL STP", "lowell", 12.9, 1.0), named("GRAND RAPIDS WWTP", "grand rapids", 18.3, 61.1), named("WYOMING WWTP", "wyoming", 20.5, 24)]

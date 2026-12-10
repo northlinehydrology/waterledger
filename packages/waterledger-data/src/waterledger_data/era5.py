@@ -2,7 +2,7 @@
 
     cell(lat, lon)          the cell a place uses: its nearest, or the nearest at least half land when the nearest is mostly water
     fetch(cells)            each cell's hourly 2 m temperature and dew point, as fetched, into the raw cache (needs waterledger-data[era5])
-    hourly(cell)            (times, temp_c, rh_pct) in local standard time, the form climate.isd_hourly and cooling.run_location use
+    hourly(cell)            (times, temp_c, rh_pct) in local solar time, the form climate.isd_hourly and cooling.run_location use
     fetch_supply(cells)     each cell's hourly radiation and 100 m wind, for supply scenarios (design 0014), into a raw cache of their own
     supply(cell)            (times, utc, ghi, beam_horizontal, u100, v100) on the same local hours as hourly(cell)
     fetch_shear(cells)      each cell's hourly 10 m and 100 m wind, to set a study's shear table (design 0018), into a raw cache of their own
@@ -26,7 +26,7 @@ VARIABLES = ("temperature_2m", "dew_point_2m")
 # For supply scenarios (design 0014): global and direct horizontal radiation, W/m2, means over the preceding hour, and the 100 m wind components,
 # m/s, instantaneous at the hour (Open-Meteo's Historical Weather API documentation), from the same open copy and cells.
 SUPPLY_VARIABLES = ("shortwave_radiation", "direct_radiation", "wind_u_component_100m", "wind_v_component_100m")
-START = np.datetime64(f"{FIRST}-01-01T00", "h")             # UTC; a day past the end, so local standard time reaches Dec 31 everywhere west of Greenwich
+START = np.datetime64(f"{FIRST}-01-01T00", "h")             # UTC; a day past the end, so local solar time reaches Dec 31 everywhere west of Greenwich
 END = np.datetime64(f"{LAST + 1}-01-02T00", "h")
 CHUNK_FROM = 2022                                           # the open copy: one file a year to 2021, then 504-hour chunks from 1970-01-01
 ATTRIBUTION = ("Generated using Copernicus Climate Change Service information 2026. Neither the European Commission nor ECMWF is responsible "
@@ -215,7 +215,7 @@ def rh_from(t, td):
 
 
 def local(cid, first=FIRST, last=LAST):
-    """(times, T, Td) in local standard time at the cell's longitude (round(lon / 15) hours from UTC, isd_hourly's rule), whole days
+    """(times, T, Td) in local solar time at the cell's longitude (round(lon / 15) hours from UTC, isd_hourly's rule), whole days
     first..last. Raises if any hour kept is missing."""
     utc, t, td = series(cid)
     lst = utc + np.timedelta64(round(indexes(cid)[1] / 4 / 15), "h")
@@ -227,7 +227,7 @@ def local(cid, first=FIRST, last=LAST):
 
 
 def hourly(cid, first=FIRST, last=LAST, correct=None):
-    """(times, temp_c, rh_pct) in local standard time. `correct(times, t, td) -> (t, td)` is applied first (quantile mapping, 0005)."""
+    """(times, temp_c, rh_pct) in local solar time. `correct(times, t, td) -> (t, td)` is applied first (quantile mapping, 0005)."""
     times, t, td = local(cid, first, last)
     if correct:
         t, td = correct(times, t, td)
@@ -235,7 +235,7 @@ def hourly(cid, first=FIRST, last=LAST, correct=None):
 
 
 def supply(cid, first=FIRST, last=LAST):
-    """(times, utc, ghi, beam_horizontal, u100, v100) for the cell on local()'s hours: local standard time strings, the UTC hour each ends
+    """(times, utc, ghi, beam_horizontal, u100, v100) for the cell on local()'s hours: local solar time strings, the UTC hour each ends
     (datetime64[h]), global and direct horizontal radiation (W/m2, the preceding hour's mean) and the 100 m wind components (m/s). Needs the
     cell in RAW_SUPPLY (fetch_supply). Raises if any hour kept is missing."""
     path = raw_path(cid, RAW_SUPPLY)

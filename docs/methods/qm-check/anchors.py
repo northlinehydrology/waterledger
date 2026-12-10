@@ -31,7 +31,7 @@ _series = {}
 
 
 def era5(scratch, cell):
-    """(times, T, Td) at a cell in local standard time, 1995-2024."""
+    """(times, T, Td) at a cell in local solar time, 1995-2024."""
     if cell not in _series:
         from waterledger_models.weather import to_local_standard
         h = json.load(open(os.path.join(scratch, "era5", cell + ".json"), encoding="utf-8"))

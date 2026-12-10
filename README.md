@@ -24,6 +24,9 @@ sewer plants, weather and design storms.
 - **Vectorized ensembles** as xarray Datasets, with dask across many locations.
 - **CSDMS Basic Model Interface (BMI 2.0) components**, so coupling frameworks such as NOAA's NextGen can drive the
   models step by step.
+- **Existing water users for basin studies**: a town's supply system, homes on their own wells, and any user known only by a
+  record or a permit, as daily components that replay a record, are held to its totals, or run free, with readers for the
+  records they use (ECHO, SDWIS, EGLE, Virginia DEQ, TWDB).
 - **Public data for any U.S. place**, fetched once and cached: Census, EPA, USGS, NOAA and EIA, with each place's
   downstream path traced across state lines. Michigan, Ohio, Virginia, Texas, Wisconsin, Indiana, Minnesota,
   Pennsylvania, Georgia, Illinois, New York and Arizona are published as checked snapshots.
@@ -43,7 +46,7 @@ and numba), adding `[ensemble]`, `[bmi]`, `[stac]` or `[all]` for the optional p
 | Package | Import | What it holds |
 |---|---|---|
 | `waterledger-models` | `waterledger_models` | the models: data center cooling water and electricity, lake-source cooling, staff water, site runoff quality; ensembles, BMI, STAC |
-| `waterledger-data` | `waterledger_data` | public U.S. water data for any place, fetched once and cached |
+| `waterledger-data` | `waterledger_data` | public U.S. water data for any place, fetched once and cached; readers for a study's water user records |
 | `waterledger` | `waterledger` | the objects (Place, Context, Facility, Site, Estimate), state providers and builders (`waterledger build mi`); `import waterledger as wl` brings everything |
 
 ## Quickstart
@@ -236,6 +239,8 @@ center or place number, so it skips the snapshots and reads model 1.11's (`water
 - **The grid component** (`waterledger_models.grid`, `GridWaterBmi`) turns any user's hourly electricity into water at the
   plants of a balancing authority (EIA-930 generation by fuel from 2019, with the BA's 2024 plant water per MWh by fuel and
   month), binned by month, hour and the temperature at the user, on the average mix and the marginal one.
+  `GridEmissionsBmi` does the same for the plants' air (CO2, NOx, SO2, CH4, N2O, from eGRID2023's rates by fuel), so on-site
+  generation is compared with a grid that carries its own emissions (design 0029).
 - **In the cell runs**, for each BA serving the cell's places, so `est.grid_water` gives the place's BA's water for the
   campus's own electricity on the average day and the 1-in-10-year peak day. The table is fit on 2019-2024, the years the
   grid's hours and the cells' weather share, so it runs about 10-16% above 2024's plant water per MWh (methods log,
@@ -353,7 +358,11 @@ set, the component reports the dissolved mass in its return and the return's tem
 `waterledger_models.battery.bmi.BatteryCellBmi` runs a battery cell plant the same way (`design`, `capacity_gwh`,
 `chemistry`), reporting the water user roles, the return split to the sewer and to the source, electricity and fuel burned
 on site. It has no water limits yet. `waterledger_models.gas.bmi.GasPlantBmi` serves the demand set each step
-(`power_plant__electric_power_demand`) and reports what it served and could not, its fuel and the water roles.
+(`power_plant__electric_power_demand`) and reports what it served and could not, its fuel and the water roles, and what
+its stacks emit (design 0029: CO2, methane, NOx, CO, VOC, particulate matter, SO2 and formaldehyde, from `waterledger_models.air`),
+so an on-site plant's air comes with its water in the same run. It also reports its gas's upstream: methane lost producing
+and carrying the gas, and the water used to produce it, by supply basin (`waterledger_models.gas.upstream`: MethaneAIR's basin loss
+rates, transmission from Alvarez et al. 2018, fracturing water per GJ by play), so on-site gas is never counted from the fence in.
 
 `waterledger_models.ponds.bmi.CoolingPondBmi` is a cooling pond that keeps state (design 0024): a plant's heat (`heat_mw`,
 a data center's `it_capacity_mw`, or set each step) into a pond whose volume, temperature and dissolved mass carry from one
@@ -381,9 +390,40 @@ the water (flow, withdrawal, consumption, a discharge permit) lowers what it can
 derating, and the capacity it has for the next window. It runs on the fleet's operating heat rates, and its water per MWh
 at the design point is reported beside tier 1's published factors, not fitted to them.
 
+`waterledger_models.users` holds the existing water users a basin study carries (design 0028), daily, on one frame: the same
+role names, returns by destination (sewer, stream, ground, land) and a provenance label on every output (reported, permit,
+declared, range, ratio, model or input). Each runs in one of three modes: `replay` reports its record, `constrained` holds its
+model to the record's total for each month or year, and `free` is the model alone.
+
+- `users.declared.DeclaredUserBmi` is a user known by a rate, a monthly shape, a permitted volume or a record (daily, monthly or
+  annual). Replay gives a daily record back to the bit. Consumption is a fraction or product, and constituents, storage, power
+  and fuel are reported only where declared.
+- `users.supply_system.SupplySystemBmi` is a town's water supply system: demand by class each day from people and weather
+  (indoor, lawns and the rest outdoors, pools, commercial), distribution and treatment losses, and returns to the sewer, the ground
+  and land with nitrogen and chloride. In constrained mode a month's difference from the record goes on outdoor water first. A
+  campus on the town's water comes off its record, so nothing is counted twice.
+- `users.homes.HomeWellsBmi` is a group of homes on their own wells and septic (a HUC-12), each well an array entry with its own
+  water column. A dry well stops drawing, and its septic return with it, until the head recovers.
+
+Weather comes only through the inputs, so every user runs on the study's one forcing. `waterledger_data.records` reads the
+records they replay or are held to, as the agencies serve them (ECHO DMRs, SDWIS, EGLE, Virginia DEQ, TWDB intake reports).
+
+```python
+from waterledger_models.users.declared import DeclaredUserBmi
+
+u = DeclaredUserBmi()
+u.initialize({"start_date": "2024-01-01", "mode": "constrained",
+              "record": {"2024-01": 15500, "2024-02": 14500},   # m3 withdrawn by month, or a waterledger_data.records reader's rows
+              "rate_m3_day": 400, "returns": {"sewer": 0.85}})
+u.update()                                                       # one day: 500 m3 withdrawn (January's record over 31 days), 425 to the sewer
+u.get_mode(), u.get_provenance()                                 # "constrained"; the withdrawal is "reported", the split "declared"
+```
+
 Every component has `get_state()` and `set_state(text)` (after CSDMS bmi PR #112): the whole state as one JSON string, exact
 to the bit. A component initialized the same way carries on from it, so scenarios can start from a shared warm-up. A state is
-refused by a component set up differently.
+refused by a component set up differently. Every component also reports its mode (`get_mode()`) and each output's provenance
+(`get_var_provenance(name)`), and one with a calendar states its time 0 in `get_time_units()` ("s since 2024-01-01T00:00:00"), so
+a framework can hold it to its own clock.
 
 A component of your own at one point can build on `waterledger_models.datacenter.ScalarPointBmi`, which supplies every BMI
 function but `initialize()`; its docstring has the contract. `waterledger_models.hydrology.stream_depletion` takes arrays,
@@ -440,7 +480,8 @@ uv run waterledger build-state OH       # build any state, Michigan included, fr
 uv run waterledger snapshot OH --out snapshots && uv run waterledger check-snapshot OH --dir snapshots
 ```
 
-Checks: `tests` runs on every push (lint, tests on Python 3.11 to 3.13); `nightly` builds the packages, tests the built
+Checks: `tests` runs on every push (lint, tests on Python 3.11 to 3.13); `nightly` runs `tests` again, runs the tests on the
+newest release of every dependency (Python 3.11 and 3.13 on Linux, 3.13 on macOS and Windows), builds the packages, tests the built
 wheels in a clean environment, checks the data sources and reproduces the published estimates, and opens an issue if
 anything fails (the snapshot tests need the ERA5 cell runs, so they skip there and run where the runs are); `publish` releases to PyPI from a `v*` tag by trusted publishing; `build-state` builds a state's layers on
 GitHub (its snapshot needs the ERA5 cell runs, so they are written and checked locally and published with `waterledger publish`).
