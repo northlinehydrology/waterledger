@@ -1,6 +1,6 @@
 """Design 0018's check A1: where in its hour AORC's shortwave stands, so the PV chain places the sun right (pv.AORC_SHIFT_S).
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs \
+    uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs \
         python docs/methods/power_supply/aorc_timing.py
 
 On a clear day the sun's radiation is symmetric about solar noon. Sampled at each hour's middle, the hourly series' centroid (the

@@ -1,7 +1,7 @@
 """Design 0018's check A4 (and 0014's check 5, hourly shape): when in the day the wind chain makes its energy, against EIA-930's hourly wind
 generation for MISO in 2024, in aggregate only.
 
-    export WL_POWER_WORK=~/.cache/waterledger/power_water_work
+    export WL_POWER_WORK=<the work folder>      # default: power_water_work in waterledger_data.config.CACHE
     uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs python docs/methods/power_supply/wind_shape_check.py
 
 Observed: EIA-930's net generation from wind for MISO, each hour of 2024 (the six-month BALANCE files, "Adjusted" where given, else as
