@@ -2,6 +2,20 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+waterledger-models. **Upstream gas (design 0029, decision 11; tier 1, round 4, part 1).** On-site gas no longer starts at the fence.
+`waterledger_models.gas.upstream.factors(supply, case)` gives methane lost and water used per MMBtu delivered, by supply basin or
+a mix, low, central and high [A]:
+- methane: MethaneAIR's 2023 basin loss rates (MacKay et al. 2026, Table 3) plus transmission and storage (Alvarez et al. 2018,
+  0.32%), over the methane in Part 98's default gas (16.5 kg per MMBtu);
+- water: fracturing water per GJ by play (Raimi 2020, Table 1, from Kondash et al. 2018).
+
+U.S. central: 0.32 kg methane and 16 liters per MMBtu. `GasPlantBmi` reports both (`gas_supply_methane__emission_rate`,
+`gas_supply_water__consumption_volume_flux`; config `gas_supply`, `upstream_case`), apart from its stacks and its water balance,
+which don't change. `upstream.by_generator` applies them to the gas generators in Basin Ledger's `grid_generators.csv`. No water
+number moves, and no estimate, snapshot or page changes.
+
 ## 3.31.0 (Dec 9, 2026; model 1.18)
 
 Daily models for the existing water users a basin study carries (design 0028), air from water users (design 0029, tier 1), a

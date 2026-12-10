@@ -23,7 +23,9 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
   `plant.run_location`, the Monte Carlo on the shared runner; `bmi.GasPlantBmi` (`[bmi]`), which also reports what the stacks emit.
 - `air`: air emissions from water users (design 0029, tier 1): factors by technology and control (AP-42; a new engine's NOx at NSPS
   JJJJ), CO2 as the fuel's carbon left over so carbon closes every hour, and `standard()`, the federal standard a new unit faces (NSPS
-  KKKKa, JJJJ), as context beside the number, never applied to it.
+  KKKKa, JJJJ), as context beside the number, never applied to it. `gas.upstream`: the methane lost and water used per MMBtu of gas
+  delivered, by supply basin, low, central and high (MethaneAIR 2023, Alvarez et al. 2018, Raimi 2020); `by_generator` applies it
+  to Basin Ledger's grid generators.
 - `supply`: power supply scenarios (design 0014): `pv` (PVWatts, tested against pvlib) and `wind` (the IEA 3.4 MW reference
   curve) from ERA5 radiation and 100 m wind; on a study's own forcing (design 0018), `pv.hourly_from_ghi` from global horizontal
   radiation alone (`pv.decompose`, `pv.RANGES_AORC`) and `wind.hourly_from_10m` with a month-by-hour shear table, and `scenario.ForcingWeather` to run scenarios on it; `scenario`, resources and a residual rule as the shared runner's `extra=`, with
