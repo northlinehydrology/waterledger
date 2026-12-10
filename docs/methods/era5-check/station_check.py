@@ -2,7 +2,7 @@
 
 For each sample place: the published point's p50 from the 2026-11-02.2 snapshot (its division's station, or Michigan's region point), the nearest
 qualifying ISD station searched from the place's own point (same rule as the snapshots), and ERA5 at the place's nearest 0.25-degree cell
-(1995-2024, local standard time from longitude, RH from T and Td by the stations' Magnus form). run_location, 400 draws, seed 7, per 100 MW.
+(1995-2024, local solar time from longitude, RH from T and Td by the stations' Magnus form). run_location, 400 draws, seed 7, per 100 MW.
 Writes station_check.json. Usage: python station_check.py ERA5_DIR OUT.json [workers]"""
 import json, math, os, sys
 from concurrent.futures import ProcessPoolExecutor

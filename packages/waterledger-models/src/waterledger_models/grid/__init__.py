@@ -88,17 +88,20 @@ def theil_sen(y, x, seed=0):
     return float(np.median((y[j] - y[i])[keep] / dx[keep])) if keep.any() else np.nan
 
 
-def fit(ba, hour_utc, consumed, withdrawn, generation, temp_c, bins=BINS, pair_ok=None, bounds=None):
-    """A GridTable from a BA's hourly intensity (gal/MWh), generation (MW) and the user's air temperature (degC) on the
-    same UTC hours. Hours with any of them missing are left out. `pair_ok` (bool per hour), where given, marks the hours that
-    may be differenced with the hour before; `bounds` ({"consumed": (lo, hi), "withdrawn": (lo, hi)}, 12 monthly values each),
-    the range of the BA's fuel factors, against which every factor is checked (module docstring)."""
+def _fit(hour_utc, series, generation, temp_c, bins=BINS, pair_ok=None):
+    """The shared fit behind GridTable and EmissionTable: for each named hourly intensity in `series` (per MWh of the BA's
+    generation), the average by month, UTC hour and temperature bin, and the marginal slope by month and bin (module docstring).
+    Hours with any series, the generation or the temperature missing are left out of all of them. Returns (edges, average,
+    marginal, years)."""
     hour_utc = np.asarray(hour_utc)
-    consumed, withdrawn, generation, temp_c = (np.asarray(a, dtype=float) for a in (consumed, withdrawn, generation, temp_c))
+    series = {k: np.asarray(v, dtype=float) for k, v in series.items()}
+    generation, temp_c = (np.asarray(a, dtype=float) for a in (generation, temp_c))
     month, hod, year = calendar(hour_utc)
-    ok = np.isfinite(consumed) & np.isfinite(withdrawn) & np.isfinite(generation) & np.isfinite(temp_c) & (generation > 0)
+    ok = np.isfinite(generation) & np.isfinite(temp_c) & (generation > 0)
+    for x in series.values():
+        ok &= np.isfinite(x)
     edges = np.full((12, 24, bins - 1), np.nan)
-    avg = {k: np.full((12, 24, bins), np.nan) for k in ("consumed", "withdrawn")}
+    avg = {k: np.full((12, 24, bins), np.nan) for k in series}
     q = np.linspace(0, 100, bins + 1)[1:-1]
     for m in range(12):
         for h in range(24):
@@ -108,14 +111,14 @@ def fit(ba, hour_utc, consumed, withdrawn, generation, temp_c, bins=BINS, pair_o
             edges[m, h] = np.percentile(temp_c[s], q)
             b = (temp_c[s][:, None] > edges[m, h]).sum(axis=1)
             g = generation[s]
-            for k, x in (("consumed", consumed[s]), ("withdrawn", withdrawn[s])):
+            for k, x in ((k, v[s]) for k, v in series.items()):
                 whole = np.sum(x * g) / np.sum(g)
                 for i in range(bins):
                     gi = g[b == i]
                     avg[k][m, h, i] = np.sum(x[b == i] * gi) / np.sum(gi) if gi.sum() > 0 else whole
 
     # marginal: hour-to-hour changes, binned by the later hour's month and temperature bin
-    mc, mw = np.full((12, bins), np.nan), np.full((12, bins), np.nan)
+    marginal = {k: np.full((12, bins), np.nan) for k in series}
     pairable = ok[1:] & ok[:-1] & (np.diff(hour_utc) == 1)
     if pair_ok is not None:
         pairable &= np.asarray(pair_ok, dtype=bool)[1:]
@@ -124,7 +127,8 @@ def fit(ba, hour_utc, consumed, withdrawn, generation, temp_c, bins=BINS, pair_o
     has_edges = ok & np.isfinite(edges[month, hod]).all(axis=1)
     b_all[has_edges] = _bin(edges, month[has_edges], hod[has_edges], temp_c[has_edges])
     dg = generation[nxt] - generation[nxt - 1]
-    for k, x, out in (("consumed", consumed, mc), ("withdrawn", withdrawn, mw)):
+    for k, x in series.items():
+        out = marginal[k]
         w = x * generation
         dw = w[nxt] - w[nxt - 1]
         for m in range(12):
@@ -133,12 +137,67 @@ def fit(ba, hour_utc, consumed, withdrawn, generation, temp_c, bins=BINS, pair_o
                 s = (month[nxt] == m) & (b_all[nxt] == i)
                 slope = theil_sen(dw[s], dg[s]) if s.sum() >= MIN_PAIRS else np.nan
                 out[m, i] = slope if np.isfinite(slope) else month_avg
-    years = tuple(int(y) for y in np.unique(year[ok]))
-    outside = check(avg, {"consumed": mc, "withdrawn": mw}, bounds) if bounds else []
+    return edges, avg, marginal, tuple(int(y) for y in np.unique(year[ok]))
+
+
+def fit(ba, hour_utc, consumed, withdrawn, generation, temp_c, bins=BINS, pair_ok=None, bounds=None):
+    """A GridTable from a BA's hourly intensity (gal/MWh), generation (MW) and the user's air temperature (degC) on the
+    same UTC hours. Hours with any of them missing are left out. `pair_ok` (bool per hour), where given, marks the hours that
+    may be differenced with the hour before; `bounds` ({"consumed": (lo, hi), "withdrawn": (lo, hi)}, 12 monthly values each),
+    the range of the BA's fuel factors, against which every factor is checked (module docstring)."""
+    edges, avg, marginal, years = _fit(hour_utc, {"consumed": consumed, "withdrawn": withdrawn}, generation, temp_c, bins, pair_ok)
+    outside = check(avg, marginal, bounds) if bounds else []
     if outside:
         warnings.warn(f"{ba}: {len(outside)} grid factors outside the range of its fuel factors, e.g. {outside[0]}", stacklevel=2)
     return GridTable(ba=ba, edges=edges, consumed=avg["consumed"], withdrawn=avg["withdrawn"],
-                     marginal_consumed=mc, marginal_withdrawn=mw, years=years, meta={"outside": outside})
+                     marginal_consumed=marginal["consumed"], marginal_withdrawn=marginal["withdrawn"], years=years,
+                     meta={"outside": outside})
+
+
+SPECIES = ("co2", "nox", "so2", "ch4", "n2o")
+LB_KG = 0.45359237
+
+
+@dataclass(frozen=True)
+class EmissionTable:
+    """Grid emissions per MWh for a BA, fit like a GridTable (design 0029, tier 1, round 2): average[species] (12, 24, bins) and
+    marginal[species] (12, bins), lb/MWh, from waterledger_data.grid930.emission_intensity (EIA-930's mix x eGRID's rates by fuel)."""
+    ba: str
+    edges: np.ndarray
+    average: dict
+    marginal: dict
+    years: tuple = ()
+    note: str = "the BA's own generation; imports not counted; eGRID2023 annual rates by fuel"
+    meta: dict = field(default_factory=dict)
+
+    def save(self, path):
+        np.savez_compressed(path, ba=self.ba, edges=self.edges, years=np.array(self.years), note=self.note,
+                            **{f"average_{k}": v for k, v in self.average.items()}, **{f"marginal_{k}": v for k, v in self.marginal.items()})
+
+    @classmethod
+    def load(cls, path):
+        with np.load(path, allow_pickle=False) as z:
+            species = [k[len("average_"):] for k in z.files if k.startswith("average_")]
+            return cls(ba=str(z["ba"]), edges=z["edges"], average={k: z[f"average_{k}"] for k in species},
+                       marginal={k: z[f"marginal_{k}"] for k in species}, years=tuple(int(y) for y in z["years"]), note=str(z["note"]))
+
+
+def fit_emissions(ba, hour_utc, intensity, generation, temp_c, bins=BINS, pair_ok=None):
+    """An EmissionTable from a BA's hourly emissions per MWh ({species: lb/MWh}, SPECIES or any of them), generation (MW) and the
+    user's air temperature (degC), as fit() does for water. A marginal slope may be negative (as the BA's generation rises a
+    coal class falls while gas rises, say); it is reported, never changed."""
+    edges, avg, marginal, years = _fit(hour_utc, intensity, generation, temp_c, bins, pair_ok)
+    return EmissionTable(ba=ba, edges=edges, average=avg, marginal=marginal, years=years)
+
+
+def plant_emissions(table, mw, month, hour_utc_of_day, temp_c):
+    """Emissions at the plants for a user's hourly electricity (MW, each hour one hour long): {species: kg/h} and
+    {"marginal_" + species: kg/h}."""
+    b = _bin(table.edges, np.asarray(month, dtype=int), np.asarray(hour_utc_of_day, dtype=int), temp_c)
+    month, hod, mw = np.asarray(month, dtype=int), np.asarray(hour_utc_of_day, dtype=int), np.asarray(mw, dtype=float)
+    out = {k: mw * v[month, hod, b] * LB_KG for k, v in table.average.items()}
+    out.update({f"marginal_{k}": mw * v[month, b] * LB_KG for k, v in table.marginal.items()})
+    return out
 
 
 TOLERANCE = 0.5                # gal/MWh: the fuel factors are kept to two decimals

@@ -11,7 +11,7 @@ that nameplate where both are given and the ratio is 1.0-2.0, else pv.py's centr
 
 Observed: a state's fleet AC capacity factor, the plants' summed 2024 net generation over their summed AC nameplate x 8,784 hours. Modeled:
 pv.hourly at the plant's latitude and longitude on its ERA5 cell's 2024 weather (era5.cell's land rule; global and direct horizontal radiation,
-2 m temperature, 100 m wind, the hours of 2024 in local standard time as era5.supply keeps them), pv.RANGES' midpoints with resource 1.0 and the
+2 m temperature, 100 m wind, the hours of 2024 in local solar time as era5.supply keeps them), pv.RANGES' midpoints with resource 1.0 and the
 plant's own ILR, capacity-weighted the same way. Also: the modeled fleet at ILR 1.3 for every plant, the fleet without plants that report
 storage on site (EIA-860's plant flag), and the resource factor that makes the modeled fleet equal the observed one (pv.output run on a grid
 of factors, interpolated). Nothing is tuned.
@@ -43,7 +43,7 @@ MIN_PLANTS, MIN_MW = 5, 5.0
 HOURS = 8784                                     # 2024
 YEAR = 2024
 VARS = ("shortwave_radiation", "direct_radiation", "temperature_2m", "wind_u_component_100m", "wind_v_component_100m")
-U0 = np.datetime64(f"{YEAR - 1}-12-31T00", "h")  # UTC, wide enough for local standard time in 2024 anywhere in the states
+U0 = np.datetime64(f"{YEAR - 1}-12-31T00", "h")  # UTC, wide enough for local solar time in 2024 anywhere in the states
 U1 = np.datetime64(f"{YEAR + 1}-01-01T12", "h")
 FACTORS = np.round(np.arange(0.60, 1.101, 0.01), 2)
 TRIM = (0.5, 1.2)                                # observed over modeled outside this: a plant out for months or misreported [A]

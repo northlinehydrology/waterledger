@@ -1,6 +1,12 @@
 name: nightly
-# Each night: build the three packages, install them from the built wheels in a clean environment and run the tests against
-# those (what PyPI users would get), and check that every public data source still answers. A failure opens an issue.
+# Each night, what a push can't show: whether the world has changed under the packages. A failure opens an issue.
+#
+# locked: tests.yml again, every job of it, on uv.lock's dependencies with no push, so a change in GitHub's runners shows up.
+# latest: the newest release of every dependency the packages allow, not uv.lock's, on the oldest and newest supported Python,
+#   so an upstream release (numpy, numba, pandas, geopandas) that breaks the packages shows up before users hit it.
+# packages: build the three packages, install them from the built wheels in a clean environment and run the tests against
+#   those (what PyPI users would get).
+# sources: every public data source still answers (pytest -m live), and the published estimates reproduce.
 on:
   schedule:
     - cron: "17 8 * * *"
@@ -9,6 +15,32 @@ permissions:
   contents: read
   issues: write
 jobs:
+  locked:
+    uses: ./.github/workflows/tests.yml
+
+  latest:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.13"}
+    runs-on: ${{ matrix.os }}
+    name: Newest dependencies, Python ${{ matrix.python }} on ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The newest release of every dependency, not uv.lock's
+        shell: bash
+        run: |
+          uv sync --upgrade
+          uv pip list
+      - run: uv run --no-sync pytest
+
   packages:
     runs-on: ubuntu-latest
     steps:
@@ -53,7 +85,7 @@ jobs:
       - name: Reproduce Water Ledger's published estimates (30 years of weather, one Open-Meteo request)
         run: WATERLEDGER_FETCH=1 uv run pytest -v tests/test_reproduction.py
   report:
-    needs: [packages, sources]
+    needs: [locked, latest, packages, sources]
     if: failure()
     runs-on: ubuntu-latest
     steps:
@@ -65,5 +97,5 @@ jobs:
           if [ -z "$(gh issue list --label nightly --state open --json number --jq '.[].number')" ]; then
             gh label create nightly --color B60205 --force
             gh issue create --label nightly --title "Nightly build failed" \
-              --body "The nightly build or a data source check failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+              --body "A nightly check (the locked tests, the newest dependencies, the built wheels or a data source) failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           fi

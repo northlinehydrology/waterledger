@@ -20,7 +20,12 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
   one location, with the data centers' designs, full-capacity peak and water at the power plants; `bmi.BatteryCellBmi` (`[bmi]`).
 - `gas`: new gas plants (design 0014): `physics`, output, fuel, heat and water hour by hour for the demand served, by
   technology (combined cycle, simple-cycle turbine, engine, solid oxide fuel cell, design 0019) and cooling design, where the wastewater goes;
-  `plant.run_location`, the Monte Carlo on the shared runner; `bmi.GasPlantBmi` (`[bmi]`).
+  `plant.run_location`, the Monte Carlo on the shared runner; `bmi.GasPlantBmi` (`[bmi]`), which also reports what the stacks emit.
+- `air`: air emissions from water users (design 0029, tier 1): factors by technology and control (AP-42; a new engine's NOx at NSPS
+  JJJJ), CO2 as the fuel's carbon left over so carbon closes every hour, and `standard()`, the federal standard a new unit faces (NSPS
+  KKKKa, JJJJ), as context beside the number, never applied to it. `gas.upstream`: the methane lost and water used per MMBtu of gas
+  delivered, by supply basin, low, central and high (MethaneAIR 2023, Alvarez et al. 2018, Raimi 2020); `by_generator` applies it
+  to Basin Ledger's grid generators.
 - `supply`: power supply scenarios (design 0014): `pv` (PVWatts, tested against pvlib) and `wind` (the IEA 3.4 MW reference
   curve) from ERA5 radiation and 100 m wind; on a study's own forcing (design 0018), `pv.hourly_from_ghi` from global horizontal
   radiation alone (`pv.decompose`, `pv.RANGES_AORC`) and `wind.hourly_from_10m` with a month-by-hour shear table, and `scenario.ForcingWeather` to run scenarios on it; `scenario`, resources and a residual rule as the shared runner's `extra=`, with
@@ -36,7 +41,9 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
 - `daily`: daily totals and their statistics (average, 1-in-10-year peak day, months, worst year), shared by every water user.
 - `grid`: water at the power plants supplying any user's hourly electricity, at grid level (design 0008): a balancing
   authority's table by month, UTC hour and the user's temperature, average and marginal, with `GridWaterBmi` (`[bmi]`);
-  `RunWater`, the plant water in any user's Monte Carlo, which the data center and battery runs both call.
+  `RunWater`, the plant water in any user's Monte Carlo, which the data center and battery runs both call. The same for the
+  plants' air (design 0029): `fit_emissions`, an `EmissionTable` of CO2, NOx, SO2, CH4 and N2O per MWh from EIA-930's mix and
+  eGRID's rates, and `GridEmissionsBmi`.
 - `datacenter.lake`: lake-source (once-through) cooling for a campus, on `once_through`.
 - `datacenter.ensemble`: vectorized ensembles as xarray, dask across locations (`[ensemble]`).
 - `datacenter.bmi`: `CoolingWaterBmi` and `LakeCoolingBmi`, CSDMS BMI 2.0 with CSDMS Standard Names (`[bmi]`), on the public
@@ -50,6 +57,13 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
   tower, pond or dry cooling, their generation set from outside. Each step closes an energy and a water balance, tied by latent and
   sensible heat; the weather sets a tower's split, warm water costs efficiency, and water limits power (curtailment apart from
   derating). `thermal.bmi.ThermalPlantBmi` (`[bmi]`).
+- `users`: the existing water users a basin study carries, daily (design 0028). `frame`, the shared names, the three modes (`replay`
+  a record, `constrained` to its totals, `free`), returns by destination (sewer, stream, ground, land), provenance on every output and
+  the balances; `outdoor` (FAO-56 Penman-Monteith reference ET, the lawn term, a turf root-zone bucket), `residential` (a home's
+  water: indoor per person plus the summer extra, septic nitrogen and softener chloride) and `wells` (each well's column, short or
+  dry, against EPA's standards), numpy only. Components (`[bmi]`): `declared.DeclaredUserBmi`, a user known by a rate, a permit
+  or a record; `supply_system.SupplySystemBmi`, a town's demand by class, losses and returns, with a campus inside its record; and
+  `homes.HomeWellsBmi`, a group of homes on their own wells and septic, each well an array entry.
 - `state`: every BMI component's `get_state()`/`set_state(text)`, exact JSON with a fingerprint of the settings (design 0024).
 - `datacenter.stac`: ensemble results as zarr with a STAC catalog (`[stac]`).
 - `hydrology`: screening hydrology: SCS curve-number runoff, Theis drawdown and Glover stream depletion (on arrays).

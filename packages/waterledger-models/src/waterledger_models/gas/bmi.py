@@ -13,6 +13,13 @@ Configuration (a YAML file, or the same keys as a dict passed to initialize):
     unit_mw: 300                                     (each unit's net rating at ISO, MW; default physics.UNIT_MW's, else 300: a fuel cell's 0.325)
     age_years: 4                                     (fuel cells: the plant's age, which sets its central heat rate; physics.heat_rate_for_age)
     nox: dln | water                                 (default dln; water injection for turbines)
+    scr: true | false                                (selective catalytic reduction; default waterledger_models.air.default_scr: on for
+                                                      turbines, off for engines; fuel cells have none)
+    oxidation_catalyst: false                        (engines: cuts CO by 90%)
+    emission_factors: {nox: 0.009, ...}              (a permit's own factors, lb/MMBtu, or lb/MWh for fuel cells; air.emissions)
+    gas_supply: us                                   (the basin its gas comes from, or shares of several, {permian: 0.6, haynesville: 0.4};
+                                                      gas.upstream.BASINS; default "us", MethaneAIR's 12 basins together)
+    upstream_case: central                           (low | central | high: gas.upstream's methane and water cases [A])
     inlet_cooling: false                             (inlet evaporative cooling, turbines)
     supply: surface | ground | utility               (default utility: where its water comes from, which sets discharge's default)
     discharge: sewer | source | stream | none        (default physics.default_discharge: where the wastewater goes)
@@ -42,13 +49,24 @@ Variables (all on the one scalar grid point, float64):
     output  water_user__electric_power                                 MW       the plant's own auxiliary load (from its own output)
     output  water_user__fuel_power                                     MW       gas burned, HHV
     output  atmosphere_bottom_air__wet_bulb_temperature                degC
-Withdrawal equals consumption plus return, and return equals the sewer's, the source's and the stream's, every step.
+    output  water_user_<species>__emission_rate                        kg s-1   what the stacks emit (design 0029, waterledger_models.air), for
+                                                                                carbon~dioxide, methane, nitrogen~oxides (as NO2), carbon~monoxide,
+                                                                                volatile~organic~compounds, particulate~matter, sulfur~dioxide and
+                                                                                formaldehyde; no water number depends on them
+    output  gas_supply_methane__emission_rate                          kg s-1   methane lost producing and carrying its gas (gas.upstream,
+                                                                                design 0029 decision 11), in the supply basin and along the line
+    output  gas_supply_water__consumption_volume_flux                  m3 s-1   water used to produce its gas, in the supply basin, not the
+                                                                                campus's; neither is in the plant's own water balance
+Withdrawal equals consumption plus return, and return equals the sewer's, the source's and the stream's, every step. The carbon in the
+emissions equals the carbon in the fuel, every step.
 """
 
+from waterledger_models import air
 from waterledger_models import heat_rejection as hr
 from waterledger_models import once_through as ot
 from waterledger_models.datacenter.bmi import HUMIDITY, ScalarPointBmi, read_config
 from waterledger_models.gas import physics as gp
+from waterledger_models.gas import upstream
 from waterledger_models.weather import relative_humidity
 
 INPUTS = {
@@ -74,6 +92,11 @@ OUTPUTS = {
     "water_user__fuel_power": "MW",
     "atmosphere_bottom_air__wet_bulb_temperature": "degC",
 }
+EMISSIONS = {k: f"water_user_{air.NAMES[k]}__emission_rate" for k in air.SPECIES}
+OUTPUTS.update({name: "kg s-1" for name in EMISSIONS.values()})
+UPSTREAM = {"methane_kg_per_mmbtu": ("gas_supply_methane__emission_rate", "kg s-1"),
+            "water_m3_per_mmbtu": ("gas_supply_water__consumption_volume_flux", "m3 s-1")}
+OUTPUTS.update(dict(UPSTREAM.values()))
 WATER = {"withdrawn": "water_user_water__withdrawal_volume_flux", "consumed": "water_user_water__consumption_volume_flux",
          "returned": "water_user_water__return_volume_flux", "to_sewer": "water_user_water__sewer_return_volume_flux",
          "to_source": "water_user_water__source_return_volume_flux", "to_stream": "water_user_water__stream_return_volume_flux"}
@@ -92,6 +115,8 @@ class GasPlantBmi(ScalarPointBmi):
         self._tech, self._design, self._n_units, self._unit_mw = "cc", "towers", 2, 300.0
         self._humidity, self._inlet, self._discharge = "relative", False, "sewer"
         self._params = gp.central_parameters("cc", "towers")
+        self._air = {"combustion": "dln", "scr": None, "oxidation_catalyst": False, "overrides": {}}
+        self._upstream = upstream.factors()
 
     def initialize(self, config_file=None):
         cfg = read_config(config_file)
@@ -116,6 +141,16 @@ class GasPlantBmi(ScalarPointBmi):
         self._params = {**gp.central_parameters(self._tech, self._design, nox, cfg.get("age_years")), **given}
         if self._design in ("hybrid", "assist") and "design_db" not in self._params:
             raise ValueError("a hybrid or assist condenser needs the place's design dry-bulb: set design_db (heat_rejection.design_dry_bulb)")
+        scr = cfg.get("scr")
+        if self._tech == "fuel_cell" and (scr or cfg.get("oxidation_catalyst")):
+            raise ValueError("a fuel cell has no combustion: no SCR or oxidation catalyst")
+        self._air = {"combustion": nox, "scr": None if scr is None else bool(scr),
+                     "oxidation_catalyst": bool(cfg.get("oxidation_catalyst", False)),
+                     "overrides": {k: float(v) for k, v in (cfg.get("emission_factors") or {}).items()}}
+        if self._tech != "fuel_cell":
+            air.factors(self._tech, nox, self._air["scr"], self._air["oxidation_catalyst"])     # checks the controls
+        air.emissions(self._tech, 0.0, 0.0, **self._air)                                           # checks the overrides
+        self._upstream = upstream.factors(cfg.get("gas_supply", "us"), cfg.get("upstream_case", "central"))
         self._dt = float(cfg.get("time_step", 3600.0))
         self._end = float(cfg.get("end_time", 365 * 86400.0))
         self._time = 0.0
@@ -144,3 +179,9 @@ class GasPlantBmi(ScalarPointBmi):
         v["water_user__electric_power"][0] = h["aux"][0]
         v["water_user__fuel_power"][0] = h["fuel"][0]
         v["atmosphere_bottom_air__wet_bulb_temperature"][0] = twb[0]
+        e = air.emissions(self._tech, h["fuel"][0], h["served"][0], **self._air)
+        for key, name in EMISSIONS.items():
+            v[name][0] = e[key]
+        mmbtu_s = h["fuel"][0] * upstream.MMBTU_PER_MWH / 3600.0            # MW of fuel -> MMBtu s-1
+        for key, (name, _) in UPSTREAM.items():
+            v[name][0] = mmbtu_s * self._upstream[key]

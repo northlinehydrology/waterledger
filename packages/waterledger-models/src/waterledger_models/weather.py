@@ -13,7 +13,9 @@ OPEN_METEO = ("https://archive-api.open-meteo.com/v1/archive?latitude={lat}&long
 
 def from_open_meteo_json(payload):
     """An Open-Meteo archive response (dict or path to a saved JSON file) as a Dataset with 'air_temperature' (C)
-    and 'relative_humidity' (%) on local hourly time."""
+    and 'relative_humidity' (%) on its hourly time. attrs['utc_offset_h']: the clock's hours from UTC, where it is one
+    offset all year (UTC, or local solar time from open_meteo_local_standard); None for a named time zone, whose clock
+    moves with daylight time."""
     if isinstance(payload, (str, os.PathLike)):
         with open(payload, encoding="utf-8") as f:
             payload = json.load(f)
@@ -24,7 +26,18 @@ def from_open_meteo_json(payload):
                        "relative_humidity": ("time", np.array(h["relative_humidity_2m"], dtype=float), {"units": "%"})},
                       coords={"time": time},
                       attrs={"source": "Open-Meteo archive API, best match (IFS HRES from 2017, ERA5 and ERA5-Land combined)", "latitude": payload.get("latitude"),
-                             "longitude": payload.get("longitude")})
+                             "longitude": payload.get("longitude"), "utc_offset_h": _fixed_offset(payload)})
+
+
+def _fixed_offset(payload):
+    """A payload's clock in whole hours from UTC when it is one offset all year: GMT, or moved to local solar time
+    (open_meteo_local_standard); None for a named time zone, or a payload that doesn't say."""
+    tz, off = str(payload.get("timezone")), payload.get("utc_offset_seconds")
+    if tz.startswith("local "):           # "local solar time, UTC-6" (before Dec 7, 2026 "local standard time, UTC-6", offset 0)
+        return int(tz.rsplit("UTC", 1)[1])
+    if tz in ("GMT", "UTC") and off is not None:
+        return int(round(off / 3600))
+    return None
 
 
 def design_dry_bulb(record):
@@ -123,12 +136,19 @@ def surface_weather(shortwave, longwave, wind, t_c, ea_hpa, latitude, doy):
 
 
 def local_standard_offset(lon):
-    """Hours from UTC to local standard time at a longitude, the same rule the NOAA station records use, for any place. No daylight time, so every day has 24 hours."""
+    """Hours from UTC to local solar time at a longitude, to the nearest hour: round(lon / 15), the 15-degree band
+    centred on the longitude (NASA POWER's "local solar time"; within 30 minutes of the mean sun, plus the equation of
+    time's quarter hour). The sun's clock, not a legal time zone, and no daylight time, so every day has 24 hours. The
+    hours stay real instants (the sun, the grid's hours and ERA5's radiation are worked on UTC); this sets where the
+    days are cut: near solar midnight. A longitude on a band's edge (82.5 W, 97.5 W) rounds half to even, 30 minutes
+    from the sun either way. (The name is the one it has had since Nov 1, 2026; until Dec 7 its text called this local
+    standard time and the NOAA stations' rule, which it is not: NOAA's Local Climatological Data keep the legal zone's
+    standard time.)"""
     return round(lon / 15)
 
 
 def to_local_standard(times, lon, start=None, end=None):
-    """ISO hours in UTC to local standard time at `lon`: (times, the indexes kept), kept within the dates start..end if given, so each date kept is whole."""
+    """ISO hours in UTC to local solar time at `lon`: (times, the indexes kept), kept within the dates start..end if given, so each date kept is whole."""
     t = np.array(times, dtype="datetime64[m]") + np.timedelta64(local_standard_offset(lon) * 60, "m")
     days = t.astype("datetime64[D]")
     keep = np.ones(len(t), dtype=bool)
@@ -140,11 +160,12 @@ def to_local_standard(times, lon, start=None, end=None):
 
 
 def open_meteo_local_standard(payload, lon, start=None, end=None):
-    """An Open-Meteo response asked for in UTC, moved to local standard time at `lon` and trimmed to whole days."""
+    """An Open-Meteo response asked for in UTC, moved to local solar time at `lon` and trimmed to whole days."""
     h = payload["hourly"]
     times, keep = to_local_standard(h["time"], lon, start, end)
     hourly = {k: ([v[i] for i in keep] if k != "time" else times) for k, v in h.items()}
-    return {**payload, "hourly": hourly, "timezone": f"local standard time, UTC{local_standard_offset(lon):+d}"}
+    off = local_standard_offset(lon)
+    return {**payload, "hourly": hourly, "timezone": f"local solar time, UTC{off:+d}", "utc_offset_seconds": off * 3600}
 
 
 def _wider(start, end):
@@ -153,7 +174,7 @@ def _wider(start, end):
 
 
 def fetch_open_meteo(lat, lon, start="1995-01-01", end="2024-12-31", tz=None, cache=None):
-    """Download hourly temperature and humidity for one point from Open-Meteo's best match (about 7 MB for 30 years), in local standard time at the point unless `tz` names a time zone. With cache,
+    """Download hourly temperature and humidity for one point from Open-Meteo's best match (about 7 MB for 30 years), in local solar time at the point unless `tz` names a time zone. With cache,
     a path to a JSON file, the response is saved there and reused."""
     if cache and os.path.exists(cache):
         return from_open_meteo_json(cache)

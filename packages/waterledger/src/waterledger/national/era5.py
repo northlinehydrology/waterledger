@@ -109,7 +109,7 @@ def grid_factors(cid, times, temps, bas):
     """{BA: {"consumed", "withdrawn", "marginal_consumed", "marginal_withdrawn"}} gal/MWh at the BA's power plants for each run hour (design
     0008, part 1, step 5). Each BA's GridTable is fit on its EIA-930 hours (2019 on) paired with the cell's own corrected temperature in the
     same UTC hours, then applied to all the run's hours, so the 30 weather years meet the grid's mix by month, hour and temperature. The run's
-    times are local standard time at the cell's longitude (era5.local); the table's hours are UTC. A BA with no EIA-930 file or plant
+    times are local solar time at the cell's longitude (era5.local); the table's hours are UTC. A BA with no EIA-930 file or plant
     water table, or under a year of hours in common, is left out. A month-hour-bin the fit left empty takes the BA's mean for that kind.
     Hours EIA-930 screening leaves out (grid930.intensity: spikes, dropouts, gaps) are in neither the averages nor the hour pairs of the
     marginal slope, and every factor is checked against the BA's fuel factors (model 1.17)."""
@@ -117,7 +117,7 @@ def grid_factors(cid, times, temps, bas):
 
 
 def grid_factors_at(lon, times, temps, bas):
-    """grid_factors for a run at a point rather than a cell, its times in local standard time at `lon` by the rule hourly_weather uses (round(lon / 15)
+    """grid_factors for a run at a point rather than a cell, its times in local solar time at `lon` by the rule hourly_weather uses (round(lon / 15)
     hours from UTC): a facility run at its place (design 0010)."""
     return grid_factors_offset(times, temps, bas, round(lon / 15))
 
@@ -289,7 +289,7 @@ def _record(cid, cells, times, temps, note, res, draws):
     meta = json.load(open(raw[:-4] + ".json", encoding="utf-8"))
     c = cells[cid]["cell"]
     return {"cell": cid, "lat": c["lat"], "lon": c["lon"], "land": c["land"], "elev_m": era5.elevation(cid), "model_version": RUN_MODEL,
-            "draws": draws, "seed": SEED, "mw": MW, "period": f"{era5.FIRST}-{era5.LAST}", "hours": len(times), "time": "local standard",
+            "draws": draws, "seed": SEED, "mw": MW, "period": f"{era5.FIRST}-{era5.LAST}", "hours": len(times), "time": "local solar",
             "design_dry_bulb_c": design_dry_bulb(temps), "correction": note, "grid": {"bas": cells[cid].get("bas", []), "design": "0008",
             "years": "EIA-930 2019 on, with the cell's weather", "note": "each BA's own generation; imports not counted"},
             "weather": {"source": meta["request"]["source"], "fetched": meta["fetched"], "sha256": meta["sha256"], "attribution": era5.ATTRIBUTION,
