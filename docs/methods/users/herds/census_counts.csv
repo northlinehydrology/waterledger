@@ -1,0 +1,351 @@
+fips,county,year,item,value,as_published
+26021,Berrien,2012,beef_cows,899.0,899
+26021,Berrien,2017,beef_cows,837.0,837
+26021,Berrien,2012,broilers,462.0,462
+26021,Berrien,2017,broilers,401.0,401
+26021,Berrien,2012,cattle_on_feed,169.0,169
+26021,Berrien,2017,cattle_on_feed,533.0,533
+26021,Berrien,2012,excl_cows,2266.0,"2,266"
+26021,Berrien,2017,excl_cows,1855.0,"1,855"
+26021,Berrien,2012,goats,542.0,542
+26021,Berrien,2017,goats,857.0,857
+26021,Berrien,2012,hogs,20480.0,"20,480"
+26021,Berrien,2017,hogs,18511.0,"18,511"
+26021,Berrien,2012,horses,1374.0,"1,374"
+26021,Berrien,2017,horses,821.0,821
+26021,Berrien,2012,layers,2246.0,"2,246"
+26021,Berrien,2017,layers,2450.0,"2,450"
+26021,Berrien,2012,milk_cows,1159.0,"1,159"
+26021,Berrien,2017,milk_cows,1112.0,"1,112"
+26021,Berrien,2012,mules,65.0,65
+26021,Berrien,2017,mules,69.0,69
+26021,Berrien,2012,pullets,94.0,94
+26021,Berrien,2017,pullets,310.0,310
+26021,Berrien,2012,sheep,262.0,262
+26021,Berrien,2017,sheep,366.0,366
+26021,Berrien,2012,turkeys,98.0,98
+26021,Berrien,2017,turkeys,62.0,62
+26027,Cass,2012,beef_cows,1746.0,"1,746"
+26027,Cass,2017,beef_cows,1845.0,"1,845"
+26027,Cass,2012,broilers,,(D)
+26027,Cass,2017,broilers,19502.0,"19,502"
+26027,Cass,2012,cattle_on_feed,485.0,485
+26027,Cass,2017,cattle_on_feed,523.0,523
+26027,Cass,2012,excl_cows,2122.0,"2,122"
+26027,Cass,2017,excl_cows,2650.0,"2,650"
+26027,Cass,2012,goats,663.0,663
+26027,Cass,2017,goats,414.0,414
+26027,Cass,2012,hogs,153386.0,"153,386"
+26027,Cass,2017,hogs,142046.0,"142,046"
+26027,Cass,2012,horses,1324.0,"1,324"
+26027,Cass,2017,horses,732.0,732
+26027,Cass,2012,layers,2266.0,"2,266"
+26027,Cass,2017,layers,6219.0,"6,219"
+26027,Cass,2012,milk_cows,491.0,491
+26027,Cass,2017,milk_cows,734.0,734
+26027,Cass,2012,mules,63.0,63
+26027,Cass,2017,mules,38.0,38
+26027,Cass,2012,pullets,384.0,384
+26027,Cass,2017,pullets,3935.0,"3,935"
+26027,Cass,2012,sheep,1179.0,"1,179"
+26027,Cass,2017,sheep,1522.0,"1,522"
+26027,Cass,2012,turkeys,109.0,109
+26027,Cass,2017,turkeys,419.0,419
+26149,St Joseph,2012,beef_cows,1365.0,"1,365"
+26149,St Joseph,2017,beef_cows,1470.0,"1,470"
+26149,St Joseph,2012,broilers,296696.0,"296,696"
+26149,St Joseph,2017,broilers,972127.0,"972,127"
+26149,St Joseph,2012,cattle_on_feed,557.0,557
+26149,St Joseph,2017,cattle_on_feed,498.0,498
+26149,St Joseph,2012,excl_cows,7784.0,"7,784"
+26149,St Joseph,2017,excl_cows,5672.0,"5,672"
+26149,St Joseph,2012,goats,751.0,751
+26149,St Joseph,2017,goats,301.0,301
+26149,St Joseph,2012,hogs,28376.0,"28,376"
+26149,St Joseph,2017,hogs,61848.0,"61,848"
+26149,St Joseph,2012,horses,2450.0,"2,450"
+26149,St Joseph,2017,horses,1886.0,"1,886"
+26149,St Joseph,2012,layers,6660.0,"6,660"
+26149,St Joseph,2017,layers,6595.0,"6,595"
+26149,St Joseph,2012,milk_cows,5365.0,"5,365"
+26149,St Joseph,2017,milk_cows,4964.0,"4,964"
+26149,St Joseph,2012,mules,92.0,92
+26149,St Joseph,2017,mules,154.0,154
+26149,St Joseph,2012,pullets,5077.0,"5,077"
+26149,St Joseph,2017,pullets,731.0,731
+26149,St Joseph,2012,sheep,2114.0,"2,114"
+26149,St Joseph,2017,sheep,1002.0,"1,002"
+26149,St Joseph,2012,turkeys,454.0,454
+26149,St Joseph,2017,turkeys,167.0,167
+26159,Van Buren,2012,beef_cows,1762.0,"1,762"
+26159,Van Buren,2017,beef_cows,1224.0,"1,224"
+26159,Van Buren,2012,broilers,3567.0,"3,567"
+26159,Van Buren,2017,broilers,1150.0,"1,150"
+26159,Van Buren,2012,cattle_on_feed,155.0,155
+26159,Van Buren,2017,cattle_on_feed,187.0,187
+26159,Van Buren,2012,excl_cows,5121.0,"5,121"
+26159,Van Buren,2017,excl_cows,4109.0,"4,109"
+26159,Van Buren,2012,goats,720.0,720
+26159,Van Buren,2017,goats,863.0,863
+26159,Van Buren,2012,hogs,4655.0,"4,655"
+26159,Van Buren,2017,hogs,10509.0,"10,509"
+26159,Van Buren,2012,horses,1140.0,"1,140"
+26159,Van Buren,2017,horses,830.0,830
+26159,Van Buren,2012,layers,2740.0,"2,740"
+26159,Van Buren,2017,layers,7105.0,"7,105"
+26159,Van Buren,2012,milk_cows,5636.0,"5,636"
+26159,Van Buren,2017,milk_cows,5992.0,"5,992"
+26159,Van Buren,2012,mules,84.0,84
+26159,Van Buren,2017,mules,143.0,143
+26159,Van Buren,2012,pullets,386.0,386
+26159,Van Buren,2017,pullets,2229.0,"2,229"
+26159,Van Buren,2012,sheep,837.0,837
+26159,Van Buren,2017,sheep,964.0,964
+26159,Van Buren,2012,turkeys,,(D)
+26159,Van Buren,2017,turkeys,208.0,208
+48021,Bastrop,2012,beef_cows,34176.0,"34,176"
+48021,Bastrop,2017,beef_cows,36749.0,"36,749"
+48021,Bastrop,2012,broilers,10890.0,"10,890"
+48021,Bastrop,2017,broilers,766.0,766
+48021,Bastrop,2017,cattle_on_feed,125.0,125
+48021,Bastrop,2012,excl_cows,18436.0,"18,436"
+48021,Bastrop,2017,excl_cows,39689.0,"39,689"
+48021,Bastrop,2012,goats,2958.0,"2,958"
+48021,Bastrop,2017,goats,3098.0,"3,098"
+48021,Bastrop,2012,hogs,472.0,472
+48021,Bastrop,2017,hogs,601.0,601
+48021,Bastrop,2012,horses,3274.0,"3,274"
+48021,Bastrop,2017,horses,2662.0,"2,662"
+48021,Bastrop,2012,layers,11059.0,"11,059"
+48021,Bastrop,2017,layers,7573.0,"7,573"
+48021,Bastrop,2012,mules,764.0,764
+48021,Bastrop,2017,mules,767.0,767
+48021,Bastrop,2012,pullets,1618.0,"1,618"
+48021,Bastrop,2017,pullets,2513.0,"2,513"
+48021,Bastrop,2012,sheep,744.0,744
+48021,Bastrop,2017,sheep,2232.0,"2,232"
+48021,Bastrop,2012,turkeys,72.0,72
+48021,Bastrop,2017,turkeys,143.0,143
+48027,Bell,2012,beef_cows,22184.0,"22,184"
+48027,Bell,2017,beef_cows,,(D)
+48027,Bell,2012,broilers,1336.0,"1,336"
+48027,Bell,2017,broilers,1170.0,"1,170"
+48027,Bell,2012,excl_cows,12498.0,"12,498"
+48027,Bell,2017,excl_cows,14456.0,"14,456"
+48027,Bell,2012,goats,12813.0,"12,813"
+48027,Bell,2017,goats,8126.0,"8,126"
+48027,Bell,2012,hogs,750.0,750
+48027,Bell,2017,hogs,803.0,803
+48027,Bell,2012,horses,2903.0,"2,903"
+48027,Bell,2017,horses,2785.0,"2,785"
+48027,Bell,2012,layers,12024.0,"12,024"
+48027,Bell,2017,layers,9506.0,"9,506"
+48027,Bell,2012,milk_cows,240.0,240
+48027,Bell,2017,milk_cows,,(D)
+48027,Bell,2012,mules,832.0,832
+48027,Bell,2017,mules,860.0,860
+48027,Bell,2012,pullets,538.0,538
+48027,Bell,2017,pullets,882.0,882
+48027,Bell,2012,sheep,4269.0,"4,269"
+48027,Bell,2017,sheep,5150.0,"5,150"
+48027,Bell,2012,turkeys,,(D)
+48027,Bell,2017,turkeys,,(D)
+48331,Milam,2012,beef_cows,40261.0,"40,261"
+48331,Milam,2017,beef_cows,,(D)
+48331,Milam,2012,broilers,423828.0,"423,828"
+48331,Milam,2017,broilers,731179.0,"731,179"
+48331,Milam,2012,cattle_on_feed,196.0,196
+48331,Milam,2017,cattle_on_feed,240.0,240
+48331,Milam,2012,excl_cows,24459.0,"24,459"
+48331,Milam,2017,excl_cows,34620.0,"34,620"
+48331,Milam,2012,goats,3725.0,"3,725"
+48331,Milam,2017,goats,6585.0,"6,585"
+48331,Milam,2012,hogs,639.0,639
+48331,Milam,2017,hogs,978.0,978
+48331,Milam,2012,horses,2559.0,"2,559"
+48331,Milam,2017,horses,2019.0,"2,019"
+48331,Milam,2012,layers,615695.0,"615,695"
+48331,Milam,2017,layers,224068.0,"224,068"
+48331,Milam,2017,milk_cows,,(D)
+48331,Milam,2012,mules,580.0,580
+48331,Milam,2017,mules,820.0,820
+48331,Milam,2012,pullets,,(D)
+48331,Milam,2017,pullets,,(D)
+48331,Milam,2012,sheep,952.0,952
+48331,Milam,2017,sheep,2700.0,"2,700"
+48331,Milam,2012,turkeys,899114.0,"899,114"
+48331,Milam,2017,turkeys,403106.0,"403,106"
+48453,Travis,2012,beef_cows,11787.0,"11,787"
+48453,Travis,2017,beef_cows,11825.0,"11,825"
+48453,Travis,2012,broilers,497.0,497
+48453,Travis,2017,broilers,,(D)
+48453,Travis,2012,excl_cows,6662.0,"6,662"
+48453,Travis,2017,excl_cows,7326.0,"7,326"
+48453,Travis,2012,goats,4828.0,"4,828"
+48453,Travis,2017,goats,5553.0,"5,553"
+48453,Travis,2012,hogs,133.0,133
+48453,Travis,2017,hogs,953.0,953
+48453,Travis,2012,horses,2282.0,"2,282"
+48453,Travis,2017,horses,1915.0,"1,915"
+48453,Travis,2012,layers,13702.0,"13,702"
+48453,Travis,2017,layers,27296.0,"27,296"
+48453,Travis,2012,mules,347.0,347
+48453,Travis,2017,mules,301.0,301
+48453,Travis,2012,pullets,146.0,146
+48453,Travis,2017,pullets,8636.0,"8,636"
+48453,Travis,2012,sheep,1531.0,"1,531"
+48453,Travis,2017,sheep,2585.0,"2,585"
+48453,Travis,2012,turkeys,77.0,77
+48453,Travis,2017,turkeys,306.0,306
+48491,Williamson,2012,beef_cows,27389.0,"27,389"
+48491,Williamson,2017,beef_cows,34109.0,"34,109"
+48491,Williamson,2012,broilers,518.0,518
+48491,Williamson,2017,broilers,3406.0,"3,406"
+48491,Williamson,2012,cattle_on_feed,68.0,68
+48491,Williamson,2017,cattle_on_feed,,(D)
+48491,Williamson,2012,excl_cows,42120.0,"42,120"
+48491,Williamson,2017,excl_cows,44744.0,"44,744"
+48491,Williamson,2012,goats,10153.0,"10,153"
+48491,Williamson,2017,goats,8290.0,"8,290"
+48491,Williamson,2012,hogs,154.0,154
+48491,Williamson,2017,hogs,377.0,377
+48491,Williamson,2012,horses,3094.0,"3,094"
+48491,Williamson,2017,horses,2722.0,"2,722"
+48491,Williamson,2012,layers,6219.0,"6,219"
+48491,Williamson,2017,layers,10679.0,"10,679"
+48491,Williamson,2012,milk_cows,78.0,78
+48491,Williamson,2012,mules,681.0,681
+48491,Williamson,2017,mules,901.0,901
+48491,Williamson,2012,pullets,1249.0,"1,249"
+48491,Williamson,2017,pullets,1326.0,"1,326"
+48491,Williamson,2012,sheep,5107.0,"5,107"
+48491,Williamson,2017,sheep,6929.0,"6,929"
+48491,Williamson,2012,turkeys,96.0,96
+48491,Williamson,2017,turkeys,98.0,98
+51047,Culpeper,2012,beef_cows,12075.0,"12,075"
+51047,Culpeper,2017,beef_cows,9972.0,"9,972"
+51047,Culpeper,2012,broilers,2470.0,"2,470"
+51047,Culpeper,2017,broilers,3448.0,"3,448"
+51047,Culpeper,2012,cattle_on_feed,88.0,88
+51047,Culpeper,2012,excl_cows,11876.0,"11,876"
+51047,Culpeper,2017,excl_cows,8819.0,"8,819"
+51047,Culpeper,2012,goats,783.0,783
+51047,Culpeper,2017,goats,1274.0,"1,274"
+51047,Culpeper,2012,hogs,393.0,393
+51047,Culpeper,2017,hogs,125.0,125
+51047,Culpeper,2012,horses,2772.0,"2,772"
+51047,Culpeper,2017,horses,2078.0,"2,078"
+51047,Culpeper,2012,layers,3825.0,"3,825"
+51047,Culpeper,2017,layers,5096.0,"5,096"
+51047,Culpeper,2012,milk_cows,2210.0,"2,210"
+51047,Culpeper,2017,milk_cows,1639.0,"1,639"
+51047,Culpeper,2012,mules,95.0,95
+51047,Culpeper,2017,mules,89.0,89
+51047,Culpeper,2012,pullets,411.0,411
+51047,Culpeper,2017,pullets,555.0,555
+51047,Culpeper,2012,sheep,836.0,836
+51047,Culpeper,2017,sheep,942.0,942
+51047,Culpeper,2012,turkeys,195.0,195
+51047,Culpeper,2017,turkeys,,(D)
+51061,Fauquier,2012,beef_cows,18155.0,"18,155"
+51061,Fauquier,2017,beef_cows,16783.0,"16,783"
+51061,Fauquier,2012,broilers,16247.0,"16,247"
+51061,Fauquier,2017,broilers,782.0,782
+51061,Fauquier,2012,cattle_on_feed,,(D)
+51061,Fauquier,2017,cattle_on_feed,3342.0,"3,342"
+51061,Fauquier,2012,excl_cows,28096.0,"28,096"
+51061,Fauquier,2017,excl_cows,23292.0,"23,292"
+51061,Fauquier,2012,goats,1601.0,"1,601"
+51061,Fauquier,2017,goats,1019.0,"1,019"
+51061,Fauquier,2012,hogs,665.0,665
+51061,Fauquier,2017,hogs,563.0,563
+51061,Fauquier,2012,horses,5282.0,"5,282"
+51061,Fauquier,2017,horses,4100.0,"4,100"
+51061,Fauquier,2012,layers,8550.0,"8,550"
+51061,Fauquier,2017,layers,6262.0,"6,262"
+51061,Fauquier,2012,milk_cows,3732.0,"3,732"
+51061,Fauquier,2017,milk_cows,3690.0,"3,690"
+51061,Fauquier,2012,mules,175.0,175
+51061,Fauquier,2017,mules,208.0,208
+51061,Fauquier,2012,pullets,463.0,463
+51061,Fauquier,2017,pullets,1074.0,"1,074"
+51061,Fauquier,2012,sheep,1256.0,"1,256"
+51061,Fauquier,2017,sheep,2061.0,"2,061"
+51061,Fauquier,2012,turkeys,828.0,828
+51061,Fauquier,2017,turkeys,1089.0,"1,089"
+51113,Madison,2012,beef_cows,12255.0,"12,255"
+51113,Madison,2017,beef_cows,13026.0,"13,026"
+51113,Madison,2012,broilers,832.0,832
+51113,Madison,2017,broilers,254.0,254
+51113,Madison,2012,cattle_on_feed,,(D)
+51113,Madison,2017,cattle_on_feed,122.0,122
+51113,Madison,2012,excl_cows,15744.0,"15,744"
+51113,Madison,2017,excl_cows,12542.0,"12,542"
+51113,Madison,2012,goats,333.0,333
+51113,Madison,2017,goats,178.0,178
+51113,Madison,2012,hogs,724.0,724
+51113,Madison,2017,hogs,341.0,341
+51113,Madison,2012,horses,971.0,971
+51113,Madison,2017,horses,674.0,674
+51113,Madison,2012,layers,1984.0,"1,984"
+51113,Madison,2017,layers,3446.0,"3,446"
+51113,Madison,2012,milk_cows,1072.0,"1,072"
+51113,Madison,2017,milk_cows,801.0,801
+51113,Madison,2012,mules,99.0,99
+51113,Madison,2017,mules,81.0,81
+51113,Madison,2012,pullets,657.0,657
+51113,Madison,2017,pullets,260.0,260
+51113,Madison,2012,sheep,900.0,900
+51113,Madison,2017,sheep,675.0,675
+51113,Madison,2012,turkeys,,(D)
+51113,Madison,2017,turkeys,,(D)
+51137,Orange,2012,beef_cows,9775.0,"9,775"
+51137,Orange,2017,beef_cows,10311.0,"10,311"
+51137,Orange,2012,broilers,450.0,450
+51137,Orange,2017,broilers,151.0,151
+51137,Orange,2012,cattle_on_feed,220.0,220
+51137,Orange,2017,cattle_on_feed,,(D)
+51137,Orange,2012,excl_cows,9868.0,"9,868"
+51137,Orange,2017,excl_cows,12461.0,"12,461"
+51137,Orange,2012,goats,717.0,717
+51137,Orange,2017,goats,769.0,769
+51137,Orange,2012,hogs,354.0,354
+51137,Orange,2017,hogs,122.0,122
+51137,Orange,2012,horses,1908.0,"1,908"
+51137,Orange,2017,horses,939.0,939
+51137,Orange,2012,layers,1876.0,"1,876"
+51137,Orange,2017,layers,2384.0,"2,384"
+51137,Orange,2012,milk_cows,1387.0,"1,387"
+51137,Orange,2017,milk_cows,1166.0,"1,166"
+51137,Orange,2012,mules,111.0,111
+51137,Orange,2017,mules,145.0,145
+51137,Orange,2012,pullets,158.0,158
+51137,Orange,2017,pullets,167.0,167
+51137,Orange,2012,sheep,465.0,465
+51137,Orange,2017,sheep,595.0,595
+51137,Orange,2012,turkeys,148007.0,"148,007"
+51137,Orange,2017,turkeys,186012.0,"186,012"
+51157,Rappahannock,2012,beef_cows,6425.0,"6,425"
+51157,Rappahannock,2017,beef_cows,6200.0,"6,200"
+51157,Rappahannock,2012,broilers,51.0,51
+51157,Rappahannock,2017,broilers,1416.0,"1,416"
+51157,Rappahannock,2012,excl_cows,5153.0,"5,153"
+51157,Rappahannock,2017,excl_cows,6687.0,"6,687"
+51157,Rappahannock,2012,goats,417.0,417
+51157,Rappahannock,2017,goats,491.0,491
+51157,Rappahannock,2012,hogs,369.0,369
+51157,Rappahannock,2017,hogs,41.0,41
+51157,Rappahannock,2012,horses,887.0,887
+51157,Rappahannock,2017,horses,618.0,618
+51157,Rappahannock,2012,layers,1490.0,"1,490"
+51157,Rappahannock,2017,layers,2766.0,"2,766"
+51157,Rappahannock,2012,milk_cows,67.0,67
+51157,Rappahannock,2017,milk_cows,110.0,110
+51157,Rappahannock,2012,mules,161.0,161
+51157,Rappahannock,2017,mules,182.0,182
+51157,Rappahannock,2012,pullets,177.0,177
+51157,Rappahannock,2017,pullets,318.0,318
+51157,Rappahannock,2012,sheep,461.0,461
+51157,Rappahannock,2017,sheep,663.0,663
+51157,Rappahannock,2012,turkeys,21.0,21
+51157,Rappahannock,2017,turkeys,126.0,126

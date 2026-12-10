@@ -1,0 +1,12 @@
+model,value,reference,reference_value
+"model acre-feet an irrigated acre, median of 4 cells x 16 years (2009-2024)",1.939468503937008,GCSAA 2020 North Central median,0.77
+"the same, 10th-90th percentile",1.59-2.32,,
+"model acre-feet an irrigated acre, 2020, median of 4 cells",2.1074425685351947,GCSAA 2020 North Central median,0.77
+"model acre-feet a 47-acre facility, median",91.15501968503938,GCSAA 2020 North Central median facility,40.5
+"model gallons a day a 47-acre course, median",81378.06407075826,EGLE 2025 Michigan median course (wateruse.GOLF),43500
+"the season's water after September 30, median share (2009-2024)",0.03521153826211505,2025's pack ends Sep 30,
+"model gallons a day a 47-acre course, 2025 (through Sep 30, over 365 days), median of 4 cells",86597.18689321898,"EGLE 2025 median course in Cass, Van Buren, Berrien, St. Joseph, Kalamazoo",40142.46575342466
+EGLE 2025 courses there (reporting > 0),37,,
+"implied irrigated acres at the model's 2025 depth, median (25th-75th)",23 (7-41),GCSAA 2020 North Central median irrigated acres,47.1
+"constrained 2025 factor, the median course's volume on 47 acres at Cass's cell",0.4919936054143377,record over the model,
+"constrained 2025 total, m3 (held)",55463.85345916799,"record, m3",55463.853459168
