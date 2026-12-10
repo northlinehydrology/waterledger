@@ -55,6 +55,13 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
   tower, pond or dry cooling, their generation set from outside. Each step closes an energy and a water balance, tied by latent and
   sensible heat; the weather sets a tower's split, warm water costs efficiency, and water limits power (curtailment apart from
   derating). `thermal.bmi.ThermalPlantBmi` (`[bmi]`).
+- `users`: the existing water users a basin study carries, daily (design 0028). `frame`, the shared names, the three modes (`replay`
+  a record, `constrained` to its totals, `free`), returns by destination (sewer, stream, ground, land), provenance on every output and
+  the balances; `outdoor` (FAO-56 Penman-Monteith reference ET, the lawn term, a turf root-zone bucket), `residential` (a home's
+  water: indoor per person plus the summer extra, septic nitrogen and softener chloride) and `wells` (each well's column, short or
+  dry, against EPA's standards), numpy only. Components (`[bmi]`): `declared.DeclaredUserBmi`, a user known by a rate, a permit
+  or a record; `supply_system.SupplySystemBmi`, a town's demand by class, losses and returns, with a campus inside its record; and
+  `homes.HomeWellsBmi`, a group of homes on their own wells and septic, each well an array entry.
 - `state`: every BMI component's `get_state()`/`set_state(text)`, exact JSON with a fingerprint of the settings (design 0024).
 - `datacenter.stac`: ensemble results as zarr with a STAC catalog (`[stac]`).
 - `hydrology`: screening hydrology: SCS curve-number runoff, Theis drawdown and Glover stream depletion (on arrays).
