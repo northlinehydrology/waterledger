@@ -360,7 +360,9 @@ set, the component reports the dissolved mass in its return and the return's tem
 on site. It has no water limits yet. `waterledger_models.gas.bmi.GasPlantBmi` serves the demand set each step
 (`power_plant__electric_power_demand`) and reports what it served and could not, its fuel and the water roles, and what
 its stacks emit (design 0029: CO2, methane, NOx, CO, VOC, particulate matter, SO2 and formaldehyde, from `waterledger_models.air`),
-so an on-site plant's air comes with its water in the same run.
+so an on-site plant's air comes with its water in the same run. It also reports its gas's upstream: methane lost producing
+and carrying the gas, and the water used to produce it, by supply basin (`waterledger_models.gas.upstream`: MethaneAIR's basin loss
+rates, transmission from Alvarez et al. 2018, fracturing water per GJ by play), so on-site gas is never counted from the fence in.
 
 `waterledger_models.ponds.bmi.CoolingPondBmi` is a cooling pond that keeps state (design 0024): a plant's heat (`heat_mw`,
 a data center's `it_capacity_mw`, or set each step) into a pond whose volume, temperature and dissolved mass carry from one

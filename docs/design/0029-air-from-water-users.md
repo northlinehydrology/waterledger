@@ -248,6 +248,45 @@ Combined cycle and the other gas units are rated apart: their 2023 NOx is 0.04 a
 cells are out (eGRID gives them no emissions). `python -m waterledger_data.grid_rates <network> <out.csv>` runs it on a PyPSA
 network.
 
+### Tier 1 as built: round 4, upstream gas, part 1 (Dec 9)
+
+Decision 11's sources, chosen in this round. `waterledger_models.gas.upstream` gives the methane lost and the water used before gas
+arrives, per MMBtu delivered (higher heating value), by supply basin or a mix of basins, as low, central and high cases [A]:
+
+- **Methane in the supply basin:** MacKay et al. 2026, Table 3. This is MethaneAIR's oil and gas methane over gross gas production
+  in 12 basins, flown June to October 2023:
+  - Appalachian and Haynesville 0.9%, Permian 2.4%, Uinta 7.7%, Piceance 7.9%; the 12 basins together 1.6%.
+  - Low and high are each basin's rate less and plus the table's uncertainty on its oil and gas emissions.
+  - It is newer and covers more basins than Sherwin et al. 2024 (six regions, 2020 data). Its oil and gas methane is about five
+    times EPA's inventory for the same areas; Alvarez et al. 2018 put the 2015 supply chain 63% above the inventory.
+- **Methane in long-haul transmission and storage:** Alvarez et al. 2018, Table 1: 1.8 (+0.35/-0.22) Tg of the supply chain's
+  13 Tg, so 0.32% (0.28-0.38%) of gross production. Local distribution is left out, since a plant takes gas from a transmission
+  line [A].
+- **Methane per MMBtu delivered:** L / (1 - L) of the gas's methane. The methane is 16.5 kg per MMBtu, from a gas of methane,
+  ethane and inerts that has 40 CFR 98 Table C-1's heating value and carbon (88% methane, 7.7% ethane), so it closes on the same
+  carbon the stacks burn.
+  - U.S. central: 0.32 kg per MMBtu (1.9% loss); Appalachian 0.20; Permian 0.46; Uinta 1.4.
+  - That is about 80 times a turbine's own stack methane. At a 100-year GWP near 30 it adds about a fifth to its stack CO2.
+- **Water:** Raimi 2020, Table 1. These are liters of fracturing water per GJ of new-well oil and gas production, by play, 2012-2016,
+  from Kondash et al. 2018's water volumes and EIA's production.
+  - Central is 2016: Marcellus 6.1, Haynesville 9.7, Permian 22.9, the six plays together 15.3. Low and high are the least and
+    most of 2012-2016.
+  - A basin without a play takes the six together.
+  - It is the year's new production, so it overstates water over a well's life [A: an upper bound].
+  - About 6 to 24 liters per MMBtu, small beside a plant's cooling water but used in another basin.
+
+`GasPlantBmi` reports both as its own (`gas_supply_methane__emission_rate`, kg s-1; `gas_supply_water__consumption_volume_flux`,
+m3 s-1; config `gas_supply` and `upstream_case`), apart from its stacks and its water balance, which they don't change.
+`upstream.by_generator` applies them to each gas generator's fuel in Basin Ledger's `grid_generators.csv`, so the grid's gas carries
+its upstream as on-site gas does.
+
+- **Part 2:** gas competition through PyPSA (decision 11's externality): what a campus's on-site gas pushes off the grid when supply
+  binds. It starts with what PyPSA-USA's gas sector carries and pypsa-bmi exposes.
+- **Not in part 1:**
+  - Water Ledger's plain grid share (`GridEmissionsBmi`), which has no gas fuel to apply this to yet.
+  - Upstream CO2 (flaring, compressor fuel).
+  - Water to process gas and to test pipelines.
+
 ## Decisions for Andrew
 
 1. **Tier 1: settled Dec 9 (Andrew: "settle now and keep going"), with one change.** Species, factors by technology and
@@ -287,6 +326,14 @@ network.
   §3.4 Large Stationary Diesel Engines (1996); §13.4 Wet Cooling Towers (1995).
 - 40 CFR 60 Subparts IIII, JJJJ, KKKK and KKKKa (91 FR 43568, July 16, 2026); 40 CFR 60 Appendix A-7, Method 19; 40 CFR 70.2; 40 CFR 52.21; 40 CFR 98 Table C-1; 40 CFR 51 Appendix W.
 - U.S. EPA. eGRID (Emissions & Generation Resource Integrated Database). U.S. EIA. Form EIA-930.
+- MacKay, K., Benmergui, J., Williams, J. P., et al. (2026). Assessment of methane emissions from US onshore oil and gas
+  production using MethaneAIR measurements. Atmospheric Chemistry and Physics 26, 1179-1192. doi:10.5194/acp-26-1179-2026.
+- Alvarez, R. A., Zavala-Araiza, D., Lyon, D. R., et al. (2018). Assessment of methane emissions from the U.S. oil and gas supply
+  chain. Science 361, 186-188. doi:10.1126/science.aar7204.
+- Kondash, A. J., Lauer, N. E., and Vengosh, A. (2018). The intensification of the water footprint of hydraulic fracturing.
+  Science Advances 4, eaar5982. Raimi, D. (2020). Comment on "The intensification of the water footprint of hydraulic
+  fracturing". Science Advances 6, eaav2110.
+- GPA Midstream. GPA 2145, Table of Physical Properties for Hydrocarbons (methane and ethane gross heating values, 60 F).
 - NADP. Total Deposition (TDep) grids.
 - U.S. EPA (2004). AERMOD: Description of Model Formulation. EPA-454/R-03-004. U.S. EPA. User's Guide for the AMS/EPA
   Regulatory Model (AERMOD), version 26135. 40 CFR 50.11 (NO2 standard).
