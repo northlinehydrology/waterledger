@@ -2,7 +2,12 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## Unreleased
+## 3.32.0 (Dec 14, 2026; model 1.18)
+
+`CoolingWaterBmi`'s sensible heat to water now covers its whole return, so a campus at a Basin Ledger `[grid]` bus no longer stops on
+day 0's heat tie; and upstream gas for on-site gas plants (design 0029). No model change: `MODEL_VERSION` stays 1.18. Every output of
+every 3.31.0 component is the same to the bit except where an entry says so: `CoolingWaterBmi`'s sensible heat and heat to air, and
+`GasPlantBmi`'s two new outputs. No estimate, snapshot or page changes.
 
 waterledger-models. **`CoolingWaterBmi`'s sensible heat to water is the whole return's** (Dec 14; design 0026). It was the blowdown's
 alone ("staff water's heat is not in it"), while `water_user_return_water__temperature` mixes blowdown, condensate and staff water and the
