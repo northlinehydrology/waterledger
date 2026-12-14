@@ -4,6 +4,24 @@ Package changes (code). Changes to the numbers are listed by model version on th
 
 ## Unreleased
 
+waterledger-models. **`CoolingWaterBmi`'s sensible heat to water is the whole return's** (Dec 14; design 0026). It was the blowdown's
+alone ("staff water's heat is not in it"), while `water_user_return_water__temperature` mixes blowdown, condensate and staff water and the
+reach receives all their heat. Basin Ledger's grid ties the term to return x 1000 x 4186 x (return temperature - intake temperature), so
+every campus at a `[grid]` bus stopped on day 0: a 100 MW dry campus reported 0 MWh against its staff water's 0.07 MWh, and towers fell
+short by the same. The heat to air carried that heat too, so a ledger booking both the reach and the air counted it twice.
+- `datacenter.physics.heat_accounting(..., staff=0.0)`: sensible = blowdown at its temperature + condensate at the indoor dew point limit
+  (`CONDENSATE_C`) + `staff`, the staff water returned (gallons per IT kWh), at 20 C, each above the intake, on 1000 kg m-3 of the
+  return's own volume (`RETURN_KG_GAL`, the reach's basis; was 3.78541 kg per gallon, 7e-7 apart, enough to fail a 1e-9 tie on a large
+  campus). The condensate's and staff water's heat leaves the air's term, so electricity = latent + sensible + air still closes [A].
+- Only `water_user__sensible_heat_to_water_power` and `water_user__heat_to_air_power` move, by equal and opposite amounts of at most
+  0.03% of electricity over a year of hourly synthetic weather (five designs, intakes of 8, 15 and 24 C); every other output, water,
+  temperature, dissolved mass, electricity, latent, fans and outside air, is unchanged to the bit. No estimate, snapshot or page reads
+  either term, so `MODEL_VERSION` stays 1.18; `docs/methods/heat_ledger/campus_tie.txt` is rerun (its figures don't move at their
+  precision: condensate leaves at 15 C, the default intake).
+- Tests: `test_the_sensible_heat_is_the_whole_returns` (dry, towers, hybrid, assist, outside air; condensate and staff water; intakes of
+  4, 15 and 26 C; a limit and dry mode) holds sensible = the return's heat above the intake to 1e-12, with the campus equation; and
+  `test_a_dry_campus_returns_its_staff_waters_heat`. Both fail on 3.31.0.
+
 waterledger-models. **Upstream gas (design 0029, decision 11; tier 1, round 4, part 1).** On-site gas no longer starts at the fence.
 `waterledger_models.gas.upstream.factors(supply, case)` gives methane lost and water used per MMBtu delivered, by supply basin or
 a mix, low, central and high [A]:

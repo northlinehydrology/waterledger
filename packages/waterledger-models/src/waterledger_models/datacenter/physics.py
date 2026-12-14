@@ -551,20 +551,30 @@ def evaporation_temperature(twb, design, p):
     return twb + 0.0 * p["tower_approach"]
 
 
-def heat_accounting(o, twb, design, p, intake_c=INTAKE_C):
+RETURN_KG_GAL = 1000.0 / GAL_M3   # kg per gallon of water returned: 1000 kg m-3 on the return's own gallons, the basis a reach books its heat on
+
+
+def heat_accounting(o, twb, design, p, intake_c=INTAKE_C, staff=0.0):
     """The campus's heat each hour, kW per IT kW, from hourly_limited's output `o` (design 0026; Andrew, Dec 3):
 
         electricity = latent heat to water + sensible heat to water + heat to air
         heat to air = the tower's or coil's heat to air + the heat rejection fans' heat - the heat outside air brought in (either sign)
 
     latent = evaporation x density x L(T) at the water's temperature where it evaporates (heat_rejection.latent_heat, FAO-56), so freezing
-    hours tie as well as warm ones; the water itself is the model's, unchanged. sensible to water = the blowdown or pad bleed x density x
-    c_p x its temperature above the makeup's (intake_c). The tower's or coil's heat to air is what the heat removed leaves after those two.
+    hours tie as well as warm ones; the water itself is the model's, unchanged. sensible to water = the whole return's heat above the
+    makeup's temperature (intake_c), each stream at its own temperature, as the return's mixed temperature is made (Dec 14): blowdown or
+    pad bleed at blowdown_temperature, condensate at CONDENSATE_C, and `staff`, the staff and maintenance water returned (gallons per IT
+    kWh, as o's flows), at STAFF_RETURN_C; x 1000 kg m-3 x 4186 J kg-1 K-1. That is the heat a reach receives above what the same water
+    would carry at the intake's temperature. The condensate's and staff water's heat comes out of the air's: the coil drains the one, and
+    the building's heat that warms the other would otherwise leave through the cooling (either sign: an intake above 20 C gives heat to
+    the building) [A]. The tower's or coil's heat to air is what the heat removed leaves after latent and sensible.
     The identity under it is the model's own energy balance: power + the outside air's heat = heat removed + the fans' heat.
     Returns a dict: electricity, latent, sensible, air, fans, outside_air, coil_air."""
     t_w = evaporation_temperature(twb, design, p)
     latent = o["evap"] * KG_GAL * hr.latent_heat(t_w) / 3.6e6
-    sensible = o["blow"] * KG_GAL * 4186.0 * (blowdown_temperature(twb, design, p) - intake_c) / 3.6e6     # rho c_p as Basin Ledger's reaches
+    above = (o["blow"] * (blowdown_temperature(twb, design, p) - intake_c) + o["condensate"] * (CONDENSATE_C - intake_c)
+             + staff * (STAFF_RETURN_C - intake_c))
+    sensible = above * RETURN_KG_GAL * 4186.0 / 3.6e6     # rho c_p as Basin Ledger's reaches
     coil_air = o["removed"] - latent - sensible
     return {"electricity": o["power"], "latent": latent, "sensible": sensible, "air": coil_air + o["fans"] - o["outside_air"],
             "fans": o["fans"], "outside_air": o["outside_air"], "coil_air": coil_air}

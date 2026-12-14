@@ -59,7 +59,9 @@ Water limits, dry mode and return water (design 0006):
 The campus's heat (design 0026; Andrew, Dec 3), so a heat ledger closes: electricity = latent + sensible heat to water + heat to air
     input   water_user_intake_water__temperature                       degC     the makeup water as it arrives (default 15 C [A])
     output  water_user__latent_heat_to_water_power                     MW       evaporation x density x L(T) at the water's temperature (FAO-56)
-    output  water_user__sensible_heat_to_water_power                   MW       blowdown or pad bleed above the makeup's temperature
+    output  water_user__sensible_heat_to_water_power                   MW       the whole return's heat above the makeup's temperature:
+                                                                                blowdown or pad bleed, condensate and staff water, so it is
+                                                                                return x 1000 x 4186 x (return temperature - intake temperature)
     output  water_user__heat_to_air_power                              MW       the rest: the tower's or coil's heat to air, plus the fans'
                                                                                 heat, less the outside air's
     output  data_center__fan_heat_power                                MW       the heat rejection fans' heat, straight to the exhaust air
@@ -523,8 +525,9 @@ class CoolingWaterBmi(ScalarPointBmi):
             out[RETURN_MASS.format(k)][0] = c_in * (sewer + sw * staff_back)
             out[UNRETURNED_MASS.format(k)][0] = c_in * (drift + left + sw * (1.0 - staff_back))
         # the campus's heat (design 0026): electricity = latent + sensible heat to water + heat to air, the air's including the fans' heat
-        # and less what the outside air brought in; latent at L(T). The cooling's only: staff water's heat is not in it [A]
-        a = model.heat_accounting(o, twb, self._design, p, out["water_user_intake_water__temperature"][0])
+        # and less what the outside air brought in; latent at L(T); sensible is the whole return's heat above the intake (blowdown, condensate
+        # and staff water, Dec 14): the heat the return's flow at its mixed temperature carries to a reach
+        a = model.heat_accounting(o, twb, self._design, p, out["water_user_intake_water__temperature"][0], sr / to_m3s)
         for name, key in (("water_user__latent_heat_to_water_power", "latent"), ("water_user__sensible_heat_to_water_power", "sensible"),
                           ("water_user__heat_to_air_power", "air"), ("data_center__fan_heat_power", "fans"),
                           ("data_center__outside_air_heat_power", "outside_air")):

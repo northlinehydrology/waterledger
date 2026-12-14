@@ -54,7 +54,7 @@ def datacenter(design, tdb, rh):
         const = hr.HFG * hr.LB_GAL / hr.KWH_BTU * 3.6e6 if design != "outside_air" else hr.LATENT_KJ * 1000.0 * hr.KG_GAL
         lines.append(f"  the water model's constant latent heat against L(T_water) (it sets the evaporation, unchanged): "
                      f"{rng(const / (hr.KG_GAL * latent_heat(t_w[wet])) - 1, o['evap'][wet])}")
-        lines.append(f"  latent heat over electricity: {rng(a['latent'][wet] / power[wet])}; blowdown's sensible heat above a {INTAKE_C:.0f} C intake: "
+        lines.append(f"  latent heat over electricity: {rng(a['latent'][wet] / power[wet])}; the return's sensible heat (blowdown and condensate) above a {INTAKE_C:.0f} C intake: "
                      f"{rng(a['sensible'] / power)}")
     else:
         lines.append("  no evaporation")
