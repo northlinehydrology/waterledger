@@ -400,6 +400,58 @@ def test_the_campus_heat_closes_and_ties(design):
         assert seen >= {-1.0, 1.0}          # the outside air brings heat in on hot hours and takes it out on cold ones
 
 
+@pytest.mark.parametrize("design", ["dry", "towers", "hybrid", "assist", "outside_air"])
+def test_the_sensible_heat_is_the_whole_returns(design):
+    """Dec 14 (the Saline-Raisin study's linked run): sensible heat to water is the heat the return carries above the intake, blowdown,
+    condensate and staff water together, the tie a basin ledger closes on the return's flow and mixed temperature:
+    sensible = return x 1000 x 4186 x (return temperature - intake temperature). Until 3.31.0 it was the blowdown's alone, so a dry
+    campus reported none while its staff water and condensate warmed the reach, and its heat to air carried that heat a second time.
+    Electricity = latent + sensible + air still closes every hour, under a limit and in dry mode too."""
+    m = CoolingWaterBmi()
+    m.initialize({"design": design, "it_capacity_mw": 1383, "parameters": {"design_db": 33.0}})
+    seen = {"condensate": False, "staff": False, "below": False, "above": False}
+    for t_in in (4.0, 15.0, 26.0):                     # a winter well, the default, a summer river warmer than staff water's 20 C
+        m.set_value("water_user_intake_water__temperature", np.array([t_in]))
+        for t, rh_, limit, dry in ((-15, 70, np.inf, 0), (10, 50, np.inf, 0), (24, 95, np.inf, 0), (30, 85, np.inf, 0), (35, 30, np.inf, 0),
+                                   (38, 20, 0.05, 0), (30, 80, np.inf, 1)):
+            m.set_value(TEMP, np.array([float(t)]))
+            m.set_value(RH, np.array([float(rh_)]))
+            m.set_value(B.LIMIT, np.array([limit]))
+            m.set_value(B.DRY_MODE, np.array([float(dry)]))
+            m.update()
+            o = {k: m.get_value(k, np.empty(1))[0] for k in m.get_output_var_names()}
+            ret, t_ret = o["data_center_cooling_water__return_volume_flux"], o["water_user_return_water__temperature"]
+            of_return = ret * 1000.0 * 4186.0 * (t_ret - t_in) / 1e6     # MW, Basin Ledger's sensible_of_return
+            sensible = o["water_user__sensible_heat_to_water_power"]
+            assert sensible == pytest.approx(of_return, rel=1e-12, abs=1e-12 * o["data_center__electric_power"])
+            parts = sensible + o["water_user__latent_heat_to_water_power"] + o["water_user__heat_to_air_power"]
+            assert o["data_center__electric_power"] == pytest.approx(parts, rel=1e-12)
+            seen["condensate"] |= o["data_center_cooling_water__condensate_volume_flux"] > 0
+            seen["staff"] |= ret > o["data_center_cooling_water__condensate_volume_flux"]
+            seen["below" if sensible < 0 else "above"] = True
+    if design != "outside_air":                         # the outside air design has no dehumidifying coil (design 0022)
+        assert seen["condensate"]
+    assert seen["staff"] and seen["below"] and seen["above"]
+
+
+def test_a_dry_campus_returns_its_staff_waters_heat():
+    """A closed-loop campus has no blowdown: its sensible heat is its staff water's (at 20 C) and its condensate's (at the indoor dew point
+    limit), each above the intake, and the same heat leaves the air's term, so electricity doesn't move."""
+    m = CoolingWaterBmi()
+    m.initialize({"design": "dry", "it_capacity_mw": 100})
+    o = _hour(m, 10.0, rh=40.0)
+    sw, sc, sr = (x * 1e6 / 86400.0 / model.GAL_M3 for x in model.staff_water(m._params, 100))
+    assert o["data_center_cooling_water__condensate_volume_flux"] == 0
+    assert o["data_center_cooling_water__return_volume_flux"] == pytest.approx(sr, rel=1e-12)
+    assert o["water_user__sensible_heat_to_water_power"] == pytest.approx(sr * 1000 * 4186 * (model.STAFF_RETURN_C - model.INTAKE_C) / 1e6, rel=1e-12)
+    assert o["water_user__sensible_heat_to_water_power"] > 0
+    humid = _hour(m, 30.0, rh=85.0)
+    cond = humid["data_center_cooling_water__condensate_volume_flux"]
+    assert cond > 0
+    assert humid["water_user__sensible_heat_to_water_power"] == pytest.approx(
+        1000 * 4186 * (sr * (model.STAFF_RETURN_C - model.INTAKE_C) + cond * (model.CONDENSATE_C - model.INTAKE_C)) / 1e6, rel=1e-12)
+
+
 def test_the_heat_accounting_moves_no_water():
     """The new outputs are accounting: the water and the electricity are hourly_limited's, exactly as before."""
     from waterledger_models.datacenter import physics as ph

@@ -361,6 +361,15 @@ What the ledger needed, and what was done (Andrew, Dec 3):
   air terms by up to 3.2% of the latent heat in freezing hours.
 - **The lake** books its forced evaporation once (above).
 - Blowdown's sensible heat above the makeup's temperature is now a term of its own; it was outside the model's heat balance.
+- **The whole return's sensible heat** (Dec 14; found by the Saline-Raisin study's first linked run, where Basin Ledger's grid stopped on
+  day 0). The sensible term was the blowdown's alone, while the return water mixes blowdown, condensate and staff water and carries all
+  their heat to the reach; Basin Ledger ties the term to return × ρc_p × (return temperature − intake temperature). A dry campus reported
+  no sensible heat while its staff water warmed the reach, and its heat to air carried that heat too, so a ledger booking both the reach
+  and the air counted it twice. Now sensible heat to water is every returned stream above the intake: blowdown at the basin's or sump's
+  temperature, condensate at the indoor dew point limit, staff water at 20 C [A], on 1000 kg m⁻³ of the return's own volume (the reach's
+  basis). The condensate's and staff water's heat comes out of the air's term: the coil drains the one, and the building's heat that warms
+  the other would otherwise leave through the cooling (either sign; an intake above 20 C gives heat to the building) [A]. Electricity and
+  every water number are unchanged; the tie is exact to 1e-12 in every design, under limits and in dry mode, at intakes of 4, 15 and 26 C.
 
 ## Not in this round
 
