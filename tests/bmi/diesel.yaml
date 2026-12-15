@@ -1,0 +1,7 @@
+# EmergencyDieselBmi config for CSDMS bmi-tester: fourteen 2,750 kW emergency generators and a 300 kW diesel fire pump, one day of hourly
+# steps, inputs set through set_value.
+units: 14
+unit_kw: 2750
+fire_pump_kw: 300
+time_step: 3600
+end_time: 86400

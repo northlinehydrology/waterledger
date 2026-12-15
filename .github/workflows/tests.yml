@@ -33,6 +33,7 @@ jobs:
           uv run bmi-test waterledger_models.datacenter.bmi:LakeCoolingBmi --root-dir . --config-file lake.yaml
           uv run bmi-test waterledger_models.battery.bmi:BatteryCellBmi --root-dir . --config-file battery.yaml
           uv run bmi-test waterledger_models.gas.bmi:GasPlantBmi --root-dir . --config-file gas.yaml
+          uv run bmi-test waterledger_models.diesel.bmi:EmergencyDieselBmi --root-dir . --config-file diesel.yaml
           uv run bmi-test waterledger_models.ponds.bmi:CoolingPondBmi --root-dir . --config-file pond.yaml
           uv run bmi-test waterledger_models.ponds.bmi:TailingsPondBmi --root-dir . --config-file tailings.yaml
           uv run bmi-test waterledger_models.ponds.bmi:WastewaterLagoonBmi --root-dir . --config-file lagoon.yaml
@@ -60,6 +61,7 @@ jobs:
           uv run bmi-test waterledger_models.datacenter.bmi:LakeCoolingBmi --root-dir . --config-file lake.yaml
           uv run bmi-test waterledger_models.battery.bmi:BatteryCellBmi --root-dir . --config-file battery.yaml
           uv run bmi-test waterledger_models.gas.bmi:GasPlantBmi --root-dir . --config-file gas.yaml
+          uv run bmi-test waterledger_models.diesel.bmi:EmergencyDieselBmi --root-dir . --config-file diesel.yaml
           uv run bmi-test waterledger_models.ponds.bmi:CoolingPondBmi --root-dir . --config-file pond.yaml
           uv run bmi-test waterledger_models.ponds.bmi:TailingsPondBmi --root-dir . --config-file tailings.yaml
           uv run bmi-test waterledger_models.ponds.bmi:WastewaterLagoonBmi --root-dir . --config-file lagoon.yaml
