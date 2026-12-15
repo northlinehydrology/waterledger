@@ -2,7 +2,11 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## Unreleased
+## 3.33.0 (Dec 14, 2026; model 1.18)
+
+`CoolingWaterBmi` can report its return by destination, so a campus's condensate, staff water and blowdown can go back to different
+places, each at its own temperature. No model change: `MODEL_VERSION` stays 1.18. Without the new `returns` config every output of every
+3.32.0 component is the same to the bit. No estimate, snapshot or page changes.
 
 waterledger-models. **`CoolingWaterBmi` reports its return by destination** (Dec 14; Basin Ledger's design 0028, B1), for the
 Saline-Raisin study: Andrew's decision that the campus's air-handler condensate goes back through the site's stormwater outlet and its
