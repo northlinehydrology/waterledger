@@ -466,3 +466,91 @@ def test_the_heat_accounting_moves_no_water():
         assert np.array_equal(o["power"], power) and np.array_equal(o["heat"], heat)
         assert np.array_equal(o["withdrawn"], w) and np.array_equal(o["consumed"], c) and np.array_equal(o["returned"], r)
         assert np.allclose(o["power"] + o["outside_air"], o["removed"] + o["fans"], rtol=0, atol=1e-12)
+
+
+# ---------- returns by destination (Dec 14; Basin Ledger's design 0028, B1) ----------
+EVERY_KIND = {"blowdown": "sewer", "condensate": "stream", "staff": "sewer"}
+HOURS = ((-10, 70, np.inf, 0), (12, 50, np.inf, 0), (25, 70, np.inf, 0), (30, 90, np.inf, 0), (36, 30, np.inf, 0), (38, 20, 0.05, 0), (28, 80, np.inf, 1))
+
+
+def _run_parts(design, returns, t_in=12.0, c=(0.4, 0.05, 2e-5)):
+    """Every output, hour by hour, of a 1,383 MW campus over HOURS."""
+    m = CoolingWaterBmi()
+    cfg = {"design": design, "it_capacity_mw": 1383, "parameters": {"design_db": 33.0}}
+    if returns is not None:
+        cfg["returns"] = returns
+    m.initialize(cfg)
+    m.set_value("water_user_intake_water__temperature", np.array([t_in]))
+    for k, v in zip(B.CONSTITUENTS, c):
+        m.set_value(B.INTAKE.format(k), np.array([v]))
+    rows = []
+    for t, rh_, limit, dry in HOURS:
+        rows.append(_hour(m, float(t), rh=float(rh_), **{B.LIMIT: limit, B.DRY_MODE: float(dry)}) | {
+            n: m.get_value(n, np.empty(1))[0] for n in m.get_output_var_names()})
+    return m, rows
+
+
+@pytest.mark.parametrize("design", ["dry", "towers", "hybrid", "assist"])
+def test_returns_by_destination_close_part_by_part(design):
+    """Each destination's part is its kinds' water, at their flow-mixed temperature, with their dissolved mass: condensate carries none,
+    blowdown its cycles' and staff water its returned share's. With every kind sent somewhere the parts are the return, its heat
+    (flow x temperature), its mass and its sensible heat above the intake, to 1e-12; with only condensate sent, the stream part is the
+    condensate output exactly and the rest stays in the return."""
+    m, rows = _run_parts(design, EVERY_KIND)
+    assert set(m.get_output_var_names()) - set(OUTPUTS) == {n for d in ("sewer", "stream") for n in B._part_outputs(d)}
+    seen_cond = False
+    for o in rows:
+        ret = o["data_center_cooling_water__return_volume_flux"]
+        parts = {d: o[B.PART_VOLUME.format(d)] for d in ("sewer", "stream")}
+        assert sum(parts.values()) == pytest.approx(ret, rel=1e-12, abs=1e-15)
+        assert parts["stream"] == o["data_center_cooling_water__condensate_volume_flux"]
+        heat = sum(parts[d] * o[B.PART_TEMPERATURE.format(d)] for d in parts)
+        assert heat == pytest.approx(ret * o["water_user_return_water__temperature"], rel=1e-12)
+        t_in = 12.0
+        sensible = sum(parts[d] * (o[B.PART_TEMPERATURE.format(d)] - t_in) for d in parts) * 1000 * 4186 / 1e6
+        assert sensible == pytest.approx(o["water_user__sensible_heat_to_water_power"], rel=1e-9, abs=1e-12 * o["data_center__electric_power"])
+        for k in B.CONSTITUENTS:
+            assert o[B.PART_MASS.format("stream", k)] == 0.0
+            assert o[B.PART_MASS.format("sewer", k)] == pytest.approx(o[B.RETURN_MASS.format(k)], rel=1e-12)
+        if parts["stream"] > 0:
+            seen_cond = True
+            assert o[B.PART_TEMPERATURE.format("stream")] == model.CONDENSATE_C
+    assert seen_cond
+    _, alone = _run_parts(design, {"condensate": "stream"})
+    for o, full in zip(alone, rows):
+        assert o[B.PART_VOLUME.format("stream")] == full[B.PART_VOLUME.format("stream")]
+        assert B.PART_VOLUME.format("sewer") not in o
+        assert o[B.PART_VOLUME.format("stream")] <= o["data_center_cooling_water__return_volume_flux"]
+
+
+@pytest.mark.parametrize("design", ["dry", "towers", "hybrid", "assist", "outside_air"])
+def test_returns_by_destination_leave_every_other_output_alone(design):
+    """Without returns the component's outputs are the ones it had; with them every one of those is the same to the bit."""
+    m0, plain = _run_parts(design, None)
+    assert tuple(m0.get_output_var_names()) == tuple(OUTPUTS)
+    _, split = _run_parts(design, EVERY_KIND)
+    for a, b in zip(plain, split):
+        assert all(a[n] == b[n] or (np.isnan(a[n]) and np.isnan(b[n])) for n in OUTPUTS)
+
+
+def test_returns_by_destination_restart_to_the_bit():
+    """A state carries the parts: a campus stopped and set back carries on as one that never stopped."""
+    a, _ = _run_parts("towers", EVERY_KIND)
+    text = a.get_state()
+    b = CoolingWaterBmi()
+    b.initialize({"design": "towers", "it_capacity_mw": 1383, "parameters": {"design_db": 33.0}, "returns": EVERY_KIND})
+    b.set_state(text)
+    for m in (a, b):
+        _hour(m, 31.0, rh=85.0)
+    for n in a.get_output_var_names():
+        assert a.get_value(n, np.empty(1))[0] == b.get_value(n, np.empty(1))[0]
+    c = CoolingWaterBmi()
+    c.initialize({"design": "towers", "it_capacity_mw": 1383, "parameters": {"design_db": 33.0}})
+    with pytest.raises(ValueError):
+        c.set_state(text)
+
+
+@pytest.mark.parametrize("bad", [{"condensate": "river"}, {"steam": "stream"}, ["condensate"]])
+def test_returns_by_destination_refuses_what_it_cant_send(bad):
+    with pytest.raises(ValueError, match="returns"):
+        CoolingWaterBmi().initialize({"design": "dry", "returns": bad})

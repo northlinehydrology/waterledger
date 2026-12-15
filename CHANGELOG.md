@@ -2,6 +2,21 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+waterledger-models. **`CoolingWaterBmi` reports its return by destination** (Dec 14; Basin Ledger's design 0028, B1), for the
+Saline-Raisin study: Andrew's decision that the campus's air-handler condensate goes back through the site's stormwater outlet and its
+staff water through the sanitary outfall. A new config, `returns: {kind: destination}`, sends blowdown (or pad bleed), condensate or
+staff (staff and maintenance water returned) to `sewer`, `stream`, `ground` or `land`; kinds sent to one destination join. Each
+destination named adds `water_user_water__<dest>_return_volume_flux`, `water_user_<dest>_return_water__temperature` (its kinds' flow-mixed
+temperature: blowdown at the basin's or sump's, condensate at the indoor dew point limit, staff water at 20 C, as the return's) and
+`water_user_<dest>_return_water_<name>__mass_flux` (blowdown's and staff water's dissolved mass; condensate, from the air, carries none).
+The rest stays in the return alone, which doesn't change.
+- Without `returns` the outputs and the state are as before, to the bit; with it every other output is the same to the bit (a test).
+- Tests (dry, towers, hybrid, assist; 1,383 MW; condensate, staff water, a limit and dry mode): with every kind sent somewhere the parts are
+  the return's water, heat (flow x temperature), dissolved mass and sensible heat above the intake, each to 1e-12; condensate alone is the
+  condensate output exactly; a state carries the parts and restarts to the bit; and a `returns` the component can't send is refused.
+
 ## 3.32.0 (Dec 14, 2026; model 1.18)
 
 `CoolingWaterBmi`'s sensible heat to water now covers its whole return, so a campus at a Basin Ledger `[grid]` bus no longer stops on
