@@ -2,7 +2,7 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## Unreleased
+## 3.34.0 (Dec 16, 2026; model 1.18)
 
 A component for a campus's emergency diesel engines. No model change: `MODEL_VERSION` stays 1.18. Every output of every 3.33.0
 component is the same to the bit. No estimate, snapshot or page changes.
