@@ -287,6 +287,26 @@ its upstream as on-site gas does.
   - Upstream CO2 (flaring, compressor fuel).
   - Water to process gas and to test pipelines.
 
+### Tier 1 as built: round 5, emergency diesel engines (Dec 15)
+
+For the Saline-Raisin study's campus (Round 4, AERMOD in scope), whose only in-basin air source is its 14 emergency diesel generators and
+one diesel fire pump (EGLE PTI0000135). `GasPlantBmi`'s engines burn natural gas under NSPS JJJJ, so nothing could run a diesel.
+`waterledger_models.diesel.bmi.EmergencyDieselBmi` does: `units` and `unit_kw` (electrical) for the generators, `fire_pump_kw` (brake)
+for the fire pump. Each step it takes the generators' MW and the fire pump's shaft MW asked, which a coupler sets from a schedule,
+since emergency engines never run on price. It reports what they made and couldn't, fuel, rejected heat, the water roles (0: radiator
+cooled [A]), every species as the gas plant reports them, and the fire pump's part of each for its own stack.
+
+- **Factors per brake kWh, the standards' basis.** Generators: Tier 2 for kW > 560, 40 CFR 1039 appendix I, Table 2 (6.4 NMHC + NOx,
+  3.5 CO, 0.20 PM g/kW-hr), through 40 CFR 60.4205(b) and 60.4202(a)(2), (b)(2). Fire pump: Table 4 to Subpart IIII (4.0 or 6.4 NMHC +
+  NOx by size, 3.5 CO, 0.20 PM). NOx is the whole NMHC + NOx standard [A: an upper bound, as permits take it]. VOC and formaldehyde
+  from AP-42 Sec. 3.4 (over 600 hp) or Sec. 3.3 (up to 600 hp); methane from 40 CFR 98 Table C-2; SO2 from 15 ppm sulfur (40 CFR
+  60.4207(b), 1090.305(b)); fuel from AP-42's 7,000 Btu/hp-hr. A permit's factors override any species but CO2.
+- **Carbon and energy close every step:** CO2 is 40 CFR 98 Table C-1's diesel carbon (73.96 kg CO2/MMBtu) less the carbon in CO, VOC
+  and methane; fuel = electricity + shaft power + rejected heat. Held by tests, with the conformance and state tests every user runs.
+- **Not here:** part-load heat rates (tests often run light, burning more per kWh) [A]; Table 1 to Subpart IIII (2007-2010 engines
+  above 2,237 kW) and Tier 2 rows of 560 kW or less, which take a permit's factors; stack temperature and flow by load (aermod slot
+  request). The 100 hours a year of 40 CFR 60.4211(f) is context, never a cap.
+
 ## Decisions for Andrew
 
 1. **Tier 1: settled Dec 9 (Andrew: "settle now and keep going"), with one change.** Species, factors by technology and

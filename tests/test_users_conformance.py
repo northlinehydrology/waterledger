@@ -13,6 +13,7 @@ import pytest
 
 from waterledger_models.battery.bmi import BatteryCellBmi
 from waterledger_models.datacenter.bmi import CoolingWaterBmi, LakeCoolingBmi
+from waterledger_models.diesel.bmi import EmergencyDieselBmi
 from waterledger_models.gas.bmi import GasPlantBmi
 from waterledger_models.ponds.bmi import CoolingPondBmi, TailingsPondBmi, WastewaterLagoonBmi
 from waterledger_models.users import frame
@@ -63,6 +64,7 @@ CASES = {
     "cooling hybrid": (CoolingWaterBmi, {"design": "hybrid", "it_capacity_mw": 50, "time_step": HOUR, "parameters": {"design_db": 33.0}}, HOUR),
     "lake cooling": (LakeCoolingBmi, {"it_capacity_mw": 50}, DAY),
     "gas plant": (GasPlantBmi, {"technology": "cc", "design": "towers", "units": 1, "unit_mw": 300, "time_step": HOUR}, HOUR),
+    "emergency diesels": (EmergencyDieselBmi, {"units": 14, "unit_kw": 2750, "fire_pump_kw": 300, "time_step": HOUR}, HOUR),
     "battery plant": (BatteryCellBmi, {"design": "towers", "capacity_gwh": 10, "time_step": HOUR, "parameters": {"design_h": 70.0}}, HOUR),
     "cooling pond": (CoolingPondBmi, {"area_m2": 1e6, "depth_m": 3, "heat_mw": 100, "time_step": HOUR, "initial_temperature": 15}, HOUR),
     "tailings pond": (TailingsPondBmi, {"capacity_m3": 5e7, "capacity_area_m2": 4e6, "tailings_t_per_day": 50000, "initial_pool_m3": 1e5,
@@ -189,4 +191,4 @@ def test_every_mode_is_covered():
     assert seen["DeclaredUserBmi"] == set(frame.MODES)
     assert seen["WastewaterLagoonBmi"] == {"replay", "free"}
     assert seen["SupplySystemBmi"] == set(frame.MODES)
-    assert {"CoolingWaterBmi", "LakeCoolingBmi", "GasPlantBmi", "BatteryCellBmi", "CoolingPondBmi", "TailingsPondBmi"} <= set(seen)
+    assert {"CoolingWaterBmi", "LakeCoolingBmi", "GasPlantBmi", "EmergencyDieselBmi", "BatteryCellBmi", "CoolingPondBmi", "TailingsPondBmi"} <= set(seen)

@@ -2,6 +2,27 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+A component for a campus's emergency diesel engines. No model change: `MODEL_VERSION` stays 1.18. Every output of every 3.33.0
+component is the same to the bit. No estimate, snapshot or page changes.
+
+waterledger-models. **`EmergencyDieselBmi`** (Dec 15; design 0029, round 5), for the Saline-Raisin study's 14 emergency generators and
+diesel fire pump, which nothing could run (`GasPlantBmi`'s engines are natural gas). `waterledger_models.diesel`: the generators
+(`units`, `unit_kw`) and fire pumps (`fire_pumps`, `fire_pump_kw`) run for the MW asked each step (`power_plant__electric_power_demand`,
+`fire_pump__shaft_power_demand`), set by a coupler from a schedule. It reports electricity and shaft power made and unserved, fuel
+(HHV), rejected heat, zero water [A: radiator cooled], `water_user_<species>__emission_rate` for every species `GasPlantBmi` reports,
+and `fire_pump_<species>__emission_rate`, the fire pump's part.
+- Factors in g per brake kWh: generators at Tier 2 above 560 kW (40 CFR 1039 appendix I, Table 2, through 40 CFR 60.4205(b) and
+  60.4202), fire pumps at Table 4 to Subpart IIII; NOx the whole NMHC + NOx standard [A]; VOC and formaldehyde from AP-42 Sec. 3.4 or
+  3.3 by size; methane from 40 CFR 98 Table C-2; SO2 from 15 ppm sulfur (40 CFR 1090.305(b)); fuel at AP-42's 7,000 Btu/hp-hr;
+  alternators at 0.96 [A]. `emission_factors` and `fire_pump_emission_factors` take a permit's (any species but CO2).
+- Engines no carried standard covers (generators of 560 kW or less, fire pumps under 130 kW, model years before the standards') need
+  the permit's NOx, CO and PM, and are refused without them.
+- Tests: carbon (CO2 the fuel's carbon less CO, VOC and methane) and energy (fuel = electricity + shaft + rejected heat) close every
+  step, with defaults, permit factors and other settings; the factors are the cited ones; the fire pump's part is its own; the
+  conformance test, the state test and CSDMS bmi-tester (CI) cover it.
+
 ## 3.33.0 (Dec 14, 2026; model 1.18)
 
 `CoolingWaterBmi` can report its return by destination, so a campus's condensate, staff water and blowdown can go back to different

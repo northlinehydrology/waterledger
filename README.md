@@ -363,6 +363,11 @@ its stacks emit (design 0029: CO2, methane, NOx, CO, VOC, particulate matter, SO
 so an on-site plant's air comes with its water in the same run. It also reports its gas's upstream: methane lost producing
 and carrying the gas, and the water used to produce it, by supply basin (`waterledger_models.gas.upstream`: MethaneAIR's basin loss
 rates, transmission from Alvarez et al. 2018, fracturing water per GJ by play), so on-site gas is never counted from the fence in.
+`waterledger_models.diesel.bmi.EmergencyDieselBmi` is a campus's emergency generators and diesel fire pump (`units`, `unit_kw`,
+`fire_pump_kw`), run in the hours a coupler sets (`power_plant__electric_power_demand`, `fire_pump__shaft_power_demand`): tests and
+load sheds, never dispatch. It reports the same air outputs as the gas plant, from the federal standards the engines are certified to
+(40 CFR 60 Subpart IIII: Tier 2 above 560 kW, Table 4 for fire pumps) and AP-42's diesel factors, or a permit's own, with the fire
+pump's part apart for its own stack. Its water is zero (radiator-cooled engines) and its carbon and energy close every step.
 
 `waterledger_models.ponds.bmi.CoolingPondBmi` is a cooling pond that keeps state (design 0024): a plant's heat (`heat_mw`,
 a data center's `it_capacity_mw`, or set each step) into a pond whose volume, temperature and dissolved mass carry from one
