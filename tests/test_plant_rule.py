@@ -29,17 +29,22 @@ def test_distance_by_hand():
 
 
 def test_michigan_distance_is_true_not_map_units():
-    """At 42 N, a degree of longitude is 111.19 x cos 42 = 82.6 km. Map coordinates, fixed at cos 45, made it 78.6 km."""
+    """At 42 N, a degree of longitude is 111.19 x cos 42 = 82.6 km. Map coordinates, fixed at cos 45, made it 78.6 km. The map's projection is the state's
+    own (map.json), which lonlat reads."""
     from waterledger import scenario as sc
-    from waterledger.states.mi import KX, LAT1, LON0, SC
-    x = lambda lon: (lon - LON0) * KX * SC
-    y = lambda lat: (LAT1 - lat) * SC
+    pr = {"kx": 0.707847, "scale": 59.002, "lon0": -90.58, "lat1": 48.34}
+    x = lambda lon: (lon - pr["lon0"]) * pr["kx"] * pr["scale"]
+    y = lambda lat: (pr["lat1"] - lat) * pr["scale"]
     p = {"n": "somewhere township", "x": x(-84.0), "y": y(42.0)}
+    saved = {k: sc._cache.pop(k) for k in ("waters", "map") if k in sc._cache}
     sc._cache["waters"] = {"plants": [{"n": "A", "city": "elsewhere", "x": x(-83.0), "y": y(42.0), "design": 5.0}]}
+    sc._cache["map"] = {"projection": pr}
     try:
+        assert sc.lonlat(p) == pytest.approx((-84.0, 42.0))
         assert sc._plants_near(p, km=100)[0]["km"] == pytest.approx(82.6, abs=0.1)
     finally:
-        del sc._cache["waters"]
+        del sc._cache["waters"], sc._cache["map"]
+        sc._cache.update(saved)
 
 
 def test_a_plant_stays_without_positive_evidence_it_closed(monkeypatch):
