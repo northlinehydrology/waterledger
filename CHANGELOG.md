@@ -2,6 +2,28 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## 3.35.0 (Dec 17, 2026; model 1.18)
+
+`waterledger.scenario` works in every state Water Ledger publishes, so a review can be drafted for any of them from the same files the
+page reads. No model change: `MODEL_VERSION` stays 1.18. No estimate, snapshot or page changes.
+
+waterledger. **`waterledger.scenario` in any state.** A place's state comes from its GEOID (`state_of`), and every reader after
+`place()` uses that state's files: `data(name, state)` (the local site's `<site>/<st>/data`, else the published file, cached; Michigan's
+as before), `find(..., state=)`, `cell`, `septic_rule`, `cooling` and `estimate`. Where the package and the page still differed, the
+package now reads what the page reads:
+- `lonlat` uses the state's map projection from `map.json`, not Michigan's former builder's constants. Michigan's map points move: Gaines
+  Charter Township's from 42.907 N to 42.805 N, inside the township. Plant distances from it change by about 0.1 km (Saline STP from
+  Saline Township, 6.6 to 6.7 km).
+- `near_system` reads the place's `ns` (the package's nearest sizable system, from the place to the edge of the service area) before the
+  older fields; with plants chosen (`pl`) and no `ns`, there is none. Lowell Charter Township's nearest system: 3.4 km, was 4.8 km
+  (center to center).
+- New `plants_for`, `serves`, `SURVEYED` and `incorporated`, as the page's `plantsFor`, `serves`, `destFor` and `incorporated`:
+  `dest_for` takes a plant the survey's sewers reach as reached at any distance, and a site's starting land follows `incorporated`
+  (cities, villages, towns and boroughs; not CDPs or New York towns).
+- Citation `eia923_2024` drops Michigan's 2024 total, since every state cites it for the method.
+
+waterledger-data. `waters.plant_name` capitalizes as the page does, only at the start of a word: "69th Street Plant", was "69Th".
+
 ## 3.34.0 (Dec 16, 2026; model 1.18)
 
 A component for a campus's emergency diesel engines. No model change: `MODEL_VERSION` stays 1.18. Every output of every 3.33.0
