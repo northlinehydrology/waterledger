@@ -77,7 +77,8 @@ def state_cells(state, date=None, places=None):
 
 def cell_bas(state, cells, date=None):
     """{cell: sorted balancing authorities} serving the cell's places (design 0008): every utility's EIA-930 code on the place in the state's
-    snapshot (energy.json's by_place), so the estimate finds whichever utility comes first. A new state, with no snapshot yet, takes them
+    snapshot (energy.json's by_place) and in its own utility layer (layers.json; PUCT's in Texas), so the estimate finds whichever utility
+    comes first. A new state, with no snapshot yet, takes them
     from its local build through the same call the snapshot makes. Michigan's are MISO and PJM, by its own rule
     (states.mi.provider.balancing_authority), so its cells take both. A place no territory covers takes the nearest served place's (provider.nearest_served). A cell with none takes none, and its
     estimate has no hourly grid water."""
@@ -86,12 +87,18 @@ def cell_bas(state, cells, date=None):
         return {c: ["MISO", "PJM"] for c in cells}
     from waterledger.national.data import fetch_snapshot
     try:
-        by_place = json.load(open(os.path.join(fetch_snapshot(state, date), "energy.json"), encoding="utf-8"))["by_place"]
+        folder = fetch_snapshot(state, date)
+        by_place = json.load(open(os.path.join(folder, "energy.json"), encoding="utf-8"))["by_place"]
+        lp = os.path.join(folder, "layers.json")
+        own = (json.load(open(lp, encoding="utf-8")) if os.path.exists(lp) else {}).get("utilities") or {}
     except Exception as e:                                  # noqa: BLE001  a new state: its local build, as its snapshot will carry it
         from waterledger_data import energy
         from waterledger.national.data import LiveData
         _say(f"{state}: no snapshot energy data ({type(e).__name__}); using the utilities of its local build")
-        by_place = energy.utilities_by_place(state, LiveData(state).places())
+        live = LiveData(state)
+        by_place, own = energy.utilities_by_place(state, live.places()), live.layer("utilities") or {}
+    for g, us in own.items():                               # the state's own utility layer (Texas's PUCT areas), which the estimate takes first
+        by_place[g] = list(us) + list(by_place.get(g) or [])
     def utilities(geoid):
         if by_place.get(geoid):
             return by_place[geoid]
