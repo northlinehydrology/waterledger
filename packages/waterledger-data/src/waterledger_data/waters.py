@@ -226,8 +226,10 @@ def plant_name(n):
     (WWTP, STP, WTW, WPCF...) and for an authority (YCUA, GLWA; SA, a sewer authority)."""
     up = {"WWTP", "WRRF", "WWTF", "WTF", "WWSL", "STP", "RTB", "RTF", "CSO", "GLWA", "YCUA", "SCI",
           "WTW", "WTP", "WWTL", "WWTS", "WWS", "WWP", "WPCF", "WPCP", "WRF", "WRP", "WSA", "SA", "CS", "PFAS"}
-    word = lambda w: w if w in up else ("County" if w == "CO" else w.capitalize())
-    return re.sub(r"[A-Za-z]+", lambda m: word(m.group(0).upper()), str(n).lower())
+    # as the page's plantName: a letter is capitalized only at the start or after a space, dash, bracket, slash or ampersand ('69TH STREET' -> '69th Street')
+    s = re.sub(r"(^|[\s\-(/&])([a-z])", lambda m: m.group(1) + m.group(2).upper(), str(n).lower())
+    return re.sub(r"\b(" + "|".join(sorted({w.capitalize() for w in up} | {"Co"}, key=len, reverse=True)) + r")\b",
+                  lambda m: "County" if m.group(1) == "Co" else m.group(1).upper(), s)
 
 
 def locate(lat, lon):

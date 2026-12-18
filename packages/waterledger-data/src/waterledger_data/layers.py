@@ -15,7 +15,7 @@ Formats (keys are the base's: GEOIDs for places, HUC12 codes for reaches):
     household_wells      {geoid: {drift_n, drift_depth_ft, drift_level_ft, rock_n, rock_depth_ft, rock_level_ft}}
     coldwater_streams    {huc12: {"n": designated segments, "names": [up to three stream names]}}
     impairments          {huc12: {"assessed": bool, "listings": [[group, tmdl 0/1, [waters]]]}}
-    utilities            {geoid: [{eia_id, name, type, share, balancing_authority, order}]}, in the order to show them
+    utilities            {geoid: [{eia_id, name, type, share, balancing_authority, order}]}, in the order to show them (Michigan: MPSC; Texas: PUCT)
     salt_regions         {"regions": {id: {name, station, salt_days, and lat, lon or the NOAA division whose station stands for it}}, "places": {geoid: id}}
 """
 import dataclasses
@@ -135,6 +135,40 @@ def mi_utilities(places):
     return out
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------- Texas
+
+def tx_utilities(places):
+    """PUCT's certified service areas (energy.puct_utilities) in place of HIFLD's territories, which in Texas are drawn over whole counties: each
+    place's utilities with the share each covers, largest first (a tie to the one with more EIA customers in Texas, then the name). A place no
+    service area reaches keeps the base's utilities, ranked as the base ranks them (energy.ranked, without the own-utility rule). Measured Dec 18,
+    2026: HIFLD put Entergy Texas over 97% of Houston and CenterPoint over all of Conroe; PUCT has them the other way round."""
+    import geopandas as gpd
+    import shapely
+    from waterledger_data import energy
+    H = energy.territories("TX", tuple(places.total_bounds))
+    T = energy.puct_utilities(H)
+    loads = energy.loads("TX")
+    pl = places[["geoid", "geometry"]].to_crs(energy.ALBERS)
+    pl["geometry"] = shapely.make_valid(pl.geometry.values)
+    pairs = gpd.sjoin(pl, T, how="inner", predicate="intersects")
+    gp = pl.set_index("geoid").geometry
+    pairs["share"] = shapely.area(shapely.intersection(gp.loc[pairs.geoid].values, T.geometry.values[pairs.index_right.values])) / shapely.area(gp.loc[pairs.geoid].values)
+    cust = lambda u: (loads.get(u["eia_id"]) or {}).get("customers") or 0
+    out = {}
+    for r in pairs[pairs.share >= 0.01].itertuples():
+        out.setdefault(r.geoid, []).append({"eia_id": None if r.eia_id != r.eia_id or r.eia_id is None else int(r.eia_id), "name": r.name, "type": r.type,
+                                            "share": round(float(r.share), 3), "balancing_authority": r.balancing_authority if isinstance(r.balancing_authority, str) else None})
+    base = energy.utilities_by_place("TX", places)
+    for g in places.geoid:
+        if g in out:
+            us = sorted(out[g], key=lambda u: (-u["share"], -cust(u), u["name"]))
+        else:
+            us = [{k: u.get(k) for k in ("eia_id", "name", "type", "share", "balancing_authority")} for u in energy.ranked(base.get(g, []), loads)]
+        if us:
+            out[g] = [{**u, "order": i} for i, u in enumerate(us)]
+    return out
+
+
 REGISTRY = {
     "MI": [
         Layer("household_wells", "adds", ("wellogic",), "EGLE Wellogic household wells by township: aquifer, depth and water level.", mi_household_wells),
@@ -145,6 +179,10 @@ REGISTRY = {
               "county in EIA-861; HIFLD agrees with MPSC at 837).", mi_utilities),
         Layer("salt_regions", "replaces", ("noaa_isd",), "Michigan's eight road-salt regions, with the eastern Upper Peninsula on NOAA division 2's "
               "station, in place of NOAA's climate divisions (closer at more places).", mi_salt_regions),
+    ],
+    "TX": [
+        Layer("utilities", "replaces", ("puct_territory",), "PUCT's certified service areas in place of HIFLD's, which draw most Texas utilities over "
+              "whole counties (Entergy Texas over 97% of Houston); a place no area reaches keeps HIFLD's.", tx_utilities),
     ],
 }
 
