@@ -2,7 +2,7 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## 3.35.0 (Dec 17, 2026; model 1.18)
+## 3.35.0 (Dec 18, 2026; model 1.18)
 
 `waterledger.scenario` works in every state Water Ledger publishes, so a review can be drafted for any of them from the same files the
 page reads, and a place's grid follows the utility that serves it (Houston's power plant water is ERCOT's, was MISO's). No model change:

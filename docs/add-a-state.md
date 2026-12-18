@@ -27,7 +27,8 @@ Any state answers `wl.place()`, `place.context()` and `site.estimate()` from the
 | Electricity | HIFLD territories, EIA-861, plant reports | `waterledger_data.energy`, `waterledger_data.power` |
 | County water use | USGS revised 2015 estimates | `waterledger_data.wateruse` |
 
-A state folder (`states/<st>/`) replaces only the layers it does better. Only Michigan has one, and a new state doesn't need one.
+A state folder (`states/<st>/`) replaces only the layers it does better. Only Michigan has one, and a new state doesn't need one. A state's own
+layers (`waterledger_data.layers`) can also replace a base layer: Texas's utilities are PUCT's service areas, not HIFLD's.
 
 ## What can stop a state
 
