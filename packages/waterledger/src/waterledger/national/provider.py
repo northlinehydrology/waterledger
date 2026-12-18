@@ -170,7 +170,9 @@ def _energy(state, place):
         if near:
             near_out = [utility(u) for u in _utilities(state, near, L, None)]
             near = pl.set_index("geoid").name.get(near, near)
-    terr = "mpsc_territory" if sd.layer("utilities") is not None else "hifld_territories"
+    from waterledger_data import layers
+    own = [src for L in layers.for_state(state) if L.category == "utilities" for src in L.sources] if sd.layer("utilities") is not None else []
+    terr = own[0] if own else "hifld_territories"
     return cx.Energy(provider="national", sources=[terr, "eia861", "siddik2024", "eia923_2024", "macknick2012"], utilities=out,
                      nearest_place=near, nearest_place_km=near_km, nearest_utilities=near_out, power_plant_water=_ppw(state))
 
