@@ -278,7 +278,7 @@ def test_command_is_a_dry_run_unless_told(env, monkeypatch):
     import tomllib
     spec = _spec(env / "src")
     path = env / "spec.toml"
-    lines = [f'date = "{DATE}"', "[roots]"] + [f'{k} = "{v}"' for k, v in spec["roots"].items()]
+    lines = [f'date = "{DATE}"', "[roots]"] + [f"{k} = {json.dumps(v)}" for k, v in spec["roots"].items()]   # escaped, or a Windows path's backslashes read as TOML escapes
     lines += ['[studies.little-river]', 'bucket = "waterledger-study-little-river"', 'access = "private"']
     for g in spec["files"]:
         lines.append("[[files]]")
