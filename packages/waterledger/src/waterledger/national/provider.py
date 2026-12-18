@@ -370,10 +370,23 @@ def estimate(state, site):
     return Estimate(site=resolved, water=water, electricity=power, grid_water=grid, model_version=sd.model_version(), data_date=sd.date or datetime.date.today().isoformat())
 
 
+SLIVER = 0.1        # a utility whose territory covers less than this share of a place doesn't set its grid when others clearly do [A]
+
+
 def place_ba(ctx):
-    """The place's balancing authority: its first utility's (the place's own first, then by area; energy.ranked), else the nearest served
-    place's where no territory covers it (nearest_served), or None."""
+    """The place's balancing authority: its first utility's (the place's own first, then by EIA customers, energy.ranked; in a state with its own
+    territory layer, the one covering most of it), else the nearest served place's where no territory covers it (nearest_served), or None.
+    The first utility doesn't set the grid when its territory covers under a tenth of the place (SLIVER) and the utilities with retail sales
+    that cover at least half of it are all in one other balancing authority: that one is the place's. Ranking by customers puts a large utility
+    first though its territory only touches the place (NIPSCO on 3% of Elkhart, Indiana, which Indiana Michigan Power serves, in PJM)."""
     energy = getattr(ctx, "energy", None)
     if not energy:
         return None
-    return next((u.balancing_authority for u in (energy.utilities or energy.nearest_utilities) if u.balancing_authority), None)
+    us = [u for u in (energy.utilities or energy.nearest_utilities) if u.balancing_authority]
+    if not us:
+        return None
+    if (us[0].share_of_place or 0) < SLIVER:
+        most = {u.balancing_authority for u in us[1:] if (u.share_of_place or 0) >= 0.5 and u.avg_mw}
+        if len(most) == 1:
+            return most.pop()
+    return us[0].balancing_authority
