@@ -21,6 +21,9 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
 - `gas`: new gas plants (design 0014): `physics`, output, fuel, heat and water hour by hour for the demand served, by
   technology (combined cycle, simple-cycle turbine, engine, solid oxide fuel cell, design 0019) and cooling design, where the wastewater goes;
   `plant.run_location`, the Monte Carlo on the shared runner; `bmi.GasPlantBmi` (`[bmi]`), which also reports what the stacks emit.
+- `diesel`: a campus's emergency generators and diesel fire pumps (design 0029, round 5): `physics`, fuel and emissions per
+  brake kWh at the federal standards (40 CFR 60 Subpart IIII, Tier 2 above 560 kW) or a permit's own; `bmi.EmergencyDieselBmi`
+  (`[bmi]`), run for the MW a coupler's schedule asks, its carbon and energy closed every step.
 - `air`: air emissions from water users (design 0029, tier 1): factors by technology and control (AP-42; a new engine's NOx at NSPS
   JJJJ), CO2 as the fuel's carbon left over so carbon closes every hour, and `standard()`, the federal standard a new unit faces (NSPS
   KKKKa, JJJJ), as context beside the number, never applied to it. `gas.upstream`: the methane lost and water used per MMBtu of gas

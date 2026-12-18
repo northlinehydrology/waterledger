@@ -9,6 +9,7 @@ from waterledger_models import grid, state
 from waterledger_models.battery.bmi import BatteryCellBmi
 from waterledger_models.datacenter import bmi as B
 from waterledger_models.datacenter.bmi import CoolingWaterBmi, LakeCoolingBmi
+from waterledger_models.diesel.bmi import EmergencyDieselBmi
 from waterledger_models.gas.bmi import GasPlantBmi
 from waterledger_models.grid.bmi import GridWaterBmi
 from waterledger_models.ponds import bmi as P
@@ -57,6 +58,9 @@ def _inputs(cls, step):
     if cls is T.ThermalPlantBmi:        # a withdrawal limit some days, so the pond draws down: its volume carries
         return {TEMP: hot, RH: 45 + 3 * (step % 9), T.DISPATCH: 400 + 100 * np.sin(step / 4.0), T.INTAKE_T: 18 + 0.3 * step,
                 B.LIMIT: 0.02 if 5 <= step < 20 else np.inf}
+    if cls is EmergencyDieselBmi:       # a weekly test's hours and a load shed: the generators, the fire pump, both, nothing
+        return {"power_plant__electric_power_demand": (2.75 * (step % 4)) if step % 3 else 0.0,
+                "fire_pump__shaft_power_demand": 0.3 if step % 5 == 0 else 0.0}
     if cls is GasPlantBmi:
         return {TEMP: hot, RH: 45 + 3 * (step % 9), "power_plant__electric_power_demand": 300 + 250 * np.sin(step / 5.0)}
     return {TEMP: hot, RH: 45 + 3 * (step % 9)}
@@ -68,6 +72,7 @@ CASES = {
     "lake": (LakeCoolingBmi, lambda tmp: {"it_capacity_mw": 100}),
     "battery": (BatteryCellBmi, lambda tmp: {"design": "towers", "capacity_gwh": 10, "parameters": {"design_h": 70.0}}),
     "gas": (GasPlantBmi, lambda tmp: {"technology": "cc", "design": "towers", "units": 2, "unit_mw": 300}),
+    "emergency diesels": (EmergencyDieselBmi, lambda tmp: {"units": 14, "unit_kw": 2750, "fire_pump_kw": 300}),
     "cooling pond": (P.CoolingPondBmi, lambda tmp: {"area_m2": 2e5, "depth_m": 2.0, "heat_mw": 40, "time_step": 86400}),
     "tailings pond": (P.TailingsPondBmi, lambda tmp: {"capacity_m3": 2e6, "capacity_area_m2": 4e5, "tailings_t_per_day": 2000,
                                                       "initial_pool_m3": 1.5e5, "min_pool_m3": 1.2e5, "time_step": 86400,
