@@ -15,6 +15,10 @@
                    with mass, in all three modes, with a campus inside its record (section 4.2)
     homes          HomeWellsBmi: one group of homes on their own wells and septic (a HUC-12), each well an array entry
                    with its own state; a dry well stops drawing (section 4.3)
+    herds          HerdBmi: a herd or flock, head by kind (constants or a dated series) x drinking water by air temperature,
+                   plus service water; about 83% consumed, the rest to land (section 4.6)
+    turf           TurfIrrigationBmi: a golf course's, campus's or school's irrigated turf, outdoor's root-zone bucket with a
+                   turf Kc, a watering season, days and rule and a restriction; applied on land or consumed (section 4.7)
 
 The BMI modules need bmipy (waterledger-models[bmi]); frame, calendar, energy, outdoor, residential and wells need numpy alone.
 Users read weather only from their inputs: in a study, the study's stations through Basin Ledger (B0).

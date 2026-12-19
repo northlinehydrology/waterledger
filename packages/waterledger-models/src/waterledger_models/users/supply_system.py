@@ -546,12 +546,15 @@ class SupplySystemBmi(UserBmi):
 
 def drive_day(m, w):
     """Set a day's weather (an outdoor.Day, or None for none) on a user component's inputs, as Basin Ledger's B0 does:
-    for standalone runs and tests, from a study's station file the caller reads (outdoor.Weather)."""
+    for standalone runs and tests, from a study's station file the caller reads (outdoor.Weather). Only the weather
+    the component declares is set."""
     w = w or outdoor.Day()
+    ins = set(m.get_input_var_names())
     for name, x in ((outdoor.TMAX, w.tmax), (outdoor.TMIN, w.tmin), (outdoor.TEMP, w.tmean), (outdoor.RH, w.rh),
                     (outdoor.PRECIP, w.pcp / DAY), (outdoor.SHORTWAVE, w.srad / outdoor.W_M2_TO_MJ_DAY),
                     (outdoor.WIND, w.wind), (outdoor.ETO, w.eto / (1000.0 * DAY))):
-        m.set_value(name, np.array([x], dtype=float))
+        if name in ins:                          # a user reads only the weather it declares (a herd: temperatures)
+            m.set_value(name, np.array([x], dtype=float))
 
 
 def outdoor_first(record, model, model_outdoor, absorb=OUTDOOR_ABSORB_MAX):

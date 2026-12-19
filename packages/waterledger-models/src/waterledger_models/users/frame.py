@@ -403,3 +403,30 @@ def constrained_factors(record, model_daily, start):
         if p is not None and m > 0:
             out[k] = p["withdrawal"] / m
     return out
+
+
+def record_day(record, mode, missing, totals, date, model_day):
+    """A day's withdrawal as the mode sets it, for a component whose model gives one total a day (m3) and whose
+    standalone run on the study's weather gave `totals` ({period: m3}, the model_totals of constrained and of a spread
+    replay). Returns (target, factor, free):
+        target   the day's withdrawal the record asks (m3), or None where the model runs alone
+        factor   the record over the model's period total (NaN where none applies: free, or a daily replay)
+        free     1.0 on a day the record has no value for (a gap, or a period the model gives nothing in), run free
+    free: (None, NaN, 0). replay: a daily record's day exactly; a monthly or annual one spread over the model's daily
+    shape (the day's model times the period's factor); a gap runs free and is flagged, or takes nothing with
+    missing="zero". constrained: the day's model times the period's factor; a gap runs free and is flagged."""
+    if mode == "free":
+        return None, math.nan, 0.0
+    key = record.key(date)
+    p = record.get(key)
+    if p is None:
+        if mode == "replay" and missing == "zero":
+            return 0.0, math.nan, 0.0
+        return None, 1.0, 1.0
+    if mode == "replay" and record.granularity == "day":
+        return p["withdrawal"], math.nan, 0.0
+    m = (totals or {}).get(key, 0.0)
+    if m > 0:
+        f = p["withdrawal"] / m
+        return model_day * f, f, 0.0
+    return None, 1.0, 1.0                    # the model gives nothing in a period the record has water in [A]
