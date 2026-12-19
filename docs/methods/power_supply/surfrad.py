@@ -12,12 +12,14 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from waterledger_data.config import CACHE
 from urllib.request import urlopen
 
 import numpy as np
 
 BASE = "https://gml.noaa.gov/aftp/data/radiation/surfrad"
-WORK = Path(os.environ.get("WL_POWER_WORK", "~/.cache/waterledger/power_water_work")).expanduser()
+WORK = Path(os.environ.get("WL_POWER_WORK") or os.path.join(CACHE, "power_water_work")).expanduser()   # the EIA downloads and fetched weather
 STATIONS = {"bon": ("Bondville_IL", 40.0519, -88.3731), "psu": ("Penn_State_PA", 40.7201, -77.9309),
             "sxf": ("Sioux_Falls_SD", 43.7340, -96.6233)}
 # columns of a record: year jday month day hour min dt zen, then (value, flag) pairs

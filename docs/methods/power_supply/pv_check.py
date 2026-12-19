@@ -1,6 +1,6 @@
 """Design 0014's check 5 for PV: the PVWatts chain on ERA5 (supply/pv.py) against EIA's reported output at tracking PV plants, in aggregate only.
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run python docs/methods/power_supply/pv_check.py
+    uv run python docs/methods/power_supply/pv_check.py
 
 Input: EIA-860 2024 (3_3_Solar: generators; 2___Plant: latitude and longitude) and EIA-923 2024 (Page 1, net generation), unzipped under
 $WL_POWER_WORK/dl/eia860/x and $WL_POWER_WORK/dl/f923. A plant is in the check when every one of its PV generators is operating (status OP),
@@ -25,6 +25,8 @@ import os, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from waterledger_data.config import CACHE
+
 import numpy as np
 import pandas as pd
 
@@ -34,7 +36,7 @@ from waterledger_data import era5
 from waterledger_models.supply import pv
 
 HERE = Path(__file__).resolve().parent
-WORK = Path(os.environ.get("WL_POWER_WORK", "~/.cache/waterledger/power_water_work")).expanduser()
+WORK = Path(os.environ.get("WL_POWER_WORK") or os.path.join(CACHE, "power_water_work")).expanduser()   # the EIA downloads and fetched weather
 E860, E923 = WORK / "dl" / "eia860" / "x", WORK / "dl" / "f923"
 WX = WORK / "pv_check_era5_2024"
 STATES = ("MI", "OH", "IN", "WI", "MN", "IL", "PA", "NY", "VA", "NC", "GA", "FL", "TX", "CO", "AZ", "NV", "CA")

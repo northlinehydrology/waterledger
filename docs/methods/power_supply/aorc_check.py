@@ -3,7 +3,7 @@ aggregate only, on the same plants, screens and tables as pv_check.py and wind_c
 that set pv.RANGES_AORC. (Its wind part runs where AORC's 2024 wind is cached; after decision 6, a study on AORC runs wind on ERA5, so
 fetch takes the PV plants only.)
 
-    export WL_POWER_WORK=~/.cache/waterledger/power_water_work
+    export WL_POWER_WORK=<the work folder>      # default: power_water_work in waterledger_data.config.CACHE
     uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs python docs/methods/power_supply/aorc_check.py fetch    # the weather, once
     uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs python docs/methods/power_supply/aorc_check.py run      # the check
 
@@ -30,6 +30,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from waterledger_data.config import CACHE
+
 import numpy as np
 import pandas as pd
 
@@ -42,7 +44,7 @@ from waterledger_data import era5  # noqa: E402
 from waterledger_models.supply import pv, wind  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-WORK = Path(os.environ.get("WL_POWER_WORK", "~/.cache/waterledger/power_water_work")).expanduser()
+WORK = Path(os.environ.get("WL_POWER_WORK") or os.path.join(CACHE, "power_water_work")).expanduser()   # the EIA downloads and fetched weather
 SHEAR_DIR = WORK / "aorc_check_shear"
 YEAR = 2024
 SHEAR_YEARS = range(2012, 2022)

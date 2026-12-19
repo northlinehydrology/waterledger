@@ -101,7 +101,8 @@ step in all three modes, flows non-negative, the limit held, and state carried t
 
 ## 3. Checks against real figures (all `free` unless said)
 
-Scripts and their output CSVs are beside this note. The studies' files are read only.
+Scripts and their output CSVs are beside this note. The studies' files are read only, through `waterledger_data.methods` (the
+public set and each study's own set on R2; `docs/methods/INPUTS.md`).
 
 **Little River, Texas, 1999-2025** (`skill_little_river.py`). Ten systems; people from TWDB's population by year;
 commercial from each year's January-February production less residential indoor; sewered shares from the study's

@@ -2,7 +2,7 @@
 
 Arguments: pairs of name=before.json,after.json (cell records as era5's runner writes them; the after runs made in memory with
 docs/research/cooling-power-evidence/phoenix_run.py on the commit that made the change, with nothing written to the cache).
-  .venv/bin/python -B docs/methods/chillers/effect.py "Grand Rapids=~/.cache/.../model1.16/43.00_-85.75.json,gr.json" ...
+  .venv/bin/python -B docs/methods/chillers/effect.py "Grand Rapids=<CACHE>/era5/runs/model1.16/43.00_-85.75.json,gr.json"   # CACHE: waterledger_data.config ...
 """
 import json
 import os

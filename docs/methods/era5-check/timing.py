@@ -6,7 +6,7 @@ from waterledger_models import MODEL_VERSION
 from waterledger_models.datacenter import cooling as cw
 from waterledger_models.weather import from_open_meteo_json
 
-F = os.environ.get("WEATHER", ".cache/42.88_-85.52.json")    # any 30-year Open-Meteo JSON; this one is West Michigan, from dc-cooling-water
+F = os.environ.get("WEATHER")    # any 30-year Open-Meteo JSON (the first timing used West Michigan's, 42.88, -85.52, from dc-cooling-water)
 
 def one(_=None):
     w = from_open_meteo_json(F)
@@ -16,6 +16,8 @@ def one(_=None):
     return time.perf_counter() - a
 
 if __name__ == "__main__":
+    if not F:
+        sys.exit(__doc__)
     print("model", MODEL_VERSION, "hours", len(from_open_meteo_json(F).time), flush=True)
     print("alone", round(one(), 1), "s", flush=True)
     for k in (int(a) for a in sys.argv[1:]):

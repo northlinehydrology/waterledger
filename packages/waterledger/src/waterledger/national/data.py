@@ -12,7 +12,7 @@ Settings (arguments to state_data, or environment variables):
 
 Both kinds answer the same questions, so the provider doesn't care which it has.
 """
-import functools, hashlib, json, math, os, re, sys, urllib.request
+import functools, json, math, os, re, sys, urllib.request
 
 from waterledger import states
 
@@ -128,15 +128,9 @@ class SnapshotData:
             f = self.manifest.get("cells", {}).get(name)
             if f is None:
                 raise KeyError(f"{self.state} snapshot {self.date} has no cell {cid}")
-            path = os.path.join(self.folder, name)
-            ok = os.path.exists(path) and hashlib.sha256(open(path, "rb").read()).hexdigest() == f["sha256"]
-            if not ok:
-                url = (os.environ.get("WATERLEDGER_DATA_URL") or DATA_URL).rstrip("/")
-                body = _get(f"{url}/{self.state}/{self.date}/{name}", timeout=120)
-                if hashlib.sha256(body).hexdigest() != f["sha256"]:
-                    raise DataUnavailable(f"{self.state} snapshot {self.date}: {name} does not match its manifest checksum")
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                open(path, "wb").write(body)
+            url = (os.environ.get("WATERLEDGER_DATA_URL") or DATA_URL).rstrip("/")
+            path = _verified(os.path.join(self.folder, name), f["sha256"], f"{url}/{self.state}/{self.date}/{name}", 120,
+                             f"{self.state} snapshot {self.date}: {name}")
             self._j[name] = json.load(open(path, encoding="utf-8"))
         return self._j[name]
 
@@ -366,6 +360,20 @@ def _get(url, timeout=30):
         return r.read()
 
 
+def _verified(path, sha, url, timeout, what):
+    """A manifest's file, cached and checked (waterledger_data.fetching.verified, which the methods inputs' reader shares)."""
+    from waterledger_data.fetching import ChecksumMismatch, verified
+
+    def fetch(part):
+        body = _get(url, timeout=timeout)
+        with open(part, "wb") as f:
+            f.write(body)
+    try:
+        return verified(path, sha, fetch)
+    except ChecksumMismatch:
+        raise DataUnavailable(f"{what} does not match its manifest checksum") from None
+
+
 def snapshot_for_model(pointer):
     """Which snapshot this package reads: the newest for its own model version, or for the version it reads when it skips the snapshots
     (waterledger_models.MODELS: model 1.12 reads 1.11's). If the state has none, its newest snapshot of any model, with a note saying so, and
@@ -396,15 +404,8 @@ def fetch_snapshot(state, date=None, url=None):
         if not os.path.exists(mpath):
             raise
     manifest = json.load(open(mpath, encoding="utf-8"))
-    for name, f in manifest["files"].items():
-        path = os.path.join(folder, name)
-        ok = os.path.exists(path) and hashlib.sha256(open(path, "rb").read()).hexdigest() == f["sha256"]
-        if not ok:
-            data = _get(f"{url}/{state}/{date}/{name}", timeout=300)
-            if hashlib.sha256(data).hexdigest() != f["sha256"]:
-                raise DataUnavailable(f"{state} snapshot {date}: {name} does not match its manifest checksum")
-            os.makedirs(os.path.dirname(path), exist_ok=True)       # Michigan's site files sit in michigan/
-            open(path, "wb").write(data)
+    for name, f in manifest["files"].items():             # Michigan's site files sit in michigan/: the folder is made as needed
+        _verified(os.path.join(folder, name), f["sha256"], f"{url}/{state}/{date}/{name}", 300, f"{state} snapshot {date}: {name}")
     return folder
 
 
