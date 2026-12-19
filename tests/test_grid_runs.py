@@ -86,10 +86,22 @@ def test_a_new_state_takes_its_bas_from_its_local_build(monkeypatch):
         raise OSError("no snapshot")
     monkeypatch.setattr(data, "fetch_snapshot", no_snapshot)
     monkeypatch.setattr(data.LiveData, "places", lambda self: None)
+    monkeypatch.setattr(data.LiveData, "layer", lambda self, category: None)
     monkeypatch.setattr(energy, "utilities_by_place", lambda state, pl: {"1": [{"balancing_authority": "PJM"}, {"balancing_authority": "MISO"}],
                                                                         "2": [{"balancing_authority": None}]})
     cells = {"40.00_-86.00": {"places": [{"geoid": "1"}, {"geoid": "2"}]}, "41.00_-86.00": {"places": [{"geoid": "2"}]}}
     assert E.cell_bas("IN", cells) == {"40.00_-86.00": ["MISO", "PJM"], "41.00_-86.00": []}
+
+
+def test_cells_take_the_grids_of_the_states_own_utility_layer(tmp_path, monkeypatch):
+    """Texas's utility layer (PUCT's areas) comes before HIFLD's in the estimate, so a cell's runs carry its grids too: Lubbock, in SPP on
+    HIFLD's territories, is in ERCOT on PUCT's."""
+    import json
+    from waterledger.national import data
+    (tmp_path / "energy.json").write_text(json.dumps({"by_place": {"4845000": [{"balancing_authority": "SWPP"}]}}))
+    (tmp_path / "layers.json").write_text(json.dumps({"utilities": {"4845000": [{"balancing_authority": "ERCO", "order": 0}]}}))
+    monkeypatch.setattr(data, "fetch_snapshot", lambda state, date=None: str(tmp_path))
+    assert E.cell_bas("TX", {"33.50_-102.00": {"places": [{"geoid": "4845000"}]}}) == {"33.50_-102.00": ["ERCO", "SWPP"]}
 
 
 def test_the_estimate_reads_the_runs_grid_water():

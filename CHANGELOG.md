@@ -2,6 +2,55 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## 3.35.0 (Dec 18, 2026; model 1.18)
+
+`waterledger.scenario` works in every state Water Ledger publishes, so a review can be drafted for any of them from the same files the
+page reads, and a place's grid follows the utility that serves it (Houston's power plant water is ERCOT's, was MISO's). No model change:
+`MODEL_VERSION` stays 1.18. The campus's own water is unchanged everywhere; the power plant water (`est.grid_water`) changes at the 236
+places whose grid moves, and Texas needs a new snapshot (its utility layer) for its 181.
+
+**A place's grid (Dec 18).** HIFLD's territories draw most Texas utilities over whole counties, and a place's first utility is the one with
+the most EIA customers, so Entergy Texas (MISO) came first at Houston, over 97% of it on HIFLD's map, though CenterPoint (ERCOT) serves it.
+- waterledger-data. **Texas's own utility layer** (design 0011, `layers.tx_utilities`, source `puct_territory`): the Public Utility
+  Commission of Texas's certified service areas (investor-owned, cooperative and municipal, 2023), each matched to its EIA-861 utility
+  (`energy.puct_utilities`, by a shared name word and the largest overlap with HIFLD's territory), ranked at each place by share of its
+  area. A utility's grid (`energy.puct_ba`) is PUCT's ISO where it names one, unless EIA-861 names another RTO (Jasper-Newton's and
+  Southwest Arkansas's cooperatives, in MISO); HIFLD's control area where PUCT names none or several (El Paso Electric; cooperatives in
+  two grids) [A]. HIFLD's control areas come last because they are older: they have Lubbock in SPP, which joined ERCOT in 2021-2023.
+  Every Texas place is covered; a place PUCT's areas miss would keep HIFLD's.
+- waterledger. **`place_ba`: a sliver doesn't set the grid.** Where the first utility covers under 10% of the place (`SLIVER`) and every
+  other utility covering at least half of it with sales is on one other grid, that grid is the place's: Elkhart, Indiana (NIPSCO on 2.6%
+  of it, Indiana Michigan Power on the rest) is PJM, was MISO. Where they disagree the first utility stands [A].
+- waterledger. **A cell's runs carry its layer's grids.** `era5.cell_bas` adds the state's own utility layer to energy.json's utilities,
+  so a cell's runs cover the grid the estimate takes. Texas's Lubbock and Electra cells were rerun (ERCOT and MISO added); every number
+  they had before is the same to the bit.
+- Places whose grid changes (old to new), all 12 states: Texas 181 (MISO to ERCOT 110, among them Houston and all of Harris and
+  Galveston counties, Katy, Bryan, Lufkin, Nacogdoches; SPP to ERCOT 58, among them Midland, Odessa, Tyler, Wichita Falls and Lubbock;
+  El Paso Electric to ERCOT 3, Culberson and Hudspeth counties and Dell City, on Rio Grande Electric Cooperative; SPP to MISO 5, Shelby
+  County's Deep East Texas Electric Cooperative and Electra's own utility, which PUCT lists in MISO [A]; ERCOT to SPP 4, King and
+  Stonewall counties, Van and Yantis; ERCOT to MISO 1, Timpson). Minnesota 29 (MISO to SPP: townships and counties
+  served by Lyon-Lincoln, Sioux Valley and Traverse cooperatives, East River and Basin members). Indiana 12 (MISO to PJM, Indiana
+  Michigan Power's). Illinois 9 (PJM to MISO, ComEd slivers in Ameren townships). Pennsylvania 3 (PJM to NYISO, Pike County Light &
+  Power). Arizona 2 (Cochise County and Page to WALC). Every other place keeps its grid.
+- Citation `puct_territory`.
+
+waterledger. **`waterledger.scenario` in any state.** A place's state comes from its GEOID (`state_of`), and every reader after
+`place()` uses that state's files: `data(name, state)` (the local site's `<site>/<st>/data`, else the published file, cached; Michigan's
+as before), `find(..., state=)`, `cell`, `septic_rule`, `cooling` and `estimate`. Where the package and the page still differed, the
+package now reads what the page reads:
+- `lonlat` uses the state's map projection from `map.json`, not Michigan's former builder's constants. Michigan's map points move: Gaines
+  Charter Township's from 42.907 N to 42.805 N, inside the township. Plant distances from it change by about 0.1 km (Saline STP from
+  Saline Township, 6.6 to 6.7 km).
+- `near_system` reads the place's `ns` (the package's nearest sizable system, from the place to the edge of the service area) before the
+  older fields; with plants chosen (`pl`) and no `ns`, there is none. Lowell Charter Township's nearest system: 3.4 km, was 4.8 km
+  (center to center).
+- New `plants_for`, `serves`, `SURVEYED` and `incorporated`, as the page's `plantsFor`, `serves`, `destFor` and `incorporated`:
+  `dest_for` takes a plant the survey's sewers reach as reached at any distance, and a site's starting land follows `incorporated`
+  (cities, villages, towns and boroughs; not CDPs or New York towns).
+- Citation `eia923_2024` drops Michigan's 2024 total, since every state cites it for the method.
+
+waterledger-data. `waters.plant_name` capitalizes as the page does, only at the start of a word: "69th Street Plant", was "69Th".
+
 ## 3.34.0 (Dec 16, 2026; model 1.18)
 
 A component for a campus's emergency diesel engines. No model change: `MODEL_VERSION` stays 1.18. Every output of every 3.33.0
