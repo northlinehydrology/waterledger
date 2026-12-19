@@ -11,7 +11,8 @@ STATES = tuple(tomllib.load(open(os.path.join(os.path.dirname(os.path.dirname(os
 BY_NAME = {"test_counts_and_independent_cities_once": ("VA", "OH"), "test_statewide_impairment_table": ("OH",),
            "test_lake_source_is_great_lakes_only": ("TX",),
            "test_ohio_snapshot": ("OH",), "test_snapshot_equals_live": ("OH",), "test_michigan_point_lookup_uses_michigan_places": ("MI",),
-           "test_ohio_franklin_2024": ("OH",), "test_texas_travis_2024": ("TX",), "test_virginia_loudoun_2024": ("VA",)}
+           "test_ohio_franklin_2024": ("OH",), "test_texas_travis_2024": ("TX",), "test_virginia_loudoun_2024": ("VA",),
+           "test_texas_places_on_the_right_grid": ("TX",), "test_houston_estimate_on_ercot": ("TX",)}
 ENDS = re.compile(r", (" + "|".join(STATES) + r")$")
 
 

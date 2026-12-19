@@ -2,7 +2,119 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## Unreleased
+## 3.35.0 (Dec 18, 2026; model 1.18)
+
+`waterledger.scenario` works in every state Water Ledger publishes, so a review can be drafted for any of them from the same files the
+page reads, and a place's grid follows the utility that serves it (Houston's power plant water is ERCOT's, was MISO's). No model change:
+`MODEL_VERSION` stays 1.18. The campus's own water is unchanged everywhere; the power plant water (`est.grid_water`) changes at the 236
+places whose grid moves, and Texas needs a new snapshot (its utility layer) for its 181.
+
+**A place's grid (Dec 18).** HIFLD's territories draw most Texas utilities over whole counties, and a place's first utility is the one with
+the most EIA customers, so Entergy Texas (MISO) came first at Houston, over 97% of it on HIFLD's map, though CenterPoint (ERCOT) serves it.
+- waterledger-data. **Texas's own utility layer** (design 0011, `layers.tx_utilities`, source `puct_territory`): the Public Utility
+  Commission of Texas's certified service areas (investor-owned, cooperative and municipal, 2023), each matched to its EIA-861 utility
+  (`energy.puct_utilities`, by a shared name word and the largest overlap with HIFLD's territory), ranked at each place by share of its
+  area. A utility's grid (`energy.puct_ba`) is PUCT's ISO where it names one, unless EIA-861 names another RTO (Jasper-Newton's and
+  Southwest Arkansas's cooperatives, in MISO); HIFLD's control area where PUCT names none or several (El Paso Electric; cooperatives in
+  two grids) [A]. HIFLD's control areas come last because they are older: they have Lubbock in SPP, which joined ERCOT in 2021-2023.
+  Every Texas place is covered; a place PUCT's areas miss would keep HIFLD's.
+- waterledger. **`place_ba`: a sliver doesn't set the grid.** Where the first utility covers under 10% of the place (`SLIVER`) and every
+  other utility covering at least half of it with sales is on one other grid, that grid is the place's: Elkhart, Indiana (NIPSCO on 2.6%
+  of it, Indiana Michigan Power on the rest) is PJM, was MISO. Where they disagree the first utility stands [A].
+- waterledger. **A cell's runs carry its layer's grids.** `era5.cell_bas` adds the state's own utility layer to energy.json's utilities,
+  so a cell's runs cover the grid the estimate takes. Texas's Lubbock and Electra cells were rerun (ERCOT and MISO added); every number
+  they had before is the same to the bit.
+- Places whose grid changes (old to new), all 12 states: Texas 181 (MISO to ERCOT 110, among them Houston and all of Harris and
+  Galveston counties, Katy, Bryan, Lufkin, Nacogdoches; SPP to ERCOT 58, among them Midland, Odessa, Tyler, Wichita Falls and Lubbock;
+  El Paso Electric to ERCOT 3, Culberson and Hudspeth counties and Dell City, on Rio Grande Electric Cooperative; SPP to MISO 5, Shelby
+  County's Deep East Texas Electric Cooperative and Electra's own utility, which PUCT lists in MISO [A]; ERCOT to SPP 4, King and
+  Stonewall counties, Van and Yantis; ERCOT to MISO 1, Timpson). Minnesota 29 (MISO to SPP: townships and counties
+  served by Lyon-Lincoln, Sioux Valley and Traverse cooperatives, East River and Basin members). Indiana 12 (MISO to PJM, Indiana
+  Michigan Power's). Illinois 9 (PJM to MISO, ComEd slivers in Ameren townships). Pennsylvania 3 (PJM to NYISO, Pike County Light &
+  Power). Arizona 2 (Cochise County and Page to WALC). Every other place keeps its grid.
+- Citation `puct_territory`.
+
+waterledger. **`waterledger.scenario` in any state.** A place's state comes from its GEOID (`state_of`), and every reader after
+`place()` uses that state's files: `data(name, state)` (the local site's `<site>/<st>/data`, else the published file, cached; Michigan's
+as before), `find(..., state=)`, `cell`, `septic_rule`, `cooling` and `estimate`. Where the package and the page still differed, the
+package now reads what the page reads:
+- `lonlat` uses the state's map projection from `map.json`, not Michigan's former builder's constants. Michigan's map points move: Gaines
+  Charter Township's from 42.907 N to 42.805 N, inside the township. Plant distances from it change by about 0.1 km (Saline STP from
+  Saline Township, 6.6 to 6.7 km).
+- `near_system` reads the place's `ns` (the package's nearest sizable system, from the place to the edge of the service area) before the
+  older fields; with plants chosen (`pl`) and no `ns`, there is none. Lowell Charter Township's nearest system: 3.4 km, was 4.8 km
+  (center to center).
+- New `plants_for`, `serves`, `SURVEYED` and `incorporated`, as the page's `plantsFor`, `serves`, `destFor` and `incorporated`:
+  `dest_for` takes a plant the survey's sewers reach as reached at any distance, and a site's starting land follows `incorporated`
+  (cities, villages, towns and boroughs; not CDPs or New York towns).
+- Citation `eia923_2024` drops Michigan's 2024 total, since every state cites it for the method.
+
+waterledger-data. `waters.plant_name` capitalizes as the page does, only at the start of a word: "69th Street Plant", was "69Th".
+
+## 3.34.0 (Dec 16, 2026; model 1.18)
+
+A component for a campus's emergency diesel engines. No model change: `MODEL_VERSION` stays 1.18. Every output of every 3.33.0
+component is the same to the bit. No estimate, snapshot or page changes.
+
+waterledger-models. **`EmergencyDieselBmi`** (Dec 15; design 0029, round 5), for the Saline-Raisin study's 14 emergency generators and
+diesel fire pump, which nothing could run (`GasPlantBmi`'s engines are natural gas). `waterledger_models.diesel`: the generators
+(`units`, `unit_kw`) and fire pumps (`fire_pumps`, `fire_pump_kw`) run for the MW asked each step (`power_plant__electric_power_demand`,
+`fire_pump__shaft_power_demand`), set by a coupler from a schedule. It reports electricity and shaft power made and unserved, fuel
+(HHV), rejected heat, zero water [A: radiator cooled], `water_user_<species>__emission_rate` for every species `GasPlantBmi` reports,
+and `fire_pump_<species>__emission_rate`, the fire pump's part.
+- Factors in g per brake kWh: generators at Tier 2 above 560 kW (40 CFR 1039 appendix I, Table 2, through 40 CFR 60.4205(b) and
+  60.4202), fire pumps at Table 4 to Subpart IIII; NOx the whole NMHC + NOx standard [A]; VOC and formaldehyde from AP-42 Sec. 3.4 or
+  3.3 by size; methane from 40 CFR 98 Table C-2; SO2 from 15 ppm sulfur (40 CFR 1090.305(b)); fuel at AP-42's 7,000 Btu/hp-hr;
+  alternators at 0.96 [A]. `emission_factors` and `fire_pump_emission_factors` take a permit's (any species but CO2).
+- Engines no carried standard covers (generators of 560 kW or less, fire pumps under 130 kW, model years before the standards') need
+  the permit's NOx, CO and PM, and are refused without them.
+- Tests: carbon (CO2 the fuel's carbon less CO, VOC and methane) and energy (fuel = electricity + shaft + rejected heat) close every
+  step, with defaults, permit factors and other settings; the factors are the cited ones; the fire pump's part is its own; the
+  conformance test, the state test and CSDMS bmi-tester (CI) cover it.
+
+## 3.33.0 (Dec 14, 2026; model 1.18)
+
+`CoolingWaterBmi` can report its return by destination, so a campus's condensate, staff water and blowdown can go back to different
+places, each at its own temperature. No model change: `MODEL_VERSION` stays 1.18. Without the new `returns` config every output of every
+3.32.0 component is the same to the bit. No estimate, snapshot or page changes.
+
+waterledger-models. **`CoolingWaterBmi` reports its return by destination** (Dec 14; Basin Ledger's design 0028, B1), for the
+Saline-Raisin study: Andrew's decision that the campus's air-handler condensate goes back through the site's stormwater outlet and its
+staff water through the sanitary outfall. A new config, `returns: {kind: destination}`, sends blowdown (or pad bleed), condensate or
+staff (staff and maintenance water returned) to `sewer`, `stream`, `ground` or `land`; kinds sent to one destination join. Each
+destination named adds `water_user_water__<dest>_return_volume_flux`, `water_user_<dest>_return_water__temperature` (its kinds' flow-mixed
+temperature: blowdown at the basin's or sump's, condensate at the indoor dew point limit, staff water at 20 C, as the return's) and
+`water_user_<dest>_return_water_<name>__mass_flux` (blowdown's and staff water's dissolved mass; condensate, from the air, carries none).
+The rest stays in the return alone, which doesn't change.
+- Without `returns` the outputs and the state are as before, to the bit; with it every other output is the same to the bit (a test).
+- Tests (dry, towers, hybrid, assist; 1,383 MW; condensate, staff water, a limit and dry mode): with every kind sent somewhere the parts are
+  the return's water, heat (flow x temperature), dissolved mass and sensible heat above the intake, each to 1e-12; condensate alone is the
+  condensate output exactly; a state carries the parts and restarts to the bit; and a `returns` the component can't send is refused.
+
+## 3.32.0 (Dec 14, 2026; model 1.18)
+
+`CoolingWaterBmi`'s sensible heat to water now covers its whole return, so a campus at a Basin Ledger `[grid]` bus no longer stops on
+day 0's heat tie; and upstream gas for on-site gas plants (design 0029). No model change: `MODEL_VERSION` stays 1.18. Every output of
+every 3.31.0 component is the same to the bit except where an entry says so: `CoolingWaterBmi`'s sensible heat and heat to air, and
+`GasPlantBmi`'s two new outputs. No estimate, snapshot or page changes.
+
+waterledger-models. **`CoolingWaterBmi`'s sensible heat to water is the whole return's** (Dec 14; design 0026). It was the blowdown's
+alone ("staff water's heat is not in it"), while `water_user_return_water__temperature` mixes blowdown, condensate and staff water and the
+reach receives all their heat. Basin Ledger's grid ties the term to return x 1000 x 4186 x (return temperature - intake temperature), so
+every campus at a `[grid]` bus stopped on day 0: a 100 MW dry campus reported 0 MWh against its staff water's 0.07 MWh, and towers fell
+short by the same. The heat to air carried that heat too, so a ledger booking both the reach and the air counted it twice.
+- `datacenter.physics.heat_accounting(..., staff=0.0)`: sensible = blowdown at its temperature + condensate at the indoor dew point limit
+  (`CONDENSATE_C`) + `staff`, the staff water returned (gallons per IT kWh), at 20 C, each above the intake, on 1000 kg m-3 of the
+  return's own volume (`RETURN_KG_GAL`, the reach's basis; was 3.78541 kg per gallon, 7e-7 apart, enough to fail a 1e-9 tie on a large
+  campus). The condensate's and staff water's heat leaves the air's term, so electricity = latent + sensible + air still closes [A].
+- Only `water_user__sensible_heat_to_water_power` and `water_user__heat_to_air_power` move, by equal and opposite amounts of at most
+  0.03% of electricity over a year of hourly synthetic weather (five designs, intakes of 8, 15 and 24 C); every other output, water,
+  temperature, dissolved mass, electricity, latent, fans and outside air, is unchanged to the bit. No estimate, snapshot or page reads
+  either term, so `MODEL_VERSION` stays 1.18; `docs/methods/heat_ledger/campus_tie.txt` is rerun (its figures don't move at their
+  precision: condensate leaves at 15 C, the default intake).
+- Tests: `test_the_sensible_heat_is_the_whole_returns` (dry, towers, hybrid, assist, outside air; condensate and staff water; intakes of
+  4, 15 and 26 C; a limit and dry mode) holds sensible = the return's heat above the intake to 1e-12, with the campus equation; and
+  `test_a_dry_campus_returns_its_staff_waters_heat`. Both fail on 3.31.0.
 
 waterledger-models. **Upstream gas (design 0029, decision 11; tier 1, round 4, part 1).** On-site gas no longer starts at the fence.
 `waterledger_models.gas.upstream.factors(supply, case)` gives methane lost and water used per MMBtu delivered, by supply basin or

@@ -22,6 +22,11 @@ Configuration (a YAML file, or the same keys as a dict passed to initialize):
     parameters: {design_db: 31.0}                (hybrid: the place's 0.4% design dry-bulb, C. A forcing file supplies it; when the
                                                   framework supplies the weather, compute it once from the place's hourly record
                                                   with waterledger_models.weather.design_dry_bulb)
+    returns: {condensate: stream}                (optional: returns by destination, Basin Ledger's design 0028 B1. Each kind of the
+                                                  return, blowdown (or pad bleed), condensate or staff (staff and maintenance water
+                                                  returned), to sewer, stream, ground or land; kinds sent to one destination join.
+                                                  Each destination named adds the three outputs below; the rest stays in the
+                                                  return alone. Without it the outputs are as before, to the bit)
 
 Variables (all on the one scalar grid point, float64):
     input   atmosphere_bottom_air__temperature                         degC     air (dry-bulb) temperature
@@ -56,10 +61,17 @@ Water limits, dry mode and return water (design 0006):
                                                                                 intake's mass, every step
     output  water_user_water__withdrawal_volume_flux, __gain_ (condensate), __consumption_, __return_, water_user__electric_power
                                                                                 the water-user names, the same values as the names above
+Returns by destination, for each <dest> the config's returns names (Dec 14):
+    output  water_user_water__<dest>_return_volume_flux                m3 s-1   the part of the return the kinds sent there make up
+    output  water_user_<dest>_return_water__temperature                degC     its temperature, mixed by flow of its kinds' (as the return's)
+    output  water_user_<dest>_return_water_<name>__mass_flux           kg s-1   the dissolved mass in it: blowdown's and staff water's, none
+                                                                                in condensate. Within the return's, which the parts never exceed
 The campus's heat (design 0026; Andrew, Dec 3), so a heat ledger closes: electricity = latent + sensible heat to water + heat to air
     input   water_user_intake_water__temperature                       degC     the makeup water as it arrives (default 15 C [A])
     output  water_user__latent_heat_to_water_power                     MW       evaporation x density x L(T) at the water's temperature (FAO-56)
-    output  water_user__sensible_heat_to_water_power                   MW       blowdown or pad bleed above the makeup's temperature
+    output  water_user__sensible_heat_to_water_power                   MW       the whole return's heat above the makeup's temperature:
+                                                                                blowdown or pad bleed, condensate and staff water, so it is
+                                                                                return x 1000 x 4186 x (return temperature - intake temperature)
     output  water_user__heat_to_air_power                              MW       the rest: the tower's or coil's heat to air, plus the fans'
                                                                                 heat, less the outside air's
     output  data_center__fan_heat_power                                MW       the heat rejection fans' heat, straight to the exhaust air
@@ -129,6 +141,27 @@ ALIASES = {
     "water_user__electric_power": "data_center__electric_power",
 }
 OUTPUTS.update({k: OUTPUTS[v] for k, v in ALIASES.items()})
+
+# Returns by destination (Dec 14; Basin Ledger's design 0028, B1): the config's `returns` sends a kind of the return to a destination, and the
+# component reports each destination's part apart, with its own temperature and dissolved mass. The rest stays in the return alone.
+RETURN_KINDS = ("blowdown", "condensate", "staff")      # blowdown or pad bleed; the coil's condensate; staff and maintenance water returned
+RETURN_DESTINATIONS = ("sewer", "stream", "ground", "land")
+PART_VOLUME = "water_user_water__{}_return_volume_flux"
+PART_TEMPERATURE = "water_user_{}_return_water__temperature"
+PART_MASS = "water_user_{}_return_water_{}__mass_flux"
+
+
+def _part_outputs(dest):
+    return {PART_VOLUME.format(dest): "m3 s-1", PART_TEMPERATURE.format(dest): "degC", **{PART_MASS.format(dest, k): "kg s-1" for k in CONSTITUENTS}}
+
+
+def _read_returns(given):
+    """The config's `returns`, {kind: destination}, checked."""
+    if given is None:
+        return {}
+    if not isinstance(given, dict) or not set(given) <= set(RETURN_KINDS) or not set(given.values()) <= set(RETURN_DESTINATIONS):
+        raise ValueError(f"returns takes {{kind: destination}}, kinds {RETURN_KINDS} and destinations {RETURN_DESTINATIONS}; got {given!r}")
+    return dict(given)
 
 
 def read_config(config):
@@ -431,6 +464,8 @@ class CoolingWaterBmi(ScalarPointBmi):
         self._mw = 100.0
         self._params = {**model.central_parameters(), **model.central_staff()}
         self._forcing = None
+        self._returns = {}
+        self._parts = {}
 
     # ---------- control ----------
     def initialize(self, config_file=None):
@@ -471,6 +506,11 @@ class CoolingWaterBmi(ScalarPointBmi):
             self._end = float(cfg.get("end_time", 365 * 86400.0))
         if self._design == "hybrid":
             model.hybrid_full(self._params)          # a hybrid without a design dry-bulb stops here, not at the first step
+        self._returns = _read_returns(cfg.get("returns"))
+        self._parts = {d: tuple(k for k in RETURN_KINDS if self._returns.get(k) == d) for d in RETURN_DESTINATIONS if d in self._returns.values()}
+        self.OUTPUTS = {**OUTPUTS, **{n: u for d in self._parts for n, u in _part_outputs(d).items()}}
+        keep = list(self.INPUTS) + list(self.OUTPUTS)
+        self._values = {n: self._values.get(n, np.zeros(1)) for n in keep}   # arrays kept, so pointers stay live
         for v in self._values.values():
             v[:] = 0.0
         self._values[LIMIT][0] = np.inf
@@ -522,9 +562,21 @@ class CoolingWaterBmi(ScalarPointBmi):
             c_in = out[INTAKE.format(k)][0]
             out[RETURN_MASS.format(k)][0] = c_in * (sewer + sw * staff_back)
             out[UNRETURNED_MASS.format(k)][0] = c_in * (drift + left + sw * (1.0 - staff_back))
+        if self._returns:   # returns by destination (Dec 14): each part's water, temperature and dissolved mass, its kinds together
+            kinds = {"blowdown": (blow, model.blowdown_temperature(twb[0], self._design, p), sewer),
+                     "condensate": (cond, model.CONDENSATE_C, 0.0),       # from the air: no dissolved mass taken in
+                     "staff": (sr, model.STAFF_RETURN_C, sw * staff_back)}
+            for dest, these in self._parts.items():
+                q = sum(kinds[x][0] for x in these)
+                out[PART_VOLUME.format(dest)][0] = q
+                mixed = len(these) > 1 and q > 0       # one kind's part is at its own temperature, exactly
+                out[PART_TEMPERATURE.format(dest)][0] = sum(kinds[x][0] * kinds[x][1] for x in these) / q if mixed else kinds[these[0]][1]
+                for k in CONSTITUENTS:
+                    out[PART_MASS.format(dest, k)][0] = out[INTAKE.format(k)][0] * sum(kinds[x][2] for x in these)
         # the campus's heat (design 0026): electricity = latent + sensible heat to water + heat to air, the air's including the fans' heat
-        # and less what the outside air brought in; latent at L(T). The cooling's only: staff water's heat is not in it [A]
-        a = model.heat_accounting(o, twb, self._design, p, out["water_user_intake_water__temperature"][0])
+        # and less what the outside air brought in; latent at L(T); sensible is the whole return's heat above the intake (blowdown, condensate
+        # and staff water, Dec 14): the heat the return's flow at its mixed temperature carries to a reach
+        a = model.heat_accounting(o, twb, self._design, p, out["water_user_intake_water__temperature"][0], sr / to_m3s)
         for name, key in (("water_user__latent_heat_to_water_power", "latent"), ("water_user__sensible_heat_to_water_power", "sensible"),
                           ("water_user__heat_to_air_power", "air"), ("data_center__fan_heat_power", "fans"),
                           ("data_center__outside_air_heat_power", "outside_air")):

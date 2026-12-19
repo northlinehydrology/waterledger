@@ -198,6 +198,90 @@ def territories(state, bounds):
     return g[g.geometry.notna() & ~g.geometry.is_empty].reset_index(drop=True)
 
 
+# The Public Utility Commission of Texas's certified electric service areas (its unofficial GIS layers, 2023; the official boundaries are its
+# county maps): investor-owned, cooperative and municipal utilities, each with the ISO or RTO it is in. HIFLD draws most Texas utilities over whole
+# counties, so in a county two grids share (Harris and Montgomery: CenterPoint in ERCOT, Entergy Texas in MISO) its shares can't tell them apart.
+PUCT = "https://services6.arcgis.com/N6Lzvtb46cpxThhu/arcgis/rest/services"
+PUCT_LAYERS = {"IOU": (300, "Investor Owned"), "COOP_DIST": (310, "Cooperative"), "MUNI": (320, "Municipal")}
+PUCT_ISO = {"ERCOT": "ERCO", "SPP": "SWPP", "MISO": "MISO"}     # WECC is an interconnection, not a balancing authority: El Paso Electric's is EIA's
+# PUCT's names that share no word with the utility's EIA name
+PUCT_ALIASES = {"CPS Energy": "City of San Antonio", "CoServ Electric Cooperative, Inc.": "Denton County Electric Coop",
+                "BTU Rural Electric Division": "City of Bryan"}
+_NAME_WORDS = {"inc", "llc", "the", "of", "company", "co", "corp", "corporation", "association", "assn", "and", "system", "systems", "dept",
+               "department", "electric", "elec", "cooperative", "coop", "power", "light", "lt", "utilities", "utility", "energy", "municipal",
+               "city", "town", "tx", "texas", "public", "works", "service", "services", "board", "commission", "water", "membership", "rural"}
+
+
+def _name_key(s):
+    """The words that tell utilities apart: lower case, without words every utility's name has ("Electric", "Coop", "City of")."""
+    s = re.sub(r"\(.*?\)", " ", (s or "").lower()).replace("&", " and ")
+    return {t for t in re.findall(r"[a-z0-9]+", s) if t not in _NAME_WORDS}
+
+
+def puct_territories():
+    """PUCT's certified service areas as a GeoDataFrame (WGS84): name, type, iso (PUCT's ISO/RTO field, e.g. "ERCOT" or "ERCOT,SPP"), ccn,
+    geometry. Cached under <cache>/energy/tx_puct_<layer>.json."""
+    out = []
+    for layer, (lid, kind) in PUCT_LAYERS.items():
+        path = os.path.join(RAW, f"tx_puct_{layer.lower()}.json")
+        if not os.path.exists(path):
+            d = _get(f"{PUCT}/{layer}/FeatureServer/{lid}/query", {"where": "1=1", "outFields": "COMPANY_NAME,INDEPENDENT_SYSTEM_OPERATOR_REGIONAL_TRANSMISSION_ORGANIZATION,CCN_NO",
+                                                                   "returnGeometry": "true", "outSR": 4326, "maxAllowableOffset": 0.001, "geometryPrecision": 5,
+                                                                   "resultRecordCount": 2000, "f": "json"}, post=True)
+            feats = [{"a": f["attributes"], "rings": f["geometry"]["rings"]} for f in d.get("features", []) if f.get("geometry")]
+            if not feats:
+                raise RuntimeError(f"PUCT's {layer} layer returned no service areas")
+            os.makedirs(RAW, exist_ok=True)
+            json.dump(feats, open(path, "w", encoding="utf-8"))
+        from waterledger_data.census import _polygon
+        for f in json.load(open(path, encoding="utf-8")):
+            a = f["a"]
+            out.append({"name": a["COMPANY_NAME"].strip(), "type": kind, "iso": a.get("INDEPENDENT_SYSTEM_OPERATOR_REGIONAL_TRANSMISSION_ORGANIZATION") or "",
+                        "ccn": a.get("CCN_NO"), "geometry": _polygon(f["rings"])})
+    g = gpd.GeoDataFrame(out, geometry="geometry", crs=4326)
+    return g[g.geometry.notna() & ~g.geometry.is_empty].reset_index(drop=True)
+
+
+def puct_ba(iso, eia_rto=None, hifld=None):
+    """A PUCT service area's balancing authority (puct_utilities): PUCT's ISO field (`iso`, "ERCOT" or "ERCOT,SPP") where it names one of ERCOT,
+    SPP and MISO, unless the utility's EIA-861 report names another RTO (`eia_rto`); where it names none or several, HIFLD's control area
+    (`hifld`), else EIA-861's."""
+    isos = [x.strip().upper() for x in (iso or "").split(",") if x.strip()]
+    puct = PUCT_ISO.get(isos[0]) if len(isos) == 1 else None
+    if puct:
+        return puct if eia_rto in (None, puct) else eia_rto
+    return hifld or eia_rto
+
+
+def puct_utilities(hifld):
+    """PUCT's service areas joined to EIA: each area's EIA utility number, the HIFLD territory (`hifld`, territories("TX", ...)) whose name shares a
+    word with it and overlaps it most (Southwestern Electric Power and Southwestern Public Service share a word, not ground; with no overlap, the
+    nearest), and its balancing authority. That is PUCT's ISO where it names one of ERCOT, SPP and MISO and the utility's own EIA-861 report names
+    no other RTO (EIA-861 has Jasper-Newton's and Southwest Arkansas's cooperatives in MISO, PUCT in ERCOT and SPP), and the RTO EIA-861 names
+    where it differs. HIFLD's control areas are older (they still have Lubbock in SPP, which moved into ERCOT in 2021-2023), so they decide only
+    where PUCT names no one grid: El Paso Electric (WECC) and the cooperatives PUCT lists in two or three, where the base's rule stands (HIFLD's
+    control area, else EIA-861's RTO, which can't name WECC) [A]. GeoDataFrame in ALBERS: eia_id, name, type, balancing_authority, iso, geometry."""
+    t = puct_territories().to_crs(ALBERS)
+    t["geometry"] = shapely.make_valid(t.geometry.values)
+    h = hifld.to_crs(ALBERS)
+    h["geometry"] = shapely.make_valid(h.geometry.values)
+    keys = [_name_key(n) for n in h.name]
+    from waterledger_data.power import utility_rtos
+    rto = utility_rtos()
+    ids, bas = [], []
+    for r in t.itertuples():
+        k = _name_key(PUCT_ALIASES.get(r.name, r.name))
+        cand = [i for i, hk in enumerate(keys) if k & hk]
+        best = max(cand, key=lambda i: (shapely.area(shapely.intersection(r.geometry, h.geometry.iloc[i])), len(k & keys[i]),
+                                        -shapely.distance(r.geometry, h.geometry.iloc[i])), default=None)
+        eid = None if best is None or h.eia_id.iloc[best] != h.eia_id.iloc[best] else int(h.eia_id.iloc[best])
+        hifld = h.balancing_authority.iloc[best] if best is not None else None
+        bas.append(puct_ba(r.iso, rto.get(eid), hifld if isinstance(hifld, str) else None))
+        ids.append(eid)
+    t["eia_id"], t["balancing_authority"] = ids, bas
+    return t
+
+
 def in_order(utilities):
     """A place's utilities, the largest share first; a tie goes to the lower EIA id, then the name, so a snapshot's checksum changes only when its data does. Shares tie often (1.0 where territories overlap)."""
     return sorted(utilities, key=lambda u: (-(u.get("share") or 0), u.get("eia_id") is None, u.get("eia_id") or 0, u.get("name") or ""))

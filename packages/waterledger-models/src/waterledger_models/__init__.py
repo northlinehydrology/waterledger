@@ -8,6 +8,7 @@
     daily                daily totals and their statistics, shared by every water user
     runs                 the Monte Carlo at one location, shared by every water user: draws, loads, daily statistics, grid water, names
     gas                  new gas plants (combined cycle, turbines, engines, fuel cells): output, fuel and water hour by hour (design 0014)
+    diesel               emergency diesel generators and fire pumps: fuel and emissions in the hours they're run (design 0029)
     supply               power supply scenarios: new PV and wind generation, their land and runoff, and what serves a user's load (0014)
     thermal              a thermal power plant as a water user, its generation set from outside: energy and water balances tied each step (design 0026)
     grid                 water at the power plants supplying any user's electricity, hourly, at grid level (design 0008)
@@ -20,9 +21,9 @@ MODEL_VERSION is Water Ledger's model version (the numbers); __version__ is the 
 They change independently. Every published estimate names the model version that produced it. One model version covers every
 water user type; MODELS says which types a version changes and whether the states' snapshots are rebuilt for it.
 """
-from waterledger_models import battery, datacenter, gas, grid, hydrology, quantile_mapping, runoff, runs, supply, thermal, weather
+from waterledger_models import battery, datacenter, diesel, gas, grid, hydrology, quantile_mapping, runoff, runs, supply, thermal, weather
 
-__all__ = ["battery", "datacenter", "gas", "grid", "hydrology", "quantile_mapping", "runoff", "runs", "supply", "thermal", "weather", "MODEL_VERSION", "MODELS", "snapshot_model"]
+__all__ = ["battery", "datacenter", "diesel", "gas", "grid", "hydrology", "quantile_mapping", "runoff", "runs", "supply", "thermal", "weather", "MODEL_VERSION", "MODELS", "snapshot_model"]
 MODEL_VERSION = "1.18"
 
 # Each model version from 1.12 names the water user types whose numbers it changes and the model version of the snapshots it reads.
@@ -44,4 +45,4 @@ def snapshot_model(version=MODEL_VERSION):
     return MODELS.get(version, {}).get("snapshots", version)
 
 
-__version__ = "3.31.0"
+__version__ = "3.35.0"

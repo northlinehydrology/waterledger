@@ -115,6 +115,9 @@ Loudoun County 2.43; Austin 2.66.
 
 - Utility territories:
   - Michigan: MPSC.
+  - Texas (from 3.35.0): PUCT's certified service areas (investor-owned, cooperative, municipal; 2023), ranked by share of
+    the place, each on PUCT's grid (ERCOT, SPP, MISO) unless EIA-861 names another RTO; HIFLD's control area where PUCT names
+    none or several (El Paso Electric). HIFLD had Entergy Texas (MISO) over 97% of Houston, which CenterPoint (ERCOT) serves.
   - National tier: the HIFLD Electric Retail Service Territories layer (Oak Ridge National Laboratory). HIFLD Open shut
     down on Aug 26, 2025; the live copy used is PNNL's
     (eedgis.pnnl.gov, Hosted/Electric_Service_Territories).
@@ -130,7 +133,9 @@ Loudoun County 2.43; Austin 2.66.
 - Order of a place's utilities: by EIA customers in the state. Area shares are kept but shown as "may serve": HIFLD draws
   many small utilities as whole counties, so Westerville's municipal utility "covers" 99% of Columbus. Ranking by
   customers gives AEP Ohio for Columbus, Dominion (Virginia Electric & Power) for Loudoun County and Austin Energy for
-  Austin. Michigan uses MPSC territories, which are drawn to actual boundaries, and keeps its shares.
+  Austin. Michigan uses MPSC territories, which are drawn to actual boundaries, and keeps its shares; Texas, from 3.35.0, PUCT's.
+- A place's grid (from 3.35.0): its first utility's, unless that utility covers under a tenth of the place and the utilities
+  with sales covering at least half of it are all on one other grid (Elkhart, Indiana: Indiana Michigan Power's PJM, not NIPSCO's MISO).
 - Every place in Ohio and Texas, and 315 of 322 in Virginia, has at least one territory.
 
 ## Trackers (Oct 29, 2026)

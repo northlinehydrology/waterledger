@@ -293,7 +293,7 @@ Every state is built the same way, from national datasets ([design 0002](docs/de
 layers of its own that add to the base or replace it where they measure better ([design 0011](docs/design/0011-michigan-on-the-base.md);
 `waterledger_data.layers`). Michigan's are the first: EGLE's reported water use and golf courses, domestic wells (Wellogic), trout
 streams (DNR), EGLE's listed waters placed in their own watersheds, MPSC's utility territories and its road-salt regions; Ohio's,
-Texas's and Virginia's county water use is theirs too. State rules are not part of a snapshot: a state whose rules have been read
+Texas's and Virginia's county water use is theirs too, and Texas's utilities are PUCT's certified service areas (HIFLD draws most Texas utilities over whole counties). State rules are not part of a snapshot: a state whose rules have been read
 against their primary sources carries a rules file in the package (`waterledger/rules/`; every state on waterledger.org: Michigan, Ohio, Georgia, Virginia, Texas, Wisconsin, Indiana, Minnesota, Pennsylvania, Illinois, New York and Arizona), which
 `est.levels` reads for its legal lines; a state without one has no lines and says so. Where a rule applies only inside an area that doesn't follow county lines (Arizona's Active Management Areas, Virginia's groundwater management areas, Texas's groundwater districts, Pennsylvania's Southeastern Ground Water Protected Area), `rules/<st>_areas.json` (built by `tools/rule_areas.py` from the official boundaries) says which places are inside, and a place that straddles an area's edge gets both rules (`wl.rules.place_areas(st, geoid)`); any other state can be built locally with `waterledger build-state ST`.
 Adding a state from start to publication, step by step with what each step writes and how to tell it's done, is in
@@ -363,6 +363,11 @@ its stacks emit (design 0029: CO2, methane, NOx, CO, VOC, particulate matter, SO
 so an on-site plant's air comes with its water in the same run. It also reports its gas's upstream: methane lost producing
 and carrying the gas, and the water used to produce it, by supply basin (`waterledger_models.gas.upstream`: MethaneAIR's basin loss
 rates, transmission from Alvarez et al. 2018, fracturing water per GJ by play), so on-site gas is never counted from the fence in.
+`waterledger_models.diesel.bmi.EmergencyDieselBmi` is a campus's emergency generators and diesel fire pump (`units`, `unit_kw`,
+`fire_pump_kw`), run in the hours a coupler sets (`power_plant__electric_power_demand`, `fire_pump__shaft_power_demand`): tests and
+load sheds, never dispatch. It reports the same air outputs as the gas plant, from the federal standards the engines are certified to
+(40 CFR 60 Subpart IIII: Tier 2 above 560 kW, Table 4 for fire pumps) and AP-42's diesel factors, or a permit's own, with the fire
+pump's part apart for its own stack. Its water is zero (radiator-cooled engines) and its carbon and energy close every step.
 
 `waterledger_models.ponds.bmi.CoolingPondBmi` is a cooling pond that keeps state (design 0024): a plant's heat (`heat_mw`,
 a data center's `it_capacity_mw`, or set each step) into a pond whose volume, temperature and dissolved mass carry from one
