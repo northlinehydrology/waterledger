@@ -1,6 +1,6 @@
-# 0023: On-site gas as a choice of plant and cooling, its shortfall, and its air emissions
+# 0031: On-site gas as a choice of plant and cooling, its shortfall, and its air emissions
 
-Status: **proposed Nov 20, 2026; nothing built.** Andrew (Nov 20, after seeing a 1,500 MW off-grid gas campus estimated at about
+Status: **proposed Nov 20, 2026; nothing built. Renumbered from 0023 on Dec 20, 2026 (0023 is `0023-served-by.md` on main). Proposal 3 (air) is superseded by 0029's decided tier 1, as Andrew agreed in 0030 (decision 1); proposals 1 and 2 stand, and 0030 Parts C and D extend the same gas plant (wastewater reuse, a bridge phase).** Andrew (Nov 20, after seeing a 1,500 MW off-grid gas campus estimated at about
 the campus's own water): make the plant a choice ("engines" or "combined cycle"), with cooling options "in the same vein" as the
 campus's; show the power shortfall to expect when the plant is too big for its units; and show something about air emissions,
 "so fuel [cells] don't look like a magic solution, even if they are operationally better." Builds on 0014 (supply scenarios),
@@ -88,7 +88,9 @@ with the hours both ways. [Decision 3]
 
 **Balance.** Unchanged from 0014: load = served + residual to the grid + unserved, every hour; tested as now.
 
-## Proposal 3: air emissions, from the limits a plant would be permitted to
+## Proposal 3: air emissions, from the limits a plant would be permitted to (superseded)
+
+**Superseded Dec 20, 2026 by 0029's tier 1 as built:** AP-42 factors by technology and control, with the NSPS limits as context beside the number, not as the number (0029 decision 1). The text below is kept as it was proposed.
 
 The aim is one honest line per plant, not an air quality model. Each run already has the plant's fuel (MMBtu); emissions are
 fuel times a rate.
@@ -142,6 +144,5 @@ the same emissions output.
    cycle in the detailed one (proposed: all four).
 3. The "too big" share for one unit (proposed 10%) and whether the page offers k = 2 as a button or a note (proposed: a note
    with both figures).
-4. Air emissions by permit limits (a, proposed) or AP-42 factors with controls (b); and whether the major-source line is a
-   card level or context only (proposed: context only).
+4. ~~Air emissions by permit limits or AP-42 factors with controls~~: settled by 0029 (AP-42 by control, standards as context).
 5. Whether turbines (simple cycle) join the choices at all, or engines and combined cycle are enough for a first release.
