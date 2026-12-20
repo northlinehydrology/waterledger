@@ -108,3 +108,16 @@ def test_supplied_water_and_grid_go_through_the_runners_own_statistics(flat_grid
         assert r["supply_s_gas_consumed_avg"][q] == pytest.approx(r["power_mw_avg"][q] * 200.0 * 24 / 1e6, rel=1e-9)
         assert r["supply_s_grid_MISO_consumed_avg"][q] == pytest.approx(0.5 * r["grid_MISO_consumed_avg"][q], rel=1e-12)
     assert {"supply_s_gas_consumed_max_month", "supply_s_gas_consumed_peak_1in10", "supply_s_share"} <= set(r)
+
+
+def test_joint_parts_close_at_every_percentile():
+    """runs.joint_percentiles: parts taken at the draws of the total's percentiles add up to the total's own np.quantile, though the parts'
+    own percentiles need not."""
+    rng = np.random.default_rng(3)
+    a, b = rng.uniform(0, 1, 11), rng.uniform(0, 1, 11) ** 3
+    total = a + b
+    j = runs.joint_percentiles(total, {"a": a, "b": b, "total": total})
+    for name, q in runs.QUANTILES:
+        assert j["total"][name] == pytest.approx(float(np.quantile(total, q)), rel=1e-12)
+        assert j["a"][name] + j["b"][name] == pytest.approx(j["total"][name], rel=1e-12)
+    assert any(abs(np.quantile(a, q) + np.quantile(b, q) - np.quantile(total, q)) > 1e-3 for _, q in runs.QUANTILES)
