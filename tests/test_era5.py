@@ -344,3 +344,25 @@ def test_open_copy_cells_and_one_run(cache):
     times, t, rh = era5.hourly("41.50_-82.00")
     res = cooling.run_location(times, t, rh, n=5, seed=7, mw=100.0)
     assert res["towers"]["withdrawn_avg"]["p50"] > 0
+
+
+def test_a_cell_run_for_a_neighbor_runs_again_with_both_states_bas(cache, monkeypatch):
+    """A cell on a state line is one run file for both states. Run first for one state (PJM), it lacked the other's BA (NYIS), so the
+    other state's places there had no hourly grid water (130 places in MI, WI, IN, IL and NY, model 1.18). The second state's run now
+    runs it again with both BAs; a cell that has them all is left alone."""
+    monkeypatch.setattr(E, "anchors", lambda cells, store=None: [])
+    monkeypatch.setattr(E, "grid_factors", lambda cid, times, temps, bas: {b: {"consumed": np.zeros(len(times))} for b in bas})
+    calls, fetch = [], lambda ids: [_synthetic(c) for c in ids]
+
+    def run(times, temps, rhs, n, seed, mw, grid=None):
+        calls.append(sorted(grid or {}))
+        return {"towers": {"withdrawn_avg": {"p50": float(np.mean(temps))}}}
+
+    pa = {c: {**v, "bas": ["PJM"]} for c, v in CELLS.items()}
+    E.run_part("PA", 1, 1, workers=1, draws=5, cells=pa, run=run, fetch=fetch)
+    ny = {c: {**v, "bas": ["NYIS"] if c == "41.50_-82.00" else ["PJM"]} for c, v in CELLS.items()}
+    out = E.run_part("NY", 1, 1, workers=1, draws=5, cells=ny, run=run, fetch=fetch)
+    assert calls == [["PJM"], ["PJM"], ["NYIS", "PJM"]]
+    assert json.load(open(out["41.50_-82.00"], encoding="utf-8"))["grid"]["bas"] == ["NYIS", "PJM"]
+    E.run_part("PA", 1, 1, workers=1, draws=5, cells=pa, run=run, fetch=fetch)
+    assert len(calls) == 3

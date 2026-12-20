@@ -372,6 +372,23 @@ def _grid_kw(cid, cells, times, temps):
     return {"grid": grid_factors(cid, times, temps, bas)} if bas else {}
 
 
+def _short_of_bas(ids, cells):
+    """The done cells whose run fit grid water for fewer balancing authorities than `cells` asks: a cell on a state line, run first for the
+    neighbor (Pennsylvania's PJM at Binghamton's cell, where New York's places take NYIS). Each gets its run's BAs and these together, so
+    the rerun serves both states; a cell's own numbers don't change, its draws and weather being the same."""
+    out = []
+    for c in ids:
+        want = set(cells[c].get("bas") or [])
+        path = result_path(c)
+        if not want or not os.path.exists(path):
+            continue
+        have = set((json.load(open(path, encoding="utf-8")).get("grid") or {}).get("bas") or [])
+        if not want <= have:
+            cells[c]["bas"] = sorted(want | have)
+            out.append(c)
+    return out
+
+
 def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run=None, fetch=None):
     """Run part k of n of a state's cells, every cooling plant (cooling.run_plants); return {cell: result path}. `run` and `fetch` stand in for cooling.run_plants and
     era5.fetch in tests; `cells` for state_cells(state).
@@ -395,7 +412,11 @@ def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run
     if store:
         res, raw = pull(store, ids)
         _say(f"from R2: {res} results, {raw} raw series already there")
-    todo = [c for c in ids if not os.path.exists(result_path(c))]
+    short = _short_of_bas(ids, cells)
+    if short:
+        _say(f"{len(short)} done cells lack a balancing authority this state's places need (a neighbor's run); running them again with both: "
+             + ", ".join(short[:5]) + ("..." if len(short) > 5 else ""))
+    todo = [c for c in ids if c in short or not os.path.exists(result_path(c))]
     missing = [c for c in todo if not era5.raw_path(c)]
     if missing:
         _say(f"fetching {len(missing)} cells from the open copy")
