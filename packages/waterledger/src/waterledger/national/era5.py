@@ -21,7 +21,7 @@ import numpy as np
 from waterledger_data import era5
 from waterledger_data.config import CACHE
 
-RUN_MODEL = "1.17"          # the cooling model on ERA5 cell weather, corrected toward stations near the shore and, from 1.9, inland; from 1.10 each cooling plant; from 1.11 the grid's water hour by hour; from 1.16 air-cooled chillers that respond to the air and the operator's switch setting; from 1.17 water-cooled chillers on 90.1's curve, the outside air design and the grid's screened hours: what these runs are for; waterledger_models.snapshot_model(), held by a test (model 1.12 skips the snapshots)
+RUN_MODEL = "1.18"          # the cooling model on ERA5 cell weather, corrected toward stations near the shore and, from 1.9, inland; from 1.10 each cooling plant; from 1.11 the grid's water hour by hour; from 1.16 air-cooled chillers that respond to the air and the operator's switch setting; from 1.17 water-cooled chillers on 90.1's curve, the outside air design and the grid's screened hours; from 1.18 the grid's plant water on the thermal plant's balance (design 0026): what these runs are for; waterledger_models.snapshot_model(), held by a test (model 1.12 skips the snapshots)
 SEED, MW = 7, 100.0
 
 
@@ -77,7 +77,8 @@ def state_cells(state, date=None, places=None):
 
 def cell_bas(state, cells, date=None):
     """{cell: sorted balancing authorities} serving the cell's places (design 0008): every utility's EIA-930 code on the place in the state's
-    snapshot (energy.json's by_place), so the estimate finds whichever utility comes first. A new state, with no snapshot yet, takes them
+    snapshot (energy.json's by_place) and in its own utility layer (layers.json; PUCT's in Texas), so the estimate finds whichever utility
+    comes first. A new state, with no snapshot yet, takes them
     from its local build through the same call the snapshot makes. Michigan's are MISO and PJM, by its own rule
     (states.mi.provider.balancing_authority), so its cells take both. A place no territory covers takes the nearest served place's (provider.nearest_served). A cell with none takes none, and its
     estimate has no hourly grid water."""
@@ -86,12 +87,18 @@ def cell_bas(state, cells, date=None):
         return {c: ["MISO", "PJM"] for c in cells}
     from waterledger.national.data import fetch_snapshot
     try:
-        by_place = json.load(open(os.path.join(fetch_snapshot(state, date), "energy.json"), encoding="utf-8"))["by_place"]
+        folder = fetch_snapshot(state, date)
+        by_place = json.load(open(os.path.join(folder, "energy.json"), encoding="utf-8"))["by_place"]
+        lp = os.path.join(folder, "layers.json")
+        own = (json.load(open(lp, encoding="utf-8")) if os.path.exists(lp) else {}).get("utilities") or {}
     except Exception as e:                                  # noqa: BLE001  a new state: its local build, as its snapshot will carry it
         from waterledger_data import energy
         from waterledger.national.data import LiveData
         _say(f"{state}: no snapshot energy data ({type(e).__name__}); using the utilities of its local build")
-        by_place = energy.utilities_by_place(state, LiveData(state).places())
+        live = LiveData(state)
+        by_place, own = energy.utilities_by_place(state, live.places()), live.layer("utilities") or {}
+    for g, us in own.items():                               # the state's own utility layer (Texas's PUCT areas), which the estimate takes first
+        by_place[g] = list(us) + list(by_place.get(g) or [])
     def utilities(geoid):
         if by_place.get(geoid):
             return by_place[geoid]
@@ -109,7 +116,7 @@ def grid_factors(cid, times, temps, bas):
     """{BA: {"consumed", "withdrawn", "marginal_consumed", "marginal_withdrawn"}} gal/MWh at the BA's power plants for each run hour (design
     0008, part 1, step 5). Each BA's GridTable is fit on its EIA-930 hours (2019 on) paired with the cell's own corrected temperature in the
     same UTC hours, then applied to all the run's hours, so the 30 weather years meet the grid's mix by month, hour and temperature. The run's
-    times are local standard time at the cell's longitude (era5.local); the table's hours are UTC. A BA with no EIA-930 file or plant
+    times are local solar time at the cell's longitude (era5.local); the table's hours are UTC. A BA with no EIA-930 file or plant
     water table, or under a year of hours in common, is left out. A month-hour-bin the fit left empty takes the BA's mean for that kind.
     Hours EIA-930 screening leaves out (grid930.intensity: spikes, dropouts, gaps) are in neither the averages nor the hour pairs of the
     marginal slope, and every factor is checked against the BA's fuel factors (model 1.17)."""
@@ -117,7 +124,7 @@ def grid_factors(cid, times, temps, bas):
 
 
 def grid_factors_at(lon, times, temps, bas):
-    """grid_factors for a run at a point rather than a cell, its times in local standard time at `lon` by the rule hourly_weather uses (round(lon / 15)
+    """grid_factors for a run at a point rather than a cell, its times in local solar time at `lon` by the rule hourly_weather uses (round(lon / 15)
     hours from UTC): a facility run at its place (design 0010)."""
     return grid_factors_offset(times, temps, bas, round(lon / 15))
 
@@ -289,7 +296,7 @@ def _record(cid, cells, times, temps, note, res, draws):
     meta = json.load(open(raw[:-4] + ".json", encoding="utf-8"))
     c = cells[cid]["cell"]
     return {"cell": cid, "lat": c["lat"], "lon": c["lon"], "land": c["land"], "elev_m": era5.elevation(cid), "model_version": RUN_MODEL,
-            "draws": draws, "seed": SEED, "mw": MW, "period": f"{era5.FIRST}-{era5.LAST}", "hours": len(times), "time": "local standard",
+            "draws": draws, "seed": SEED, "mw": MW, "period": f"{era5.FIRST}-{era5.LAST}", "hours": len(times), "time": "local solar",
             "design_dry_bulb_c": design_dry_bulb(temps), "correction": note, "grid": {"bas": cells[cid].get("bas", []), "design": "0008",
             "years": "EIA-930 2019 on, with the cell's weather", "note": "each BA's own generation; imports not counted"},
             "weather": {"source": meta["request"]["source"], "fetched": meta["fetched"], "sha256": meta["sha256"], "attribution": era5.ATTRIBUTION,

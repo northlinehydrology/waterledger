@@ -1,0 +1,12 @@
+settings,acre_feet_per_acre_median,over_gcsaa
+defaults,1.851,2.403
+kc 0.85 (FAO-56's managed deficit),1.549,2.012
+efficiency 1.0,1.388,1.803
+ratio 0.5,1.591,2.067
+trigger 1.5,1.527,1.983
+root depth 0.5 m,1.664,2.161
+TAW 120 mm,1.222,1.586
+season May 1 to Sep 30,1.634,2.123
+"TAW 120 mm, kc 0.85",1.087,1.412
+"TAW 120 mm, ratio 0.5",1.0,1.298
+"TAW 120 mm, kc 0.85, ratio 0.5, efficiency 0.85",0.673,0.874

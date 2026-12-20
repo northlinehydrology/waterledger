@@ -22,7 +22,7 @@ station, and with what is published now?
   1995-2024 under one ID, at least 85% of hours with temperature and dew point, the same screens and gap filling:
   `waterledger_data.climate.isd_hourly`).
 - **ERA5.** The cell nearest the place (latitude and longitude rounded to 0.25 degree), hourly 2 m temperature and dew point,
-  1995-2024, from Open-Meteo's open-data copy of Copernicus ERA5 on AWS (stored in 0.05 C steps), moved to local standard time
+  1995-2024, from Open-Meteo's open-data copy of Copernicus ERA5 on AWS (stored in 0.05 C steps), moved to local solar time
   by longitude, with relative humidity from the stations' Magnus form. The cell's land share is ERA5's land-sea mask.
 - **Runs.** `cooling.run_location`, model 1.7: 400 Latin hypercube draws, seed 7, per 100 MW, every design. Results are the
   p50 of cooling withdrawal (makeup water) without staff water: the average day and the 1-in-10-year peak day.
@@ -242,7 +242,7 @@ would address those; neither is decided.
 - ERA5 here is Open-Meteo's copy, in 0.05 C steps; the build's source (CDS) gives the same field unrounded. The steps are below
   the screens' and the stations' own resolution (0.1 C) and were not tested for effect.
 - The p50 of one 400-draw Latin hypercube with a fixed seed; differences between weather records are single comparisons.
-- Times are local standard time from longitude, for stations and ERA5 alike.
+- Times are local solar time from longitude, for stations and ERA5 alike.
 
 ## Data
 

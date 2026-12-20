@@ -13,17 +13,19 @@ from public EIA data, and splits the gap between their published 2022 value and 
   S    Siddik et al. published value (WCI_NH, WWI_NH)                        S   - F   = residual
 
 Inputs in $WL_POWER_WORK: detail_all.pkl (2024 cooling detail, states.py), dl2022/ and dl2024/ with the EIA cooling detail, EIA-923
-(x923/) and EIA-930 six-month BALANCE and INTERCHANGE files; $WL_SIDDIK_CSV, HydroShare v1.1 hourly data for 2022.
+(x923/) and EIA-930 six-month BALANCE and INTERCHANGE files; Siddik et al.'s HydroShare v1.1 hourly data for 2022, the methods
+inputs' public set's siddik2024/water_impact_consumption_2022_v1.1.csv (waterledger_data.methods).
 Output: recon_ba_2022_2024.csv beside this script. Run: WL_POWER_WORK=... python reconcile.py
 """
 import glob, os
 import numpy as np
 import pandas as pd
 import states as S
+from waterledger_data import methods
 
 H = os.path.dirname(os.path.abspath(__file__))
 D = os.environ.get('WL_POWER_WORK', os.path.join(H, 'work'))
-SID = os.environ.get('WL_SIDDIK_CSV', '/Users/andrew/northline/engine/data/raw/lit/water_impact_consumption_2022_v1.1.csv')
+SID = 'siddik2024/water_impact_consumption_2022_v1.1.csv'      # in the methods inputs' public set
 L = 3.78541 / 1000                 # (million gal x 1e6 / MWh) x L = L/kWh
 FUELS = ['coal', 'gas', 'nuclear', 'oil', 'hydro', 'solar', 'wind', 'other']
 THERMAL = ['coal', 'gas', 'nuclear', 'oil', 'other']
@@ -97,6 +99,7 @@ def plants(y):
     p = p[(p.wd > 0) | (p.cons > 0) | (p.gen_basis > 0)].copy()
     p['wd_gpm'] = np.where(p.gen_basis > 0, p.wd * 1e6 / p.gen_basis, np.nan)
     p['c_gpm'] = np.where(p.gen_basis > 0, p.cons * 1e6 / p.gen_basis, np.nan)
+    p['heat_rate'] = p['Plant Code'].map(S.plant_heat_rates(g))      # the year's own (states.py's heat flag)
     fl, ca, wa = [], [], []
     for r in p.itertuples():
         f = []
@@ -114,6 +117,9 @@ def plants(y):
             f.append('withdrawal>25000')
         if g_ == 0 and (r.wd > 0 or r.cons > 0):
             f.append('water, no generation')
+        h = S.heat_flag(r.tech, r.cool, r.c_gpm, r.heat_rate)
+        if h and not any(x.startswith('cons>') for x in f):
+            f.append(h)
         fl.append('; '.join(f))
         c = mc * g_ / 1e6 if any(x.startswith(('cons>', 'zero cons')) for x in f) else r.cons
         w = mw_ * g_ / 1e6 if any(x.startswith('withdrawal>') for x in f) else r.wd
@@ -242,7 +248,7 @@ def plant_based(p, g):
 
 def siddik():
     def build():
-        df = pd.read_csv(SID, index_col=0)
+        df = pd.read_csv(methods.path(SID), index_col=0)
         rows = []
         for ba, q in df.groupby('balancing_authority'):
             w = q.elec_cons.fillna(0)

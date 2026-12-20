@@ -26,8 +26,8 @@ def test_information_and_variables(tmp_path):
     m = CoolingWaterBmi()
     m.initialize(write_config(tmp_path, design="towers", it_capacity_mw=100))
     assert m.get_component_name()
-    assert m.get_input_item_count() == len(m.get_input_var_names()) == len(INPUTS) == 9
-    assert m.get_output_item_count() == len(m.get_output_var_names()) == len(OUTPUTS) == 20
+    assert m.get_input_item_count() == len(m.get_input_var_names()) == len(INPUTS) == 10
+    assert m.get_output_item_count() == len(m.get_output_var_names()) == len(OUTPUTS) == 25
     for name in list(INPUTS) + list(OUTPUTS):
         assert m.get_var_grid(name) == 0
         assert m.get_var_type(name) == "float64"
@@ -364,3 +364,193 @@ def test_water_user_names_carry_the_same_values():
     o = _hour(_model("hybrid"), 30.0)
     for alias, name in B.ALIASES.items():
         assert o[alias] == o[name]
+
+
+@pytest.mark.parametrize("design", ["towers", "hybrid", "assist", "dry", "outside_air"])
+def test_the_campus_heat_closes_and_ties(design):
+    """Design 0026 (Andrew, Dec 3): electricity in = latent + sensible heat to water + heat to air, every hour, where heat to air carries the
+    heat rejection fans' heat and less the outside air's (either sign); latent heat is the evaporation at L(T) of the water where it
+    evaporates, freezing hours included; the water outputs are the model's, unchanged by the accounting."""
+    from waterledger_models import heat_rejection as hr
+    from waterledger_models.datacenter import physics as ph
+    m = CoolingWaterBmi()
+    m.initialize({"design": design, "it_capacity_mw": 100, "parameters": {"design_db": 33.0}})
+    p = m._params
+    seen = set()
+    for t, rh_, limit in ((-15, 70, np.inf), (-2, 90, np.inf), (10, 50, np.inf), (22, 60, np.inf), (35, 30, np.inf), (38, 20, 0.05), (30, 80, 0.02)):
+        m.set_value(TEMP, np.array([float(t)]))
+        m.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", np.array([float(rh_)]))
+        m.set_value("water_user_water__withdrawal_volume_flux_limit", np.array([limit]))
+        m.update()
+        o = {k: m.get_value(k, np.empty(1))[0] for k in m.get_output_var_names()}
+        elec = o["data_center__electric_power"]
+        parts = o["water_user__latent_heat_to_water_power"] + o["water_user__sensible_heat_to_water_power"] + o["water_user__heat_to_air_power"]
+        assert elec == pytest.approx(parts, rel=1e-12)
+        if design != "outside_air":
+            assert o["data_center__fan_heat_power"] > 0
+        seen.add(np.sign(o["data_center__outside_air_heat_power"]))
+        # latent heat ties to the cooling's evaporation at L(T) of its water (staff water evaporates nowhere near the tower)
+        twb = o["atmosphere_bottom_air__wet_bulb_temperature"]
+        lim = ph.hourly_limited(np.array([float(t)]), np.array([twb]), design, p, np.inf if limit == np.inf else 1e9, np.array([float(rh_)]))
+        if limit == np.inf:
+            evap_m3s = lim["evap"][0] * 100 * 1000 * p["utilization"] / 3600 / ph.GAL_M3
+            assert o["water_user__latent_heat_to_water_power"] == pytest.approx(
+                evap_m3s * 1000 * hr.latent_heat(ph.evaporation_temperature(twb, design, p)) / 1e6, rel=1e-6, abs=1e-12)   # KG_GAL is 3.78541
+    if design != "outside_air":
+        assert seen >= {-1.0, 1.0}          # the outside air brings heat in on hot hours and takes it out on cold ones
+
+
+@pytest.mark.parametrize("design", ["dry", "towers", "hybrid", "assist", "outside_air"])
+def test_the_sensible_heat_is_the_whole_returns(design):
+    """Dec 14 (the Saline-Raisin study's linked run): sensible heat to water is the heat the return carries above the intake, blowdown,
+    condensate and staff water together, the tie a basin ledger closes on the return's flow and mixed temperature:
+    sensible = return x 1000 x 4186 x (return temperature - intake temperature). Until 3.31.0 it was the blowdown's alone, so a dry
+    campus reported none while its staff water and condensate warmed the reach, and its heat to air carried that heat a second time.
+    Electricity = latent + sensible + air still closes every hour, under a limit and in dry mode too."""
+    m = CoolingWaterBmi()
+    m.initialize({"design": design, "it_capacity_mw": 1383, "parameters": {"design_db": 33.0}})
+    seen = {"condensate": False, "staff": False, "below": False, "above": False}
+    for t_in in (4.0, 15.0, 26.0):                     # a winter well, the default, a summer river warmer than staff water's 20 C
+        m.set_value("water_user_intake_water__temperature", np.array([t_in]))
+        for t, rh_, limit, dry in ((-15, 70, np.inf, 0), (10, 50, np.inf, 0), (24, 95, np.inf, 0), (30, 85, np.inf, 0), (35, 30, np.inf, 0),
+                                   (38, 20, 0.05, 0), (30, 80, np.inf, 1)):
+            m.set_value(TEMP, np.array([float(t)]))
+            m.set_value(RH, np.array([float(rh_)]))
+            m.set_value(B.LIMIT, np.array([limit]))
+            m.set_value(B.DRY_MODE, np.array([float(dry)]))
+            m.update()
+            o = {k: m.get_value(k, np.empty(1))[0] for k in m.get_output_var_names()}
+            ret, t_ret = o["data_center_cooling_water__return_volume_flux"], o["water_user_return_water__temperature"]
+            of_return = ret * 1000.0 * 4186.0 * (t_ret - t_in) / 1e6     # MW, Basin Ledger's sensible_of_return
+            sensible = o["water_user__sensible_heat_to_water_power"]
+            assert sensible == pytest.approx(of_return, rel=1e-12, abs=1e-12 * o["data_center__electric_power"])
+            parts = sensible + o["water_user__latent_heat_to_water_power"] + o["water_user__heat_to_air_power"]
+            assert o["data_center__electric_power"] == pytest.approx(parts, rel=1e-12)
+            seen["condensate"] |= o["data_center_cooling_water__condensate_volume_flux"] > 0
+            seen["staff"] |= ret > o["data_center_cooling_water__condensate_volume_flux"]
+            seen["below" if sensible < 0 else "above"] = True
+    if design != "outside_air":                         # the outside air design has no dehumidifying coil (design 0022)
+        assert seen["condensate"]
+    assert seen["staff"] and seen["below"] and seen["above"]
+
+
+def test_a_dry_campus_returns_its_staff_waters_heat():
+    """A closed-loop campus has no blowdown: its sensible heat is its staff water's (at 20 C) and its condensate's (at the indoor dew point
+    limit), each above the intake, and the same heat leaves the air's term, so electricity doesn't move."""
+    m = CoolingWaterBmi()
+    m.initialize({"design": "dry", "it_capacity_mw": 100})
+    o = _hour(m, 10.0, rh=40.0)
+    sw, sc, sr = (x * 1e6 / 86400.0 / model.GAL_M3 for x in model.staff_water(m._params, 100))
+    assert o["data_center_cooling_water__condensate_volume_flux"] == 0
+    assert o["data_center_cooling_water__return_volume_flux"] == pytest.approx(sr, rel=1e-12)
+    assert o["water_user__sensible_heat_to_water_power"] == pytest.approx(sr * 1000 * 4186 * (model.STAFF_RETURN_C - model.INTAKE_C) / 1e6, rel=1e-12)
+    assert o["water_user__sensible_heat_to_water_power"] > 0
+    humid = _hour(m, 30.0, rh=85.0)
+    cond = humid["data_center_cooling_water__condensate_volume_flux"]
+    assert cond > 0
+    assert humid["water_user__sensible_heat_to_water_power"] == pytest.approx(
+        1000 * 4186 * (sr * (model.STAFF_RETURN_C - model.INTAKE_C) + cond * (model.CONDENSATE_C - model.INTAKE_C)) / 1e6, rel=1e-12)
+
+
+def test_the_heat_accounting_moves_no_water():
+    """The new outputs are accounting: the water and the electricity are hourly_limited's, exactly as before."""
+    from waterledger_models.datacenter import physics as ph
+    p = {**ph.with_plant(ph.central_parameters()), "design_db": 33.0}
+    tdb = np.linspace(-20, 40, 61)
+    rh_ = np.full_like(tdb, 55.0)
+    twb = ph.wet_bulb(tdb, rh_)
+    for design in ph.DESIGNS:
+        power, heat = ph.hourly_heat_power(tdb, twb, design, p, rh_)
+        w, c, r = ph.hourly_rates(tdb, twb, design, p, rh_)
+        o = ph.hourly_limited(tdb, twb, design, p, np.inf, rh_)
+        assert np.array_equal(o["power"], power) and np.array_equal(o["heat"], heat)
+        assert np.array_equal(o["withdrawn"], w) and np.array_equal(o["consumed"], c) and np.array_equal(o["returned"], r)
+        assert np.allclose(o["power"] + o["outside_air"], o["removed"] + o["fans"], rtol=0, atol=1e-12)
+
+
+# ---------- returns by destination (Dec 14; Basin Ledger's design 0028, B1) ----------
+EVERY_KIND = {"blowdown": "sewer", "condensate": "stream", "staff": "sewer"}
+HOURS = ((-10, 70, np.inf, 0), (12, 50, np.inf, 0), (25, 70, np.inf, 0), (30, 90, np.inf, 0), (36, 30, np.inf, 0), (38, 20, 0.05, 0), (28, 80, np.inf, 1))
+
+
+def _run_parts(design, returns, t_in=12.0, c=(0.4, 0.05, 2e-5)):
+    """Every output, hour by hour, of a 1,383 MW campus over HOURS."""
+    m = CoolingWaterBmi()
+    cfg = {"design": design, "it_capacity_mw": 1383, "parameters": {"design_db": 33.0}}
+    if returns is not None:
+        cfg["returns"] = returns
+    m.initialize(cfg)
+    m.set_value("water_user_intake_water__temperature", np.array([t_in]))
+    for k, v in zip(B.CONSTITUENTS, c):
+        m.set_value(B.INTAKE.format(k), np.array([v]))
+    rows = []
+    for t, rh_, limit, dry in HOURS:
+        rows.append(_hour(m, float(t), rh=float(rh_), **{B.LIMIT: limit, B.DRY_MODE: float(dry)}) | {
+            n: m.get_value(n, np.empty(1))[0] for n in m.get_output_var_names()})
+    return m, rows
+
+
+@pytest.mark.parametrize("design", ["dry", "towers", "hybrid", "assist"])
+def test_returns_by_destination_close_part_by_part(design):
+    """Each destination's part is its kinds' water, at their flow-mixed temperature, with their dissolved mass: condensate carries none,
+    blowdown its cycles' and staff water its returned share's. With every kind sent somewhere the parts are the return, its heat
+    (flow x temperature), its mass and its sensible heat above the intake, to 1e-12; with only condensate sent, the stream part is the
+    condensate output exactly and the rest stays in the return."""
+    m, rows = _run_parts(design, EVERY_KIND)
+    assert set(m.get_output_var_names()) - set(OUTPUTS) == {n for d in ("sewer", "stream") for n in B._part_outputs(d)}
+    seen_cond = False
+    for o in rows:
+        ret = o["data_center_cooling_water__return_volume_flux"]
+        parts = {d: o[B.PART_VOLUME.format(d)] for d in ("sewer", "stream")}
+        assert sum(parts.values()) == pytest.approx(ret, rel=1e-12, abs=1e-15)
+        assert parts["stream"] == o["data_center_cooling_water__condensate_volume_flux"]
+        heat = sum(parts[d] * o[B.PART_TEMPERATURE.format(d)] for d in parts)
+        assert heat == pytest.approx(ret * o["water_user_return_water__temperature"], rel=1e-12)
+        t_in = 12.0
+        sensible = sum(parts[d] * (o[B.PART_TEMPERATURE.format(d)] - t_in) for d in parts) * 1000 * 4186 / 1e6
+        assert sensible == pytest.approx(o["water_user__sensible_heat_to_water_power"], rel=1e-9, abs=1e-12 * o["data_center__electric_power"])
+        for k in B.CONSTITUENTS:
+            assert o[B.PART_MASS.format("stream", k)] == 0.0
+            assert o[B.PART_MASS.format("sewer", k)] == pytest.approx(o[B.RETURN_MASS.format(k)], rel=1e-12)
+        if parts["stream"] > 0:
+            seen_cond = True
+            assert o[B.PART_TEMPERATURE.format("stream")] == model.CONDENSATE_C
+    assert seen_cond
+    _, alone = _run_parts(design, {"condensate": "stream"})
+    for o, full in zip(alone, rows):
+        assert o[B.PART_VOLUME.format("stream")] == full[B.PART_VOLUME.format("stream")]
+        assert B.PART_VOLUME.format("sewer") not in o
+        assert o[B.PART_VOLUME.format("stream")] <= o["data_center_cooling_water__return_volume_flux"]
+
+
+@pytest.mark.parametrize("design", ["dry", "towers", "hybrid", "assist", "outside_air"])
+def test_returns_by_destination_leave_every_other_output_alone(design):
+    """Without returns the component's outputs are the ones it had; with them every one of those is the same to the bit."""
+    m0, plain = _run_parts(design, None)
+    assert tuple(m0.get_output_var_names()) == tuple(OUTPUTS)
+    _, split = _run_parts(design, EVERY_KIND)
+    for a, b in zip(plain, split):
+        assert all(a[n] == b[n] or (np.isnan(a[n]) and np.isnan(b[n])) for n in OUTPUTS)
+
+
+def test_returns_by_destination_restart_to_the_bit():
+    """A state carries the parts: a campus stopped and set back carries on as one that never stopped."""
+    a, _ = _run_parts("towers", EVERY_KIND)
+    text = a.get_state()
+    b = CoolingWaterBmi()
+    b.initialize({"design": "towers", "it_capacity_mw": 1383, "parameters": {"design_db": 33.0}, "returns": EVERY_KIND})
+    b.set_state(text)
+    for m in (a, b):
+        _hour(m, 31.0, rh=85.0)
+    for n in a.get_output_var_names():
+        assert a.get_value(n, np.empty(1))[0] == b.get_value(n, np.empty(1))[0]
+    c = CoolingWaterBmi()
+    c.initialize({"design": "towers", "it_capacity_mw": 1383, "parameters": {"design_db": 33.0}})
+    with pytest.raises(ValueError):
+        c.set_state(text)
+
+
+@pytest.mark.parametrize("bad", [{"condensate": "river"}, {"steam": "stream"}, ["condensate"]])
+def test_returns_by_destination_refuses_what_it_cant_send(bad):
+    with pytest.raises(ValueError, match="returns"):
+        CoolingWaterBmi().initialize({"design": "dry", "returns": bad})

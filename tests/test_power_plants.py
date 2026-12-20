@@ -20,13 +20,14 @@ def _plant(code):
 
 
 def test_north_anna_is_a_reservoir_and_surry_stays_once_through():
-    """Macknick nuclear medians x 2024 generation. North Anna, 16,023,784 MWh at the pond medians: 7,050 gal/MWh is 112,967.7 Mgal withdrawn, not its
-    reported 871,586; 610 gal/MWh is 9,774.5 Mgal consumed. Surry draws from the brackish James River: its 587,686.8 Mgal stands, all of it saline."""
+    """North Anna, 16,023,784 MWh at Macknick's nuclear pond medians (ponds keep Macknick's, design 0026): 7,050 gal/MWh is 112,967.7 Mgal withdrawn,
+    not its reported 871,586; 610 gal/MWh is 9,774.5 Mgal consumed. Surry draws from the brackish James River: its 587,686.8 Mgal stands, all of it
+    saline; its zero consumption is filled at the balance's once-through nuclear value, 399.4 gal/MWh (Macknick's 269 until Dec 4, 2026)."""
     na, su = _plant(6168), _plant(3806)
     assert na["cool"] == "pond" and float(na["wd_adj"]) == pytest.approx(112967.7, abs=0.1) and float(na["cons_adj"]) == pytest.approx(9774.5, abs=0.1)
     assert float(na["wd_saline_adj"]) == 0
     assert su["cool"] == "once" and float(su["wd_adj"]) == pytest.approx(587686.8) and float(su["wd_saline_adj"]) == pytest.approx(587686.8)
-    assert float(su["cons_adj"]) == pytest.approx(12921543 * 269 / 1e6, abs=0.01)
+    assert float(su["cons_adj"]) == pytest.approx(12921543 * 399.4 / 1e6, abs=0.01)
 
 
 def test_the_pond_median_holds_up_against_the_heat_a_reactor_rejects():
@@ -69,25 +70,28 @@ def test_withdrawal_split_keeps_whole_gallons_that_add_up():
 
 
 def test_michigan_nuclear_by_hand():
-    """Cook 18,025 GWh once-through, Fermi 8,256 GWh towers: 68.59% and 31.41%. 0.6859 x 269 + 0.3141 x 672 = 396; 0.6859 x 44,350 + 0.3141 x 1,101 = 30,766.
-    Ends: 0.6859 x 100 + 0.3141 x 581 = 251; 0.6859 x 400 + 0.3141 x 845 = 540."""
+    """Cook 18,025 GWh once-through, Fermi 8,256 GWh towers: 68.59% and 31.41%. At the balance's values (design 0026): 0.6859 x 399.4 + 0.3141 x 567.3
+    = 452; 0.6859 x 44,489.3 + 0.3141 x 722.3 = 30,742. Ends, Macknick's widened to take in the balance [A]: 0.6859 x 100 + 0.3141 x 567.3 = 247
+    (the balance's tower is below Macknick's 581); 0.6859 x 400 + 0.3141 x 845 = 540. Macknick's medians gave 396 and 30,766."""
     n = en.fuel_options("MI", "Michigan")["nuclear"]
-    assert n["gal_mwh"] == 396 and n["wd_gal_mwh"] == pytest.approx(30766, abs=3)
-    assert (n["lo"], n["hi"]) == (251, 540) and n["label"] == "Michigan's nuclear plants"
+    assert n["gal_mwh"] == 452 and n["wd_gal_mwh"] == pytest.approx(30742, abs=3)
+    assert (n["lo"], n["hi"]) == (247, 540) and n["label"] == "Michigan's nuclear plants"
 
 
-def test_coal_all_once_through_takes_the_median_itself():
+def test_coal_all_once_through_takes_the_balance_itself():
+    """Michigan's coal plants are all once-through: the balance's 411 consumed (downstream evaporation and scrubber water) and 38,454 withdrawn;
+    Macknick's range widened to take in 411 [A]."""
     c = en.fuel_options("MI", "Michigan")["coal"]
-    assert (c["gal_mwh"], c["lo"], c["hi"], c["wd_gal_mwh"], c["wd_lo"], c["wd_hi"]) == (250, 100, 317, 36350, 20000, 50000)
+    assert (c["gal_mwh"], c["lo"], c["hi"], c["wd_gal_mwh"], c["wd_lo"], c["wd_hi"]) == (411, 100, 411, 38454, 20000, 50000)
     assert c["wd_saline_gal_mwh"] == 0
 
 
 def test_virginia_nuclear_by_hand():
-    """Surry 44.64% once-through, North Anna 55.36% reservoir. 0.4464 x 269 + 0.5536 x 610 = 458; 0.4464 x 44,350 + 0.5536 x 7,050 = 23,701;
-    Surry's 19,798 of that is brackish, so 19,798 gal/MWh saline and 3,903 fresh."""
+    """Surry 44.64% once-through (the balance's), North Anna 55.36% reservoir (Macknick's). 0.4464 x 399.4 + 0.5536 x 610 = 516;
+    0.4464 x 44,489.3 + 0.5536 x 7,050 = 23,763; Surry's 19,860 of that is brackish, so 19,860 gal/MWh saline and 3,903 fresh."""
     n = en.fuel_options("VA", "Virginia")["nuclear"]
-    assert n["gal_mwh"] == 458 and n["wd_gal_mwh"] == pytest.approx(23701, abs=2)
-    assert n["wd_saline_gal_mwh"] == pytest.approx(19798, abs=3) and n["wd_fresh_gal_mwh"] + n["wd_saline_gal_mwh"] == n["wd_gal_mwh"]
+    assert n["gal_mwh"] == 516 and n["wd_gal_mwh"] == pytest.approx(23763, abs=2)
+    assert n["wd_saline_gal_mwh"] == pytest.approx(19860, abs=3) and n["wd_fresh_gal_mwh"] + n["wd_saline_gal_mwh"] == n["wd_gal_mwh"]
 
 
 def test_texas_nuclear_is_both_reservoirs():
@@ -96,8 +100,9 @@ def test_texas_nuclear_is_both_reservoirs():
 
 
 def test_ohio_nuclear_is_both_towers():
+    """The balance's nuclear tower, 567 / 722 gal/MWh (Macknick's medians were 672 / 1,101)."""
     n = en.fuel_options("OH", "Ohio")["nuclear"]
-    assert (n["gal_mwh"], n["wd_gal_mwh"]) == (672, 1101)
+    assert (n["gal_mwh"], n["wd_gal_mwh"]) == (567, 722)
 
 
 @pytest.mark.parametrize("state,name", [("MI", "Michigan"), ("OH", "Ohio"), ("VA", "Virginia"), ("TX", "Texas")])

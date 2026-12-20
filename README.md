@@ -24,6 +24,9 @@ sewer plants, weather and design storms.
 - **Vectorized ensembles** as xarray Datasets, with dask across many locations.
 - **CSDMS Basic Model Interface (BMI 2.0) components**, so coupling frameworks such as NOAA's NextGen can drive the
   models step by step.
+- **Existing water users for basin studies**: a town's supply system, homes on their own wells, and any user known only by a
+  record or a permit, as daily components that replay a record, are held to its totals, or run free, with readers for the
+  records they use (ECHO, SDWIS, EGLE, Virginia DEQ, TWDB).
 - **Public data for any U.S. place**, fetched once and cached: Census, EPA, USGS, NOAA and EIA, with each place's
   downstream path traced across state lines. Michigan, Ohio, Virginia, Texas, Wisconsin, Indiana, Minnesota,
   Pennsylvania, Georgia, Illinois, New York and Arizona are published as checked snapshots.
@@ -43,7 +46,7 @@ and numba), adding `[ensemble]`, `[bmi]`, `[stac]` or `[all]` for the optional p
 | Package | Import | What it holds |
 |---|---|---|
 | `waterledger-models` | `waterledger_models` | the models: data center cooling water and electricity, lake-source cooling, staff water, site runoff quality; ensembles, BMI, STAC |
-| `waterledger-data` | `waterledger_data` | public U.S. water data for any place, fetched once and cached |
+| `waterledger-data` | `waterledger_data` | public U.S. water data for any place, fetched once and cached; readers for a study's water user records |
 | `waterledger` | `waterledger` | the objects (Place, Context, Facility, Site, Estimate), state providers and builders (`waterledger build mi`); `import waterledger as wl` brings everything |
 
 ## Quickstart
@@ -72,6 +75,7 @@ est.levels                       # the levels a reader sees on waterledger.org, 
 est.not_covered                  # what isn't covered yet for this state, in words
 place.context().jurisdiction.rules   # the state's reviewed rules, each with its sources; empty where they aren't reviewed yet
 wl.rules.load("OH")              # a state's rules as data (waterledger/rules/<st>.toml): withdrawal lines by basin, source, measure and period, and the discharge, septic, Lake Erie and large-load lines
+wl.rules.septic_line("OH", 8000)  # who approves an on-site sewage system of that many gallons a day, from the state's septic lines
 
 cells = wl.Site(place=place, facility=wl.BatteryCellPlant(capacity_gwh=40, design="towers")).estimate()   # a battery cell plant, GWh/yr of cells
 cells.water.withdrawn.avg        # the same roles, comparisons, before and after and levels as a data center (design 0010)
@@ -96,7 +100,8 @@ est.model_dump_json()            # the whole estimate as JSON
 
 ctx = place.context()            # the public water facts around the place, by category
 ctx.supply.systems               # public water systems
-ctx.wastewater.plants            # sewer plants: the place's own (the one named for it first), then its main water system's town's, then nearest first
+ctx.wastewater.plants            # sewer plants: where EPA's needs survey says the place's sewers go first (.basis, .served_share), then the place's own, its water system's or its seller's town's, then nearest
+ctx.supply.systems[0].buys_from  # the systems a water system buys its water from (EPA SDWIS)
 ctx.receiving.downstream         # the path the water takes, with impaired waters and cleanup plans; a reach's .assessed says whether the state assessed it
 ctx.climate.design_storms_in     # NOAA Atlas 14 design storms
 ctx.climate.cell                 # the ERA5 cell the cooling weather comes from; .cell_land, .cell_moved, .weather_corrected
@@ -122,6 +127,16 @@ They are validated, round-trip through JSON, and are described in
 | Illinois | 2,807 cities, villages, towns, townships and counties | ERA5, each place's own cell (276 cells) | [waterledger.org/methods/il](https://waterledger.org/methods/il/), [brief](docs/methods/il.pdf) |
 | New York | 1,584 cities and villages, towns and counties | ERA5, each place's own cell (250 cells) | [waterledger.org/methods/ny](https://waterledger.org/methods/ny/), [brief](docs/methods/ny.pdf) |
 | Arizona | 107 cities, towns and counties | ERA5, each place's own cell (83 cells) | [waterledger.org/methods/az](https://waterledger.org/methods/az/), [brief](docs/methods/az.pdf) |
+
+**Model 1.18** changes the water at power plants, and with it the data center, battery cell plant and supply numbers that count it, and
+every state's snapshot is rebuilt for it (built; not released):
+- **Tier 1's power plant water takes the thermal plant's energy balance** ([design 0026](docs/design/0026-thermal-plant-user.md)):
+  a plant reporting more consumption than its condenser heat can evaporate at its own 2024 heat rate is flagged (`cons>heat`, 57
+  plants), and flagged and missing reports, the non-reporters and each state's coal and nuclear plants take the balance's values on
+  the fleet's 2024 operating heat rates (EIA-923) for towers, once-through and dry cooling, in place of Macknick et al.'s medians;
+  ponds, biomass and solar thermal keep Macknick's. National plant consumption falls 4.1%; the snapshot states' mixes move from
+  Minnesota's −32% to Wisconsin's +19%, with withdrawal under 1%. Macknick et al. stay as a reference check with a stated reason for
+  every value outside their ranges (`docs/methods/heat_ledger/reference_check.py`).
 
 **Model 1.17** changes the data center, battery cell plant, gas (fuel cells only) and supply numbers, and every state's snapshot is rebuilt for it:
 - **Water-cooled chillers follow ASHRAE 90.1's curve** ([design 0021](docs/design/0021-water-cooled-chillers.md)): the
@@ -224,6 +239,8 @@ center or place number, so it skips the snapshots and reads model 1.11's (`water
 - **The grid component** (`waterledger_models.grid`, `GridWaterBmi`) turns any user's hourly electricity into water at the
   plants of a balancing authority (EIA-930 generation by fuel from 2019, with the BA's 2024 plant water per MWh by fuel and
   month), binned by month, hour and the temperature at the user, on the average mix and the marginal one.
+  `GridEmissionsBmi` does the same for the plants' air (CO2, NOx, SO2, CH4, N2O, from eGRID2023's rates by fuel), so on-site
+  generation is compared with a grid that carries its own emissions (design 0029).
 - **In the cell runs**, for each BA serving the cell's places, so `est.grid_water` gives the place's BA's water for the
   campus's own electricity on the average day and the 1-in-10-year peak day. The table is fit on 2019-2024, the years the
   grid's hours and the cells' weather share, so it runs about 10-16% above 2024's plant water per MWh (methods log,
@@ -272,9 +289,11 @@ center or place number, so it skips the snapshots and reads model 1.11's (`water
 - **Snapshot format 3.** The snapshots carry each cell's results (`cells/`). Rainfall, road salt and golf stay with the
   regions and division stations.
 
-Michigan has its own layers (state-reported water use, domestic wells, trout streams, lake-source cooling)
-and matches [waterledger.org/mi](https://waterledger.org/mi/) exactly. The other states use national datasets only
-([design 0002](docs/design/0002-national-tier.md)). State rules are not part of a snapshot: a state whose rules have been read
+Every state is built the same way, from national datasets ([design 0002](docs/design/0002-national-tier.md)), and a state can add
+layers of its own that add to the base or replace it where they measure better ([design 0011](docs/design/0011-michigan-on-the-base.md);
+`waterledger_data.layers`). Michigan's are the first: EGLE's reported water use and golf courses, domestic wells (Wellogic), trout
+streams (DNR), EGLE's listed waters placed in their own watersheds, MPSC's utility territories and its road-salt regions; Ohio's,
+Texas's and Virginia's county water use is theirs too, and Texas's utilities are PUCT's certified service areas (HIFLD draws most Texas utilities over whole counties). State rules are not part of a snapshot: a state whose rules have been read
 against their primary sources carries a rules file in the package (`waterledger/rules/`; every state on waterledger.org: Michigan, Ohio, Georgia, Virginia, Texas, Wisconsin, Indiana, Minnesota, Pennsylvania, Illinois, New York and Arizona), which
 `est.levels` reads for its legal lines; a state without one has no lines and says so. Where a rule applies only inside an area that doesn't follow county lines (Arizona's Active Management Areas, Virginia's groundwater management areas, Texas's groundwater districts, Pennsylvania's Southeastern Ground Water Protected Area), `rules/<st>_areas.json` (built by `tools/rule_areas.py` from the official boundaries) says which places are inside, and a place that straddles an area's edge gets both rules (`wl.rules.place_areas(st, geoid)`); any other state can be built locally with `waterledger build-state ST`.
 Adding a state from start to publication, step by step with what each step writes and how to tell it's done, is in
@@ -339,7 +358,77 @@ set, the component reports the dissolved mass in its return and the return's tem
 `waterledger_models.battery.bmi.BatteryCellBmi` runs a battery cell plant the same way (`design`, `capacity_gwh`,
 `chemistry`), reporting the water user roles, the return split to the sewer and to the source, electricity and fuel burned
 on site. It has no water limits yet. `waterledger_models.gas.bmi.GasPlantBmi` serves the demand set each step
-(`power_plant__electric_power_demand`) and reports what it served and could not, its fuel and the water roles.
+(`power_plant__electric_power_demand`) and reports what it served and could not, its fuel and the water roles, and what
+its stacks emit (design 0029: CO2, methane, NOx, CO, VOC, particulate matter, SO2 and formaldehyde, from `waterledger_models.air`),
+so an on-site plant's air comes with its water in the same run. It also reports its gas's upstream: methane lost producing
+and carrying the gas, and the water used to produce it, by supply basin (`waterledger_models.gas.upstream`: MethaneAIR's basin loss
+rates, transmission from Alvarez et al. 2018, fracturing water per GJ by play), so on-site gas is never counted from the fence in.
+`waterledger_models.diesel.bmi.EmergencyDieselBmi` is a campus's emergency generators and diesel fire pump (`units`, `unit_kw`,
+`fire_pump_kw`), run in the hours a coupler sets (`power_plant__electric_power_demand`, `fire_pump__shaft_power_demand`): tests and
+load sheds, never dispatch. It reports the same air outputs as the gas plant, from the federal standards the engines are certified to
+(40 CFR 60 Subpart IIII: Tier 2 above 560 kW, Table 4 for fire pumps) and AP-42's diesel factors, or a permit's own, with the fire
+pump's part apart for its own stack. Its water is zero (radiator-cooled engines) and its carbon and energy close every step.
+
+`waterledger_models.ponds.bmi.CoolingPondBmi` is a cooling pond that keeps state (design 0024): a plant's heat (`heat_mw`,
+a data center's `it_capacity_mw`, or set each step) into a pond whose volume, temperature and dissolved mass carry from one
+step to the next. Makeup holds its level and blowdown its cycles of concentration. Under a withdrawal limit it gives up
+blowdown, then draws down and warms. It reports all its evaporation as consumption, and beside it what the same pond with no
+plant heat would evaporate.
+
+`waterledger_models.ponds.bmi.TailingsPondBmi` is a tailings pond (design 0025): a mine's impoundment and the mill's water
+around it. The mill's water follows from its tailings solids; reclaim from the pool comes first and makeup covers the rest.
+The settled tailings lock water in their pores, counted as consumption, and fill the impoundment over its life. Water above
+the operating capacity is released, or held to the crest with zero discharge. Under a limit the mill processes only what its
+water allows and reports what it lost.
+
+`waterledger_models.ponds.bmi.WastewaterLagoonBmi` is a wastewater stabilization lagoon (design 0027). A town's sewage goes
+into cells in series, which hold it for months. It evaporates and seeps to the aquifer, and is discharged only in the
+permit's spring and fall windows, at the permit's drawdown and event limits, or on a replayed dated series such as the DMR
+flows. Seepage and discharge are reported as separate returns, so a framework can send one to the ground and the other to
+the stream.
+
+`waterledger_models.thermal.bmi.ThermalPlantBmi` is a thermal power plant (design 0026): steam, combined cycle, turbine or
+engine, on once-through, tower, pond or dry cooling, generating what the grid dispatches (`power_plant__electric_power`). Each
+step closes its energy balance (fuel heat = electricity + heat to water, sensible and latent, + heat to air + stack) and its
+water balance, and ties them. The weather sets a tower's evaporation, warm cooling water lowers its efficiency, and a limit on
+the water (flow, withdrawal, consumption, a discharge permit) lowers what it can generate: it reports curtailment apart from
+derating, and the capacity it has for the next window. It runs on the fleet's operating heat rates, and its water per MWh
+at the design point is reported beside tier 1's published factors, not fitted to them.
+
+`waterledger_models.users` holds the existing water users a basin study carries (design 0028), daily, on one frame: the same
+role names, returns by destination (sewer, stream, ground, land) and a provenance label on every output (reported, permit,
+declared, range, ratio, model or input). Each runs in one of three modes: `replay` reports its record, `constrained` holds its
+model to the record's total for each month or year, and `free` is the model alone.
+
+- `users.declared.DeclaredUserBmi` is a user known by a rate, a monthly shape, a permitted volume or a record (daily, monthly or
+  annual). Replay gives a daily record back to the bit. Consumption is a fraction or product, and constituents, storage, power
+  and fuel are reported only where declared.
+- `users.supply_system.SupplySystemBmi` is a town's water supply system: demand by class each day from people and weather
+  (indoor, lawns and the rest outdoors, pools, commercial), distribution and treatment losses, and returns to the sewer, the ground
+  and land with nitrogen and chloride. In constrained mode a month's difference from the record goes on outdoor water first. A
+  campus on the town's water comes off its record, so nothing is counted twice.
+- `users.homes.HomeWellsBmi` is a group of homes on their own wells and septic (a HUC-12), each well an array entry with its own
+  water column. A dry well stops drawing, and its septic return with it, until the head recovers.
+
+Weather comes only through the inputs, so every user runs on the study's one forcing. `waterledger_data.records` reads the
+records they replay or are held to, as the agencies serve them (ECHO DMRs, SDWIS, EGLE, Virginia DEQ, TWDB intake reports).
+
+```python
+from waterledger_models.users.declared import DeclaredUserBmi
+
+u = DeclaredUserBmi()
+u.initialize({"start_date": "2024-01-01", "mode": "constrained",
+              "record": {"2024-01": 15500, "2024-02": 14500},   # m3 withdrawn by month, or a waterledger_data.records reader's rows
+              "rate_m3_day": 400, "returns": {"sewer": 0.85}})
+u.update()                                                       # one day: 500 m3 withdrawn (January's record over 31 days), 425 to the sewer
+u.get_mode(), u.get_provenance()                                 # "constrained"; the withdrawal is "reported", the split "declared"
+```
+
+Every component has `get_state()` and `set_state(text)` (after CSDMS bmi PR #112): the whole state as one JSON string, exact
+to the bit. A component initialized the same way carries on from it, so scenarios can start from a shared warm-up. A state is
+refused by a component set up differently. Every component also reports its mode (`get_mode()`) and each output's provenance
+(`get_var_provenance(name)`), and one with a calendar states its time 0 in `get_time_units()` ("s since 2024-01-01T00:00:00"), so
+a framework can hold it to its own clock.
 
 A component of your own at one point can build on `waterledger_models.datacenter.ScalarPointBmi`, which supplies every BMI
 function but `initialize()`; its docstring has the contract. `waterledger_models.hydrology.stream_depletion` takes arrays,
@@ -371,7 +460,7 @@ with a leading underscore may change in a minor release. The numbers are version
 Three version numbers, each with one meaning:
 
 - **Package versions** (semver) change with the code: a major version for breaking changes.
-- **`waterledger_models.MODEL_VERSION`** (now 1.17) changes when the numbers change; the golden test fails until that is
+- **`waterledger_models.MODEL_VERSION`** (now 1.18) changes when the numbers change; the golden test fails until that is
   done deliberately. Every published estimate names the model version that produced it. One version covers every water
   user type. `waterledger_models.MODELS` records, from 1.12, which types a version changes and the model of the snapshots it
   reads: a version that leaves the snapshots' numbers alone (data centers, the places' water and power) skips them and reads
@@ -379,7 +468,8 @@ Three version numbers, each with one meaning:
   estimate still names model 1.11. Model 1.13 adds gas plants and supply scenarios the same way, and model 1.14 changes them
   (outages that last days, PV against the 2024 fleet), and model 1.15 wind against its fleet. Model 1.16 changes the data
   center and battery numbers (air-cooled chillers, the operator's switch setting), and every state's snapshot is rebuilt for it;
-  model 1.17 changes them again (water-cooled chillers, the outside air design, the grid's water) and rebuilds them.
+  model 1.17 changes them again (water-cooled chillers, the outside air design, the grid's water) and rebuilds them, and model 1.18
+  puts tier 1's power plant water on the thermal plant's energy balance and rebuilds them.
 - **The snapshot format version** (now 3, in each snapshot's manifest) changes when the structure of a state's data
   files does. Format 3 (from model 1.8) carries cooling by ERA5 cell (`cells/`). The package still reads format 2, which the
   published model 1.7 snapshots are.
@@ -395,7 +485,8 @@ uv run waterledger build-state OH       # build any state, Michigan included, fr
 uv run waterledger snapshot OH --out snapshots && uv run waterledger check-snapshot OH --dir snapshots
 ```
 
-Checks: `tests` runs on every push (lint, tests on Python 3.11 to 3.13); `nightly` builds the packages, tests the built
+Checks: `tests` runs on every push (lint, tests on Python 3.11 to 3.13); `nightly` runs `tests` again, runs the tests on the
+newest release of every dependency (Python 3.11 and 3.13 on Linux, 3.13 on macOS and Windows), builds the packages, tests the built
 wheels in a clean environment, checks the data sources and reproduces the published estimates, and opens an issue if
 anything fails (the snapshot tests need the ERA5 cell runs, so they skip there and run where the runs are); `publish` releases to PyPI from a `v*` tag by trusted publishing; `build-state` builds a state's layers on
 GitHub (its snapshot needs the ERA5 cell runs, so they are written and checked locally and published with `waterledger publish`).

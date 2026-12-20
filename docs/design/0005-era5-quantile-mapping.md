@@ -74,7 +74,7 @@ steps. RH is clipped there, as now, and those cells are uncorrected.)
   and 99th percentiles.
 - **By calendar month, fitted on that month and the months either side**, not by season: lake breezes and coastal fog shift
   between May and September faster than a three-month season resolves.
-- **By 3-hour block of local standard time** (8 blocks), not every hour: the shore bias is largest on summer afternoons,
+- **By 3-hour block of local solar time** (8 blocks), not every hour: the shore bias is largest on summer afternoons,
   so time of day matters. Hourly bins would leave a third as many hours per bin.
 - 96 bins, 99 quantiles each. Fitting and applying a cell takes under half a second.
 

@@ -1,7 +1,7 @@
 """Design 0019's check F1: gas fuel cell plants' heat rate as EIA reports it, in aggregate only, against gas.physics' fuel cell range and its age
 bands.
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run python docs/methods/power_supply/fuel_cell_check.py
+    uv run python docs/methods/power_supply/fuel_cell_check.py
 
 Input: EIA-860 2024 (3_1_Generator: prime mover FC, energy source NG; the plant's nameplate and the year its first and last fuel cells came
 online) and EIA-923 2022, 2023 and 2024 (Page 1: prime mover FC, fuel NG, electric fuel in MMBtu and net generation), as the other checks keep
@@ -14,12 +14,14 @@ this file and prints it.
 import os
 from pathlib import Path
 
+from waterledger_data.config import CACHE
+
 import pandas as pd
 
 from waterledger_models.gas import physics as gp
 
 HERE = Path(__file__).resolve().parent
-WORK = Path(os.environ.get("WL_POWER_WORK", "~/.cache/waterledger/power_water_work")).expanduser()
+WORK = Path(os.environ.get("WL_POWER_WORK") or os.path.join(CACHE, "power_water_work")).expanduser()   # the EIA downloads and fetched weather
 F923 = {2022: WORK / "dl2022" / "x923" / "EIA923_Schedules_2_3_4_5_M_12_2022_Final_Revision.xlsx",
         2023: WORK / "dl2023" / "x923" / "EIA923_Schedules_2_3_4_5_M_12_2023_Final_Revision.xlsx",
         2024: WORK / "dl" / "f923" / "EIA923_Schedules_2_3_4_5_M_12_2024_Final.xlsx"}

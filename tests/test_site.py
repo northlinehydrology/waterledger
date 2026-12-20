@@ -3,6 +3,7 @@ import pytest
 
 import waterledger as wl
 from waterledger import scenario as sc
+from waterledger.national.data import state_data
 
 PLACES = ["Gaines charter township", "Saline township", "Van Buren charter township", "Southfield city", "Acme township"]
 
@@ -23,7 +24,7 @@ def test_matches_the_page(name, cooling):
 def test_lake_source_and_json():
     p = wl.place("Acme township, MI")       # on Grand Traverse Bay
     est = wl.Site(place=p, facility=wl.DataCenter(it_mw=100, cooling="lake"), source="lake").estimate()
-    assert est.water.lake_source and est.model_version == sc.data("estimates")["model_version"]      # the model of the data it read (1.7 until Michigan's 1.8 files are published)
+    assert est.water.lake_source and est.model_version == state_data("MI").model_version()      # the model of the data it read: the snapshot it used, not the website's files, which follow only after a deploy
     assert wl.Estimate.model_validate_json(est.model_dump_json()) == est
 
 

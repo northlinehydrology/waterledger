@@ -23,10 +23,10 @@ def options(state, grid_water, order=None):
         out["state_mix"] = {"label": f"{name}'s current mix", "gal_mwh": g_(SW["consumed"]), "lo": g_(SW["consumed_lo"]), "hi": g_(SW["consumed_hi"]),
                             "wd_gal_mwh": g_(SW["withdrawn"]), "wd_lo": g_(SW["withdrawn_lo"]), "wd_hi": g_(SW["withdrawn_hi"]),
                             **en.withdrawal_split(g_(SW["withdrawn"]), SW["withdrawn_saline"] * en.L_KWH_TO_GAL_MWH),
-                            "sources": ["eia923_2024", "eia_sep2024", "macknick2012", "siddik2024"],
+                            "sources": ["eia923_2024", "eia_sep2024", "usgs2013", "macknick2012", "siddik2024"],
                             "note": f"{SW['consumed']:.2f} L/kWh consumed ({SW['consumed_lo']:.2f} to {SW['consumed_hi']:.2f}) and {SW['withdrawn']:.0f} withdrawn "
-                                    f"({SW['withdrawn_lo']:.0f} to {SW['withdrawn_hi']:.0f}): {name}'s plants' 2024 reports to EIA, flagged and missing reports filled with "
-                                    f"Macknick factors, updated with 2022 reports" + (f", {round(100 * SW['import_share'])}% imported at the {grid_name(SW['main_ba'])} rate" if SW["import_share"] else "")}
+                                    f"({SW['withdrawn_lo']:.0f} to {SW['withdrawn_hi']:.0f}): {name}'s plants' 2024 reports to EIA, flagged and missing reports "
+                                    f"filled from a plant energy balance on the fleet's 2024 heat rates (Macknick factors for cooling reservoirs and biomass), updated with 2022 reports" + (f", {round(100 * SW['import_share'])}% imported at the {grid_name(SW['main_ba'])} rate" if SW["import_share"] else "")}
     for b in order or grid_water:
         g, w = g_(grid_water[b]["consumed_excl_hydro"]), g_(grid_water[b]["withdrawn_excl_hydro"])
         out[b.lower()] = {"label": f"{grid_name(b)} grid average", "gal_mwh": g, "lo": g, "hi": g, "wd_gal_mwh": w, "wd_lo": w, "wd_hi": w, "sources": ["siddik2024"],

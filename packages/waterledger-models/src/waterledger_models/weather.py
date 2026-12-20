@@ -13,7 +13,9 @@ OPEN_METEO = ("https://archive-api.open-meteo.com/v1/archive?latitude={lat}&long
 
 def from_open_meteo_json(payload):
     """An Open-Meteo archive response (dict or path to a saved JSON file) as a Dataset with 'air_temperature' (C)
-    and 'relative_humidity' (%) on local hourly time."""
+    and 'relative_humidity' (%) on its hourly time. attrs['utc_offset_h']: the clock's hours from UTC, where it is one
+    offset all year (UTC, or local solar time from open_meteo_local_standard); None for a named time zone, whose clock
+    moves with daylight time."""
     if isinstance(payload, (str, os.PathLike)):
         with open(payload, encoding="utf-8") as f:
             payload = json.load(f)
@@ -24,7 +26,18 @@ def from_open_meteo_json(payload):
                        "relative_humidity": ("time", np.array(h["relative_humidity_2m"], dtype=float), {"units": "%"})},
                       coords={"time": time},
                       attrs={"source": "Open-Meteo archive API, best match (IFS HRES from 2017, ERA5 and ERA5-Land combined)", "latitude": payload.get("latitude"),
-                             "longitude": payload.get("longitude")})
+                             "longitude": payload.get("longitude"), "utc_offset_h": _fixed_offset(payload)})
+
+
+def _fixed_offset(payload):
+    """A payload's clock in whole hours from UTC when it is one offset all year: GMT, or moved to local solar time
+    (open_meteo_local_standard); None for a named time zone, or a payload that doesn't say."""
+    tz, off = str(payload.get("timezone")), payload.get("utc_offset_seconds")
+    if tz.startswith("local "):           # "local solar time, UTC-6" (before Dec 7, 2026 "local standard time, UTC-6", offset 0)
+        return int(tz.rsplit("UTC", 1)[1])
+    if tz in ("GMT", "UTC") and off is not None:
+        return int(round(off / 3600))
+    return None
 
 
 def design_dry_bulb(record):
@@ -71,13 +84,71 @@ def specific_humidity(t_c, rh, p):
     return EPSILON * e / (np.asarray(p, dtype=float) - (1 - EPSILON) * e)
 
 
+# Surface weather a framework may not supply (Basin Ledger's user forcing gives air temperature and humidity only, Dec 2026). A component
+# uses these where an input is unset, so its energy balance and evaporation stay sane on temperature and humidity alone [A]. Rain has no
+# such estimate: it comes from the forcing or not at all.
+FALLBACK_WIND_M_S = 3.0             # wind at 10 m, m s-1: a lowland Great Lakes mean [A]
+CLEARNESS = 0.5                     # shortwave at the ground over extraterrestrial: Angstrom's 0.25 + 0.50 n/N at half the possible
+                                    # sunshine hours (FAO-56 eq. 35's defaults) [A]
+SIGMA = 5.670374419e-8              # W m-2 K-4
+
+
+def extraterrestrial_shortwave(latitude, doy):
+    """Daily mean extraterrestrial shortwave, W m-2, at a latitude (degrees north) on a day of the year (FAO-56 eq. 21-25)."""
+    phi = np.radians(latitude)
+    dr = 1.0 + 0.033 * np.cos(2.0 * np.pi * doy / 365.0)
+    decl = 0.409 * np.sin(2.0 * np.pi * doy / 365.0 - 1.39)
+    ws = np.arccos(np.clip(-np.tan(phi) * np.tan(decl), -1.0, 1.0))
+    return 1367.0 / np.pi * dr * (ws * np.sin(phi) * np.sin(decl) + np.cos(phi) * np.cos(decl) * np.sin(ws))
+
+
+def estimated_shortwave(latitude, doy):
+    """Shortwave down at the ground, W m-2: CLEARNESS of the extraterrestrial, a day of average cloud [A]."""
+    return CLEARNESS * extraterrestrial_shortwave(latitude, doy)
+
+
+def cloud_share(shortwave, latitude, doy):
+    """The day's cloud share, 0-1, from its shortwave against a clear sky's (FAO-56 eq. 37: 0.75 of the extraterrestrial)."""
+    clear = 0.75 * extraterrestrial_shortwave(latitude, doy)
+    return np.clip(1.0 - np.asarray(shortwave, dtype=float) / np.maximum(clear, 1e-9), 0.0, 1.0)
+
+
+def estimated_longwave(t_c, ea_hpa, cloud):
+    """Longwave down, W m-2: Brutsaert's (1975) clear-sky emissivity 1.24 (ea / T)^(1/7), with ea in hPa and T in K, raised for the cloud
+    share as Crawford and Duchon (1999): emissivity = cloud + (1 - cloud) x clear [A]."""
+    tk = np.asarray(t_c, dtype=float) + 273.15
+    clear = 1.24 * (np.clip(np.asarray(ea_hpa, dtype=float), 0.0, None) / tk) ** (1.0 / 7.0)
+    return (cloud + (1.0 - cloud) * clear) * SIGMA * tk ** 4
+
+
+def surface_weather(shortwave, longwave, wind, t_c, ea_hpa, latitude, doy):
+    """(shortwave, longwave, wind) for a day, each estimated where it's NaN: shortwave from the latitude (refused without one), longwave
+    from the air and the day's cloud (a third without a latitude), wind at FALLBACK_WIND_M_S."""
+    if np.isnan(shortwave):
+        if latitude is None:
+            raise ValueError("no shortwave: set land_surface_radiation~incoming~shortwave__energy_flux each step, or give latitude (and "
+                             "a start_date) in the configuration for its estimate")
+        shortwave = float(estimated_shortwave(latitude, doy))
+    if np.isnan(longwave):
+        cloud = float(cloud_share(shortwave, latitude, doy)) if latitude is not None else 1.0 / 3.0
+        longwave = float(estimated_longwave(t_c, ea_hpa, cloud))
+    return shortwave, longwave, FALLBACK_WIND_M_S if np.isnan(wind) else max(wind, 0.0)
+
+
 def local_standard_offset(lon):
-    """Hours from UTC to local standard time at a longitude, the same rule the NOAA station records use, for any place. No daylight time, so every day has 24 hours."""
+    """Hours from UTC to local solar time at a longitude, to the nearest hour: round(lon / 15), the 15-degree band
+    centred on the longitude (NASA POWER's "local solar time"; within 30 minutes of the mean sun, plus the equation of
+    time's quarter hour). The sun's clock, not a legal time zone, and no daylight time, so every day has 24 hours. The
+    hours stay real instants (the sun, the grid's hours and ERA5's radiation are worked on UTC); this sets where the
+    days are cut: near solar midnight. A longitude on a band's edge (82.5 W, 97.5 W) rounds half to even, 30 minutes
+    from the sun either way. (The name is the one it has had since Nov 1, 2026; until Dec 7 its text called this local
+    standard time and the NOAA stations' rule, which it is not: NOAA's Local Climatological Data keep the legal zone's
+    standard time.)"""
     return round(lon / 15)
 
 
 def to_local_standard(times, lon, start=None, end=None):
-    """ISO hours in UTC to local standard time at `lon`: (times, the indexes kept), kept within the dates start..end if given, so each date kept is whole."""
+    """ISO hours in UTC to local solar time at `lon`: (times, the indexes kept), kept within the dates start..end if given, so each date kept is whole."""
     t = np.array(times, dtype="datetime64[m]") + np.timedelta64(local_standard_offset(lon) * 60, "m")
     days = t.astype("datetime64[D]")
     keep = np.ones(len(t), dtype=bool)
@@ -89,11 +160,12 @@ def to_local_standard(times, lon, start=None, end=None):
 
 
 def open_meteo_local_standard(payload, lon, start=None, end=None):
-    """An Open-Meteo response asked for in UTC, moved to local standard time at `lon` and trimmed to whole days."""
+    """An Open-Meteo response asked for in UTC, moved to local solar time at `lon` and trimmed to whole days."""
     h = payload["hourly"]
     times, keep = to_local_standard(h["time"], lon, start, end)
     hourly = {k: ([v[i] for i in keep] if k != "time" else times) for k, v in h.items()}
-    return {**payload, "hourly": hourly, "timezone": f"local standard time, UTC{local_standard_offset(lon):+d}"}
+    off = local_standard_offset(lon)
+    return {**payload, "hourly": hourly, "timezone": f"local solar time, UTC{off:+d}", "utc_offset_seconds": off * 3600}
 
 
 def _wider(start, end):
@@ -102,7 +174,7 @@ def _wider(start, end):
 
 
 def fetch_open_meteo(lat, lon, start="1995-01-01", end="2024-12-31", tz=None, cache=None):
-    """Download hourly temperature and humidity for one point from Open-Meteo's best match (about 7 MB for 30 years), in local standard time at the point unless `tz` names a time zone. With cache,
+    """Download hourly temperature and humidity for one point from Open-Meteo's best match (about 7 MB for 30 years), in local solar time at the point unless `tz` names a time zone. With cache,
     a path to a JSON file, the response is saved there and reused."""
     if cache and os.path.exists(cache):
         return from_open_meteo_json(cache)

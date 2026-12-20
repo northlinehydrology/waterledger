@@ -22,6 +22,11 @@ Configuration (a YAML file, or the same keys as a dict passed to initialize):
     parameters: {design_db: 31.0}                (hybrid: the place's 0.4% design dry-bulb, C. A forcing file supplies it; when the
                                                   framework supplies the weather, compute it once from the place's hourly record
                                                   with waterledger_models.weather.design_dry_bulb)
+    returns: {condensate: stream}                (optional: returns by destination, Basin Ledger's design 0028 B1. Each kind of the
+                                                  return, blowdown (or pad bleed), condensate or staff (staff and maintenance water
+                                                  returned), to sewer, stream, ground or land; kinds sent to one destination join.
+                                                  Each destination named adds the three outputs below; the rest stays in the
+                                                  return alone. Without it the outputs are as before, to the bit)
 
 Variables (all on the one scalar grid point, float64):
     input   atmosphere_bottom_air__temperature                         degC     air (dry-bulb) temperature
@@ -56,6 +61,22 @@ Water limits, dry mode and return water (design 0006):
                                                                                 intake's mass, every step
     output  water_user_water__withdrawal_volume_flux, __gain_ (condensate), __consumption_, __return_, water_user__electric_power
                                                                                 the water-user names, the same values as the names above
+Returns by destination, for each <dest> the config's returns names (Dec 14):
+    output  water_user_water__<dest>_return_volume_flux                m3 s-1   the part of the return the kinds sent there make up
+    output  water_user_<dest>_return_water__temperature                degC     its temperature, mixed by flow of its kinds' (as the return's)
+    output  water_user_<dest>_return_water_<name>__mass_flux           kg s-1   the dissolved mass in it: blowdown's and staff water's, none
+                                                                                in condensate. Within the return's, which the parts never exceed
+The campus's heat (design 0026; Andrew, Dec 3), so a heat ledger closes: electricity = latent + sensible heat to water + heat to air
+    input   water_user_intake_water__temperature                       degC     the makeup water as it arrives (default 15 C [A])
+    output  water_user__latent_heat_to_water_power                     MW       evaporation x density x L(T) at the water's temperature (FAO-56)
+    output  water_user__sensible_heat_to_water_power                   MW       the whole return's heat above the makeup's temperature:
+                                                                                blowdown or pad bleed, condensate and staff water, so it is
+                                                                                return x 1000 x 4186 x (return temperature - intake temperature)
+    output  water_user__heat_to_air_power                              MW       the rest: the tower's or coil's heat to air, plus the fans'
+                                                                                heat, less the outside air's
+    output  data_center__fan_heat_power                                MW       the heat rejection fans' heat, straight to the exhaust air
+    output  data_center__outside_air_heat_power                        MW       heat the ventilation air brings in (negative: takes out)
+    These are the heat accounting only: no water number moves.
 Under a limit the heat still goes: a hybrid's wet mode or assist's pads give up evaporative duty to the dry coolers and chillers, at more
 electricity, and a towers plant, with no dry side, sheds the load it can't cool (waterledger_models.datacenter.physics.hourly_limited). With no
 limit and dry mode off, every output above is what it was in 3.10.0, to the bit. Dry capacity needs the location's design dry-bulb (design_db),
@@ -65,9 +86,12 @@ converts them to relative humidity each step (waterledger_models.weather.relativ
 not read. Staff water is a constant flow at the configured capacity (it follows the people on site, not the weather or the
 IT load); withdrawal plus condensate always equals consumption plus return.
 """
+import json
+
 import numpy as np
 from bmipy import Bmi
 
+from waterledger_models import heat_rejection as hr, state
 from waterledger_models.datacenter import lake, physics as model
 from waterledger_models.weather import from_open_meteo_json, relative_humidity
 
@@ -87,6 +111,7 @@ INPUTS = {
     LIMIT: "m3 s-1",
     DRY_MODE: "1",
     **{INTAKE.format(k): "kg m-3" for k in CONSTITUENTS},
+    "water_user_intake_water__temperature": "degC",
 }
 HUMIDITY = ("relative", "specific")
 OUTPUTS = {
@@ -101,6 +126,11 @@ OUTPUTS = {
     "water_user_return_water__temperature": "degC",
     **{RETURN_MASS.format(k): "kg s-1" for k in CONSTITUENTS},
     **{UNRETURNED_MASS.format(k): "kg s-1" for k in CONSTITUENTS},
+    "water_user__latent_heat_to_water_power": "MW",
+    "water_user__sensible_heat_to_water_power": "MW",
+    "water_user__heat_to_air_power": "MW",
+    "data_center__fan_heat_power": "MW",
+    "data_center__outside_air_heat_power": "MW",
 }
 # The water-user names every user model reports (Basin Ledger's roles), the same values as the data center names above; condensate is the gain.
 ALIASES = {
@@ -112,14 +142,39 @@ ALIASES = {
 }
 OUTPUTS.update({k: OUTPUTS[v] for k, v in ALIASES.items()})
 
+# Returns by destination (Dec 14; Basin Ledger's design 0028, B1): the config's `returns` sends a kind of the return to a destination, and the
+# component reports each destination's part apart, with its own temperature and dissolved mass. The rest stays in the return alone.
+RETURN_KINDS = ("blowdown", "condensate", "staff")      # blowdown or pad bleed; the coil's condensate; staff and maintenance water returned
+RETURN_DESTINATIONS = ("sewer", "stream", "ground", "land")
+PART_VOLUME = "water_user_water__{}_return_volume_flux"
+PART_TEMPERATURE = "water_user_{}_return_water__temperature"
+PART_MASS = "water_user_{}_return_water_{}__mass_flux"
+
+
+def _part_outputs(dest):
+    return {PART_VOLUME.format(dest): "m3 s-1", PART_TEMPERATURE.format(dest): "degC", **{PART_MASS.format(dest, k): "kg s-1" for k in CONSTITUENTS}}
+
+
+def _read_returns(given):
+    """The config's `returns`, {kind: destination}, checked."""
+    if given is None:
+        return {}
+    if not isinstance(given, dict) or not set(given) <= set(RETURN_KINDS) or not set(given.values()) <= set(RETURN_DESTINATIONS):
+        raise ValueError(f"returns takes {{kind: destination}}, kinds {RETURN_KINDS} and destinations {RETURN_DESTINATIONS}; got {given!r}")
+    return dict(given)
+
 
 def read_config(config):
-    """A component's configuration: a path to a YAML file, or the same settings as a dict (a framework that runs several campuses need not
+    """A component's configuration: a path to a YAML file (or a .toml file), or the same settings as a dict (a framework that runs several campuses need not
     write a file for each), or None for the defaults. The dict is copied, so the component never changes the caller's."""
     if config is None:
         return {}
     if isinstance(config, dict):
         return dict(config)
+    if str(config).lower().endswith(".toml"):      # Basin Ledger's own configs are TOML (design 0028: a declared user swapped in for a ReportedUser)
+        import tomllib
+        with open(config, "rb") as f:
+            return tomllib.load(f)
     try:                                    # only a YAML file needs pyyaml, so the components import with bmipy alone (Basin Ledger, Nov 4, 2026)
         import yaml
     except ImportError as e:
@@ -143,8 +198,11 @@ class ScalarPointBmi(Bmi):
         initialize(config_file=None)
                           reads its settings (read_config takes a YAML path or a dict) and sets self._dt, self._end and self._time
         _compute()        reads the inputs in self._values and writes the outputs; it has no side effects other than the outputs
+                          and the attributes named in _STATE
         _advance()        optional: loads the inputs for the step starting at self._time when the component reads forcing itself,
                           through self._force(name, value), which leaves alone any input set since the last update
+        _STATE            optional: names of the attributes that change as it steps (beyond the values and the clock), which
+                          get_state carries; every other attribute is a setting, covered by the state's fingerprint (design 0024)
     The order of a step: update() calls _advance(), then _compute() for the step from the current time to the next, then moves the clock
     one step on. set_value and set_value_at_indices only store inputs (an output raises KeyError), so outputs change on update() alone and
     always describe the last step taken; before the first update they are 0. A framework can set the next step's inputs before it reads
@@ -181,6 +239,68 @@ class ScalarPointBmi(Bmi):
 
     def finalize(self):
         pass
+
+    # ---------- state (CSDMS bmi PR #112; not part of BMI 2.0; design 0024) ----------
+    _STATE: tuple = ()             # names of the attributes, beyond the values and the clock, that carry state from step to step
+    _NOT_SETTINGS = ("_values", "_time", "_set")
+
+    def _settings(self):
+        """Everything initialize set that stepping doesn't change: what a state's fingerprint covers."""
+        skip = set(self._NOT_SETTINGS) | set(self._STATE)
+        return {k: v for k, v in vars(self).items() if k not in skip}
+
+    def get_state(self):
+        """The component's whole state as one string (JSON): the clock, every input and output, the inputs set since the last update,
+        and any state the component carries between steps (_STATE), exactly, with a fingerprint of its settings. A component
+        initialized the same way and given it with set_state carries on as this one would, to the bit."""
+        return json.dumps({
+            "format": state.FORMAT, "version": state.VERSION, "component": type(self).__module__ + "." + type(self).__qualname__,
+            "settings": state.fingerprint(self._settings()),
+            "time": float(self._time).hex(),
+            "values": {k: [float(x).hex() for x in v] for k, v in self._values.items()},
+            "set": sorted(self._set),
+            "carried": {k: state.pack(getattr(self, k)) for k in self._STATE},
+        })
+
+    def set_state(self, text):
+        """Carry on from a state from get_state. The component must be initialized as the one that made it: same class and the same
+        settings (configuration and forcing), or the state is refused. Values are written into the existing arrays, so pointers from
+        get_value_ptr stay live."""
+        s = json.loads(text)
+        if s.get("format") != state.FORMAT:
+            raise ValueError("not a waterledger-models BMI state")
+        if s.get("version") != state.VERSION:
+            raise ValueError(f"a version {s.get('version')} state; this waterledger-models reads version {state.VERSION}")
+        here = type(self).__module__ + "." + type(self).__qualname__
+        if s["component"] != here:
+            raise ValueError(f"a state of {s['component']}, not {here}")
+        if s["settings"] != state.fingerprint(self._settings()):
+            raise ValueError("this state was made by a component initialized differently (configuration or forcing): initialize this one "
+                             "the same way first")
+        if set(s["values"]) != set(self._values) or set(s["carried"]) != set(self._STATE):
+            raise ValueError("this state's variables aren't this component's")
+        for k, v in s["values"].items():
+            self._values[k][:] = [float.fromhex(x) for x in v]
+        self._time = float.fromhex(s["time"])
+        self._set = set(s["set"])
+        for k, v in s["carried"].items():
+            setattr(self, k, state.unpack(v))
+
+    # ---------- mode and provenance (design 0028; not part of BMI 2.0) ----------
+    def get_mode(self):
+        """How the component runs (waterledger_models.users.frame.MODES): replay (its record), constrained (its model held to
+        the record's totals) or free (its model alone). A component with no record runs free."""
+        return "free"
+
+    def get_var_provenance(self, name):
+        """Where an output's value comes from (frame.PROVENANCE): reported, permit, declared, range, ratio, model or input.
+        A component computes its outputs (model) unless it says otherwise."""
+        self._units(name)
+        return "input" if name in self.INPUTS else "model"
+
+    def get_provenance(self):
+        """{output: provenance} for every output."""
+        return {n: self.get_var_provenance(n) for n in self.get_output_var_names()}
 
     # ---------- information ----------
     def get_component_name(self):
@@ -237,7 +357,19 @@ class ScalarPointBmi(Bmi):
         return self._end
 
     def get_time_units(self):
-        return "s"
+        """Seconds, and since when where the component has a calendar ("s since 2010-01-01T00:00:00", from its start_date): a
+        framework then holds its time 0 to its own clock. A clock stated with an offset from UTC ends in it ("+00:00")."""
+        t0 = self._time_origin()
+        return "s" if t0 is None else f"s since {t0}"
+
+    def _time_origin(self):
+        """Time 0 as ISO date and time, or None for a component with no calendar: a start_date (a dated record, shapes,
+        the sun's estimates) starts at its midnight."""
+        import datetime as dt
+        start = getattr(self, "_place", (None, None))[1]
+        if start is None and isinstance(getattr(self, "_start", None), dt.date):
+            start = self._start.isoformat()
+        return None if start is None else f"{str(start)[:10]}T00:00:00"
 
     def get_time_step(self):
         return self._dt
@@ -332,6 +464,8 @@ class CoolingWaterBmi(ScalarPointBmi):
         self._mw = 100.0
         self._params = {**model.central_parameters(), **model.central_staff()}
         self._forcing = None
+        self._returns = {}
+        self._parts = {}
 
     # ---------- control ----------
     def initialize(self, config_file=None):
@@ -359,9 +493,12 @@ class CoolingWaterBmi(ScalarPointBmi):
         if unknown:
             raise ValueError(f"unknown parameters: {sorted(unknown)}")
         self._time = 0.0
+        self._forcing_origin = None
         if cfg.get("forcing"):
             w = from_open_meteo_json(cfg["forcing"])
             self._forcing = (w["air_temperature"].values, w["relative_humidity"].values)
+            off = w.attrs.get("utc_offset_h")
+            self._forcing_origin = str(w.time.values[0].astype("datetime64[s]")) + ("" if off is None else f"{off:+03d}:00")
             self._params.setdefault("design_db", model.design_dry_bulb(self._forcing[0]))
             self._end = float(cfg.get("end_time", len(self._forcing[0]) * self._dt))
         else:
@@ -369,10 +506,20 @@ class CoolingWaterBmi(ScalarPointBmi):
             self._end = float(cfg.get("end_time", 365 * 86400.0))
         if self._design == "hybrid":
             model.hybrid_full(self._params)          # a hybrid without a design dry-bulb stops here, not at the first step
+        self._returns = _read_returns(cfg.get("returns"))
+        self._parts = {d: tuple(k for k in RETURN_KINDS if self._returns.get(k) == d) for d in RETURN_DESTINATIONS if d in self._returns.values()}
+        self.OUTPUTS = {**OUTPUTS, **{n: u for d in self._parts for n, u in _part_outputs(d).items()}}
+        keep = list(self.INPUTS) + list(self.OUTPUTS)
+        self._values = {n: self._values.get(n, np.zeros(1)) for n in keep}   # arrays kept, so pointers stay live
         for v in self._values.values():
             v[:] = 0.0
         self._values[LIMIT][0] = np.inf
+        self._values["water_user_intake_water__temperature"][0] = model.INTAKE_C
         self._set.clear()
+
+    def _time_origin(self):
+        """With its own forcing file, time 0 is the file's first hour, on the file's clock (weather.from_open_meteo_json)."""
+        return self._forcing_origin
 
     def _load_forcing(self):
         i = min(int(self._time // self._dt), len(self._forcing[0]) - 1)
@@ -415,6 +562,25 @@ class CoolingWaterBmi(ScalarPointBmi):
             c_in = out[INTAKE.format(k)][0]
             out[RETURN_MASS.format(k)][0] = c_in * (sewer + sw * staff_back)
             out[UNRETURNED_MASS.format(k)][0] = c_in * (drift + left + sw * (1.0 - staff_back))
+        if self._returns:   # returns by destination (Dec 14): each part's water, temperature and dissolved mass, its kinds together
+            kinds = {"blowdown": (blow, model.blowdown_temperature(twb[0], self._design, p), sewer),
+                     "condensate": (cond, model.CONDENSATE_C, 0.0),       # from the air: no dissolved mass taken in
+                     "staff": (sr, model.STAFF_RETURN_C, sw * staff_back)}
+            for dest, these in self._parts.items():
+                q = sum(kinds[x][0] for x in these)
+                out[PART_VOLUME.format(dest)][0] = q
+                mixed = len(these) > 1 and q > 0       # one kind's part is at its own temperature, exactly
+                out[PART_TEMPERATURE.format(dest)][0] = sum(kinds[x][0] * kinds[x][1] for x in these) / q if mixed else kinds[these[0]][1]
+                for k in CONSTITUENTS:
+                    out[PART_MASS.format(dest, k)][0] = out[INTAKE.format(k)][0] * sum(kinds[x][2] for x in these)
+        # the campus's heat (design 0026): electricity = latent + sensible heat to water + heat to air, the air's including the fans' heat
+        # and less what the outside air brought in; latent at L(T); sensible is the whole return's heat above the intake (blowdown, condensate
+        # and staff water, Dec 14): the heat the return's flow at its mixed temperature carries to a reach
+        a = model.heat_accounting(o, twb, self._design, p, out["water_user_intake_water__temperature"][0], sr / to_m3s)
+        for name, key in (("water_user__latent_heat_to_water_power", "latent"), ("water_user__sensible_heat_to_water_power", "sensible"),
+                          ("water_user__heat_to_air_power", "air"), ("data_center__fan_heat_power", "fans"),
+                          ("data_center__outside_air_heat_power", "outside_air")):
+            out[name][0] = it(a[key][0])
         for alias, name in ALIASES.items():
             out[alias][0] = out[name][0]
 
@@ -438,6 +604,11 @@ LAKE_OUTPUTS = {
     "data_center_cooling_water__condensate_volume_flux": "m3 s-1",
     "lake_water__forced_evaporation_volume_flux": "m3 s-1",
     "data_center_cooling_water__return_temperature_rise": "degC",
+    "data_center_cooling_water__consumption_volume_flux": "m3 s-1",
+    "data_center_cooling_water__outfall_temperature_rise": "degC",
+    "water_user__heat_power": "MW",
+    "water_user__sensible_heat_to_water_power": "MW",
+    "water_user__latent_heat_to_water_power": "MW",
 }
 
 
@@ -445,6 +616,16 @@ class LakeCoolingBmi(ScalarPointBmi):
     """BMI 2.0 wrapper around waterledger_models.datacenter.lake: once-through lake cooling, daily by default. Inputs are the
     lake's natural surface temperature and wind speed; outputs the water drawn and returned and the extra
     evaporation the returned heat causes.
+
+    The forced evaporation is the returned water's, booked here once (design 0026; Andrew, Dec 3: nothing is ever double counted), as
+    the gas plant's lake design and the thermal plant book it: consumption is the forced evaporation, the return is the withdrawal less
+    it, and the return carries the heat less the evaporation's latent heat. So
+        withdrawal = consumption + return
+        heat = sensible + latent,  latent = forced evaporation x 1000 kg m-3 x L(T_lake) (FAO-56),
+                                   sensible = return x 1000 x 4186 x return_temperature_rise
+    and a ledger reading both heats counts each joule once. Until Dec 3 the return was the whole withdrawal at the full rise with the
+    forced evaporation beside it, which a ledger booking both counted twice. outfall_temperature_rise is the exchangers' rise, before
+    the lake sheds any of the heat: what a discharge permit reads. The water numbers (withdrawal, forced evaporation) don't change.
 
     Configuration (a YAML file, or the same keys as a dict):
         it_capacity_mw: 100
@@ -499,11 +680,20 @@ class LakeCoolingBmi(ScalarPointBmi):
         t = self._values["lake_water_surface__temperature"]
         wind_mph = self._values["atmosphere_bottom_air_flow__speed"] * lake.MPH_PER_MS
         q = lake.withdrawal_m3s(self._mw, p["utilization"], p["heat_factor"], p["rise_c"])
-        self._values["data_center_cooling_water__withdrawal_volume_flux"][0] = q
-        self._values["data_center_cooling_water__return_volume_flux"][0] = q
-        self._values["lake_water__forced_evaporation_volume_flux"][0] = lake.forced_evaporation_m3s(
-            self._mw, p["utilization"], p["heat_factor"], t, wind_mph, p["evap_error"])[0]
-        self._values["data_center_cooling_water__return_temperature_rise"][0] = p["rise_c"]
+        evap = float(lake.forced_evaporation_m3s(self._mw, p["utilization"], p["heat_factor"], t, wind_mph, p["evap_error"])[0])
+        heat = self._mw * p["utilization"] * p["heat_factor"]                        # MW: all of the campus's electricity, into the water
+        latent = evap * lake.RHO * float(hr.latent_heat(float(t[0]))) / 1e6
+        ret = q - evap
+        v = self._values
+        v["data_center_cooling_water__withdrawal_volume_flux"][0] = q
+        v["data_center_cooling_water__consumption_volume_flux"][0] = evap
+        v["data_center_cooling_water__return_volume_flux"][0] = ret
+        v["lake_water__forced_evaporation_volume_flux"][0] = evap
+        v["data_center_cooling_water__outfall_temperature_rise"][0] = p["rise_c"]
+        v["data_center_cooling_water__return_temperature_rise"][0] = (heat - latent) * 1e6 / (lake.RHO * lake.CP * ret) if ret > 0 else 0.0
+        v["water_user__heat_power"][0] = heat
+        v["water_user__latent_heat_to_water_power"][0] = latent
+        v["water_user__sensible_heat_to_water_power"][0] = heat - latent
 
     def finalize(self):
         self._forcing = None

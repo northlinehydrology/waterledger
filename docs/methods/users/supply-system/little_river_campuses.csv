@@ -1,0 +1,4 @@
+city,campuses,months,max_rel_error_own_plus_campuses,campus_share_2025,campus_delivered_share_2025
+round_rock,dc_switch_round_rock;dc_sabey_round_rock,324,7.771561172376096e-16,0.0026693393739585236,0.002219822623383908
+hutto,dc_skybox_hutto_2,324,9.992007221626409e-16,0.01939147078081735,0.01612594710132771
+pflugerville,dc_skybox_austin;dc_heatherwilde_pflugerville,324,6.661338147750939e-16,0.009560085172687449,0.007950166829606883

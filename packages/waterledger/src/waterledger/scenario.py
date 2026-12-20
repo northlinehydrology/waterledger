@@ -1,15 +1,16 @@
-"""A scenario: a proposal of a given kind at any Michigan place, before anything is filed. Public data only.
+"""A scenario: a proposal of a given kind at any place in a state Water Ledger publishes, before anything is filed. Public data only.
 
-Reads Water Ledger's data files (<site>/mi/data/*.json), which waterledger.states.mi writes, so anything built on this
-package and the public page use the same numbers; estimate() mirrors the page's est(). Without a local site, the files
-waterledger.org publishes are downloaded once and cached (PUBLISHED), so the package works on its own.
+Reads the state's Water Ledger data files (<site>/<st>/data/*.json), so anything built on this package and the public page use
+the same numbers; estimate() mirrors the page's est(). Without a local site, Michigan's come from its snapshot and every
+state's from the files waterledger.org publishes, downloaded once and cached (PUBLISHED), so the package works on its own.
+A place carries its state ("st", from its GEOID's first two digits), and everything after place() reads that state's files.
 """
 import json, math, os
 
 from waterledger_data.config import CACHE, SITE
 
-DATA = os.path.join(SITE, "mi", "data")
-PUBLISHED = "https://waterledger.org/mi/data/{name}.json"     # the same files, as published
+DATA = os.path.join(SITE, "mi", "data")                         # Michigan's, as before; data() reads any state's from <site>/<st>/data
+PUBLISHED = "https://waterledger.org/{st}/data/{name}.json"     # the same files, as published
 DESIGNS = {"dry": "Dry coolers or air-cooled chillers (no evaporation)", "assist": "Dry with evaporative pads on hot days", "hybrid": "Hybrid (evaporative in warm weather)", "towers": "Cooling towers (evaporative all year)", "lake": "Lake-source (once-through)"}
 SOURCE_LABEL = {"muni": "a public water system", "wells": "new wells in the aquifer", "lake": "lake surface water"}
 DEST_LABEL = {"sewer": "the public sewer", "septic": "a septic system on site", "water": "a river or lake (its own discharge)", "reuse": "treatment and reuse on site"}
@@ -19,51 +20,79 @@ LAND_LABEL = {"farm": "farm fields", "woods": "woods or meadow", "built": "exist
 _cache = {}
 
 
-def data(name):
-    """One of Michigan's data files: the local site's if there is one, else Michigan's snapshot (data.waterledger.org, which
-    carries the site files as published), else the file waterledger.org publishes (downloaded once)."""
-    if name not in _cache:
-        path = os.path.join(DATA, name + ".json")
+def _st(state):
+    return (state or "MI").lower()
+
+
+def state_of(gid):
+    """The postal code of the state a GEOID is in (its first two digits are the state's FIPS code)."""
+    from waterledger.states import state_for_fips
+    return state_for_fips(str(gid)[:2])
+
+
+def data(name, state="MI"):
+    """One of a state's data files (Michigan's by default): the local site's (<site>/<st>/data) if there is one; for Michigan, else
+    its snapshot (data.waterledger.org, which carries the site files as published); else the file waterledger.org publishes
+    (downloaded once and cached)."""
+    st = _st(state)
+    key = name if st == "mi" else f"{st}/{name}"
+    if key not in _cache:
+        path = os.path.join(DATA if st == "mi" else os.path.join(SITE, st, "data"), name + ".json")
         if not os.path.exists(path):
-            try:
-                from waterledger.national.data import fetch_snapshot
-                path = os.path.join(fetch_snapshot("MI"), "michigan", name + ".json")
-            except Exception:                                           # noqa: BLE001  no snapshot reachable: the published file
-                path = os.path.join(CACHE, "published", "mi", name + ".json")
+            path = os.path.join(CACHE, "published", st, name + ".json")
+            if st == "mi":
+                try:
+                    from waterledger.national.data import fetch_snapshot
+                    path = os.path.join(fetch_snapshot("MI"), "michigan", name + ".json")
+                except Exception:                                       # noqa: BLE001  no snapshot reachable: the published file
+                    pass
             if not os.path.exists(path):
                 import urllib.request
                 os.makedirs(os.path.dirname(path), exist_ok=True)
-                req = urllib.request.Request(PUBLISHED.format(name=name), headers={"User-Agent": "waterledger (python package)"})
+                req = urllib.request.Request(PUBLISHED.format(st=st, name=name), headers={"User-Agent": "waterledger (python package)"})
                 with urllib.request.urlopen(req, timeout=120) as r, open(path, "wb") as f:
                     f.write(r.read())
-        _cache[name] = json.load(open(path, encoding="utf-8"))
-    return _cache[name]
+        _cache[key] = json.load(open(path, encoding="utf-8"))
+    return _cache[key]
 
 
-def place(gid):
-    p = next((x for x in data("places")["places"] if x["g"] == str(gid)), None)
+def place(gid, state=None):
+    """A place's record from its state's places file, with its state ("st") and its name as a sentence gives it ("base"). `state` defaults to the GEOID's."""
+    st = (state or state_of(gid)).upper()
+    p = next((x for x in data("places", st)["places"] if x["g"] == str(gid)), None)
     if p is None:
-        raise KeyError(f"No Michigan place with GEOID {gid}")
-    b = p["n"].rsplit(" ", 2)[0] if p["n"].endswith("charter township") else p["n"].rsplit(" ", 1)[0]
-    p = dict(p, base=b if p["k"] == "city" else b + (" Charter Township" if p["k"] == "charter township" else " Township"))
-    return p
+        raise KeyError(f"No {_name(st)} place with GEOID {gid}")
+    if p.get("b"):
+        return dict(p, base=p["b"], st=st)
+    b = p["n"].rsplit(" ", 2)[0] if p["n"].endswith("charter township") else p["n"].rsplit(" ", 1)[0]       # files from before the base: no "b"
+    return dict(p, base=b if p["k"] == "city" else b + (" Charter Township" if p["k"] == "charter township" else " Township"), st=st)
 
 
-def find(name, county=None):
-    """GEOID of a place by name ('Gaines', 'Gaines charter township'), optionally within a county."""
+def _name(st):
+    from waterledger.states import NAMES
+    return NAMES.get(st.upper(), st.upper())
+
+
+def find(name, county=None, state="MI"):
+    """GEOID of a place in a state (Michigan by default) by name ('Gaines', 'Gaines charter township', 'Houston city'), optionally within a county."""
     name = name.lower()
-    hits = [p for p in data("places")["places"] if p["n"].lower().startswith(name) and (county is None or p["c"].lower() == county.lower())]
+    hits = [p for p in data("places", state)["places"] if p["n"].lower().startswith(name) and (county is None or p["c"].lower() == county.lower().removesuffix(" county"))]
     exact = [p for p in hits if p["n"].lower() == name]
     if exact:
         return exact[0]["g"]
     if len(hits) != 1:
-        raise KeyError(f"{name!r} matches {[p['n'] + ', ' + p['c'] for p in hits[:6]] or 'nothing'}; give the full name (e.g. 'saline township') or the GEOID")
+        raise KeyError(f"{name!r} matches {[p['n'] + ', ' + p['c'] for p in hits[:6]] or 'nothing'} in {_name(_st(state))}; give the full name (e.g. 'saline township') or the GEOID")
     return hits[0]["g"]
 
 
 def lonlat(p):
-    from waterledger.states.mi import KX, LAT1, LON0, SC
-    return p["x"] / (KX * SC) + LON0, LAT1 - p["y"] / SC
+    """(lon, lat) of a place or plant from its map coordinates, by its state's map projection (map.json; the place's "st", Michigan's for a
+    plant or a record without one). Files from before the projection was written there use Michigan's former builder's constants."""
+    pr = data("map", p.get("st")).get("projection")
+    if not pr:
+        from waterledger.states.mi import KX, LAT1, LON0, SC
+        pr = {"kx": KX, "scale": SC, "lon0": LON0, "lat1": LAT1}
+    return p["x"] / (pr["kx"] * pr["scale"]) + pr["lon0"], pr["lat1"] - p["y"] / pr["scale"]
 
 
 def band(stat, x):
@@ -129,10 +158,12 @@ def pue_by_design(regions, lake=None):
     return out
 
 
-def cell(cid):
-    """An ERA5 cell's results (model 1.8, design 0004): the site's data/cells/<cell>.json, else Michigan's format 3 snapshot's
+def cell(cid, state="MI"):
+    """An ERA5 cell's results (model 1.8, design 0004): the site's <st>/data/cells/<cell>.json, else, for Michigan, its format 3 snapshot's
     (data.waterledger.org, fetched when needed and checked), else the file waterledger.org publishes."""
     name = f"cells/{cid}"
+    if _st(state) != "mi":
+        return data(name, state)
     if name not in _cache and not os.path.exists(os.path.join(DATA, name + ".json")):
         try:
             from waterledger.national.data import SnapshotData, fetch_snapshot
@@ -162,16 +193,16 @@ def cooling(p, D=None, plant=DEFAULT_PLANT):
     """(D, the key its regions are read by) for a place's cooling. Model 1.8 site data names the place's ERA5 cell (p["e"]), whose results
     come from cells/ and stand in D's regions under the cell's id, as the page loads them; before, the place's region's (p["r"]). The
     region stays the place's for rainfall, road salt and golf. `plant`: the cooling plant inside the building (model 1.10, for_plant)."""
-    D = D or data("estimates")
+    D = D or data("estimates", p.get("st"))
     cid = p.get("e")
     if not cid:
         return {**D, "regions": {**D["regions"], p["r"]: for_plant(D["regions"][p["r"]], plant)}}, p["r"]
-    return {**D, "regions": {**D.get("regions", {}), cid: for_plant(cell(cid), plant)}}, cid
+    return {**D, "regions": {**D.get("regions", {}), cid: for_plant(cell(cid, p.get("st")), plant)}}, cid
 
 
 def estimate(p, mw, cool, dest, region=None, plant=DEFAULT_PLANT):
     """Water taken, evaporated or lost, and sent out (MGD, lo/mid/hi), as on the page."""
-    D = data("estimates")
+    D = data("estimates", p.get("st"))
     if region is None:
         D, region = cooling(p, D, plant)
     if cool == "lake":
@@ -251,12 +282,11 @@ def cooling_estimate(D, region, cool, mw, dest):
     return E
 
 
-def septic_rule(gpd):
-    """Michigan's rules for sanitary sewage to a septic system (Part 22: R 323.2210, 2211, 2216), as on the page (WQ.septicRule). `gpd` is what goes to the system, without
-    condensate (a septic estimate's to_sewer)."""
-    return ("the county health department approves the design; no state permit is needed under 6,000 gallons a day" if gpd < 6000
-            else "it falls under a state permit-by-rule (6,000 to 10,000 gallons a day): the county health department approves it, and the flow is metered and reported to EGLE each year" if gpd < 10000
-            else "it needs a groundwater discharge permit from EGLE (above 10,000 gallons a day)")
+def septic_rule(gpd, state="MI"):
+    """A state's rules for sanitary sewage to a septic system (Michigan's: Part 22, R 323.2210, 2211, 2216), from its rules file (rules.septic_line), as on
+    the page (WQ.septicRule); "" where the state's file has none. `gpd` is what goes to the system, without condensate (a septic estimate's to_sewer)."""
+    from waterledger import rules
+    return rules.septic_line(state.upper(), gpd)
 
 
 def _plants_near(p, km=40):
@@ -268,22 +298,44 @@ def _plants_near(p, km=40):
     st = wi.place_stem(p["n"])
     lon, lat = lonlat(p)
     rows = []
-    for q in data("waters")["plants"]:
-        q_lon, q_lat = lonlat(q)
+    for q in data("waters", p.get("st"))["plants"]:
+        q_lon, q_lat = lonlat({**q, "st": p.get("st")})
         d = distance_km(lat, lon, q_lat, q_lon)
         rows.append({**q, "km": d, "own": is_own(q["city"] == st, d)})
     rows = [q for q in rows if q["km"] <= km and (q["own"] or (q["design"] or 0) >= 0.5)]
     return rank(rows, st, "township" in p["n"].lower(), main_system(p.get("w")))
 
 
+def plants_for(p, k=3):
+    """A place's sewer plants in the page's form (waters.json's plants, with km, own, system and basis), as WQ.plantsFor: the package's own choice where the
+    place carries it (`pl`: [plant index, km, own, system, basis], design 0023), else the rule above on map coordinates."""
+    if p.get("pl"):
+        W = data("waters", p.get("st"))["plants"]
+        return [{**W[x[0]], "km": x[1], "own": bool(x[2]), "system": bool(x[3]), "basis": x[4] if len(x) > 4 and x[4] else None} for x in p["pl"][:k]]
+    return _plants_near(p)[:k]
+
+
+def serves(p):
+    """Whether a public water system covers enough of the place to be taken as there (5% or more, waterledger_data.supply.SERVES_SHARE), as WQ.serves
+    and waterledger.national.provider.serves. A system on less is listed but the place counts as having none."""
+    from waterledger.national.provider import serves as _serves
+    return _serves(p.get("w") or [])
+
+
 def near_system(p):
-    """The nearest sizable public water system to a place, by the rule every state has (waterledger_data.supply.nearest_sizable): from the place's point to the edge of the system's service
-    area. Michigan's builder stores it as the place's "near" (WQ.nearSystem reads the same). Data from before 3.9.0 has none, and the rule then was center to center: serving more
-    than SYS_POP people and covering at least a quarter of a city or township (map coordinates, 1/60 degree = 1.852 km)."""
+    """The nearest sizable public water system to a place, by the rule every state has (waterledger_data.supply.nearest_sizable): from the place's point to the edge of
+    the system's service area, serving more than SYS_POP people. The site's places carry the package's choice (`ns`: [pwsid, name, population, connections, km]), as
+    WQ.nearSystem reads it; data from before 3.30 carried it as `near`; data from before 3.9.0 has none, and the rule then was center to center: serving more than
+    SYS_POP people and covering at least a quarter of a city or township (map coordinates, 1/60 degree = 1.852 km)."""
+    if "ns" in p:
+        n = p["ns"]
+        return {"w": {"pwsid": n[0], "name": n[1], "pop": n[2], "connections": n[3]}, "place": None, "km": n[4]} if n else None
     if "near" in p:
         return {"w": p["near"], "place": None, "km": p["near"]["km"]} if p["near"] else None
+    if p.get("pl") is not None:          # site files that choose plants (3.30 and later) carry `ns` wherever there is a sizable system: none here
+        return None
     best = None
-    for q in data("places")["places"]:
+    for q in data("places", p.get("st"))["places"]:
         if q["g"] == p["g"] or not q["w"]:
             continue
         for w in q["w"]:
@@ -296,28 +348,40 @@ def near_system(p):
 
 
 def src_for(p, cool):
-    """Where a campus's water most likely comes from [A], as on the page (WQ.srcFor). A system EPA maps in the place. With none
+    """Where a campus's water most likely comes from [A], as on the page (WQ.srcFor). A system EPA maps in the place (serves). With none
     mapped: dry or pads from a sizable system within SEWER_KM (it extends its pipes); towers and hybrid from new wells, which avoid a
     utility's peak-day limits; nothing within reach, new wells."""
-    if p["w"]:
+    if serves(p):
         return {"src": "muni", "near": None, "reach": False}
     near = near_system(p)
     reach = bool(near) and near["km"] <= SEWER_KM
     return {"src": "muni" if reach and cool not in ("towers", "hybrid") else "wells", "near": near, "reach": reach}
 
 
+SURVEYED = ("name", "inside", "county")      # a plant chosen from the survey's sewers is reached by sewer whatever the distance (national.provider.SURVEYED, design 0023)
+
+
 def dest_for(p, cool, sew_mgd):
-    """Where a campus's wastewater most likely goes [A], as on the page (WQ.destFor). The sewer when EPA maps a public water system in the place (its plant within 40 km),
-    or a plant is within SEWER_KM;
-    evaporative blowdown only if it fits in the plant's spare design flow. Otherwise a dry or pads campus's mostly sanitary flow goes to a
-    septic system on site, and blowdown to the campus's own treatment plant and a stream. The plant is in the page's form (n, design, flow, km)."""
-    pls = _plants_near(p)
+    """Where a campus's wastewater most likely goes [A], as on the page (WQ.destFor). The sewer when the place's first plant (plants_for) is in reach: a public water
+    system serves the place, the plant is within SEWER_KM, or the survey's sewers reach it from the place; evaporative blowdown only if it fits in the plant's
+    spare design flow. Otherwise a dry or pads campus's mostly sanitary flow goes to a septic system on site, and blowdown to the campus's own treatment plant
+    and a stream. The plant is in the page's form (n, design, flow, km, basis)."""
+    pls = plants_for(p, 1)
     q = pls[0] if pls else None
+    sys_ = serves(p)
     evap = cool in ("towers", "hybrid")
-    reach = bool(q) and (bool(p["w"]) or q["km"] <= SEWER_KM)
+    reach = bool(q) and (sys_ or q["km"] <= SEWER_KM or q.get("basis") in SURVEYED)
     room = q["design"] - q["flow"] if q and q.get("flow") else None
     why = "far" if not reach else "full" if evap and room is not None and sew_mgd > room else ""
-    return {"dest": ("water" if evap else "septic") if why else "sewer", "q": q, "sys": bool(p["w"]), "room": room, "why": why}
+    return {"dest": ("water" if evap else "septic") if why else "sewer", "q": q, "sys": sys_, "room": room, "why": why}
+
+
+def incorporated(p):
+    """Whether a place's record is an incorporated place (cities, villages, towns, boroughs; not a census-designated place, and not a New England or New York
+    town, which is a county subdivision), as the page's WQ.incorporated and Place.incorporated."""
+    if p.get("lv") is not None:
+        return p["lv"] == "place" and "cdp" not in str(p["k"])
+    return p["k"] in ("city", "village", "town", "borough")
 
 
 def land_default(incorporated):
@@ -325,18 +389,19 @@ def land_default(incorporated):
     return (50, "built") if incorporated else (200, "farm")
 
 
-def scenario(gid, mw=None, cool="assist", src=None, dest=None, acres=None, before=None, imp=0.5, power="state_mix", h12=0, name=None, plant=DEFAULT_PLANT):
-    p = place(gid)
+def scenario(gid, mw=None, cool="assist", src=None, dest=None, acres=None, before=None, imp=0.5, power="state_mix", h12=0, name=None, plant=DEFAULT_PLANT, state=None):
+    """A proposal at a place (by GEOID, in the GEOID's state unless `state` says otherwise), with the page's starting settings where none are given."""
+    p = place(gid, state)
     # the page's starting settings for a place [A]: cities a smaller campus on a smaller, built-up site; townships 300 MW on farmland
     # and pads on hot days (assist) where no design is published (Andrew, Nov 15, 2026; dry until then): most proposals say closed loop, which
     # doesn't rule out water in the hottest weather
     city = p["k"] == "city"
-    mw = mw or (100 if city else 300)
+    mw = mw or (100 if city else 300)          # the page's starting size: a city's smaller
     src = src or src_for(p, cool)["src"]   # the page's starting water source for the place and cooling design
     check_lake(p["base"], p.get("gl"), cool, src)
     if not dest:
         dest = dest_for(p, cool, estimate(p, mw, cool, "sewer", plant=plant)["sewer"]["mid"])["dest"]
-    start_acres, start_land = land_default(city)
+    start_acres, start_land = land_default(incorporated(p))     # as the page: every incorporated place, villages and towns too
     before = before or start_land
     acres = acres or start_acres
     return {"place": p, "mw": mw, "cool": cool, "src": src, "dest": dest, "acres": acres, "before": before, "imp": imp, "power": power,

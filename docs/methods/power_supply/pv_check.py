@@ -1,6 +1,6 @@
 """Design 0014's check 5 for PV: the PVWatts chain on ERA5 (supply/pv.py) against EIA's reported output at tracking PV plants, in aggregate only.
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run python docs/methods/power_supply/pv_check.py
+    uv run python docs/methods/power_supply/pv_check.py
 
 Input: EIA-860 2024 (3_3_Solar: generators; 2___Plant: latitude and longitude) and EIA-923 2024 (Page 1, net generation), unzipped under
 $WL_POWER_WORK/dl/eia860/x and $WL_POWER_WORK/dl/f923. A plant is in the check when every one of its PV generators is operating (status OP),
@@ -11,7 +11,7 @@ that nameplate where both are given and the ratio is 1.0-2.0, else pv.py's centr
 
 Observed: a state's fleet AC capacity factor, the plants' summed 2024 net generation over their summed AC nameplate x 8,784 hours. Modeled:
 pv.hourly at the plant's latitude and longitude on its ERA5 cell's 2024 weather (era5.cell's land rule; global and direct horizontal radiation,
-2 m temperature, 100 m wind, the hours of 2024 in local standard time as era5.supply keeps them), pv.RANGES' midpoints with resource 1.0 and the
+2 m temperature, 100 m wind, the hours of 2024 in local solar time as era5.supply keeps them), pv.RANGES' midpoints with resource 1.0 and the
 plant's own ILR, capacity-weighted the same way. Also: the modeled fleet at ILR 1.3 for every plant, the fleet without plants that report
 storage on site (EIA-860's plant flag), and the resource factor that makes the modeled fleet equal the observed one (pv.output run on a grid
 of factors, interpolated). Nothing is tuned.
@@ -25,6 +25,8 @@ import os, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from waterledger_data.config import CACHE
+
 import numpy as np
 import pandas as pd
 
@@ -34,7 +36,7 @@ from waterledger_data import era5
 from waterledger_models.supply import pv
 
 HERE = Path(__file__).resolve().parent
-WORK = Path(os.environ.get("WL_POWER_WORK", "~/.cache/waterledger/power_water_work")).expanduser()
+WORK = Path(os.environ.get("WL_POWER_WORK") or os.path.join(CACHE, "power_water_work")).expanduser()   # the EIA downloads and fetched weather
 E860, E923 = WORK / "dl" / "eia860" / "x", WORK / "dl" / "f923"
 WX = WORK / "pv_check_era5_2024"
 STATES = ("MI", "OH", "IN", "WI", "MN", "IL", "PA", "NY", "VA", "NC", "GA", "FL", "TX", "CO", "AZ", "NV", "CA")
@@ -43,7 +45,7 @@ MIN_PLANTS, MIN_MW = 5, 5.0
 HOURS = 8784                                     # 2024
 YEAR = 2024
 VARS = ("shortwave_radiation", "direct_radiation", "temperature_2m", "wind_u_component_100m", "wind_v_component_100m")
-U0 = np.datetime64(f"{YEAR - 1}-12-31T00", "h")  # UTC, wide enough for local standard time in 2024 anywhere in the states
+U0 = np.datetime64(f"{YEAR - 1}-12-31T00", "h")  # UTC, wide enough for local solar time in 2024 anywhere in the states
 U1 = np.datetime64(f"{YEAR + 1}-01-01T12", "h")
 FACTORS = np.round(np.arange(0.60, 1.101, 0.01), 2)
 TRIM = (0.5, 1.2)                                # observed over modeled outside this: a plant out for months or misreported [A]

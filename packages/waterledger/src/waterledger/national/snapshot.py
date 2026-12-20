@@ -119,6 +119,7 @@ def write(state, out, date=None, checks=None, runs_dir=None, no_cells=False):
     from waterledger_data import divisions, energy, greatlakes, power as pw, receiving, supply, wastewater
     from waterledger_models import MODEL_VERSION
     from waterledger_models.datacenter import cooling as cw
+    from waterledger_models.datacenter.physics import DRAWS
     import waterledger
     import waterledger_data
     import waterledger_models
@@ -149,9 +150,10 @@ def write(state, out, date=None, checks=None, runs_dir=None, no_cells=False):
     nearest = {g: [w["pwsid"], km] for g, (w, km) in live.nearest_systems([g for g in pl.geoid if not any(v["share"] >= supply.SERVES_SHARE for v in by.get(g, []))]).items() if w}
     _write(os.path.join(folder, "supply.json"), {
         "systems": {r.pwsid: {"name": r.name, "population": int(r.population or 0), "connections": int(r.connections or 0)} for r in sy.itertuples()},
-        "by_place": {g: [[w["pwsid"], w["share"]] for w in ws] for g, ws in by.items()}, "nearest": nearest})
+        "by_place": {g: [[w["pwsid"], w["share"]] for w in ws] for g, ws in by.items()}, "nearest": nearest,
+        "sellers": supply.sellers(state)})                     # who each system buys from (design 0023)
 
-    _write(os.path.join(folder, "wastewater.json"), {"plants": wastewater.plants(state)})
+    _write(os.path.join(folder, "wastewater.json"), {"plants": wastewater.plants(state), "served": wastewater.served_by(state, pl)})      # design 0023
 
     sheds = receiving.watersheds_by_place(state, pl)
     starts = sorted({v["h12"][0]["code"] for v in sheds.values() if v["h12"]})
@@ -162,11 +164,11 @@ def write(state, out, date=None, checks=None, runs_dir=None, no_cells=False):
 
     storms, rain = nc.storms_and_rain(state)
     divs = nc.division_stations(state)            # format 3: the divisions' stations, for rainfall, salt and golf; cooling is by cell
-    _write(os.path.join(folder, "climate.json"), {"divisions": divs, "staff_runs": cw.staff_runs(200),
+    _write(os.path.join(folder, "climate.json"), {"divisions": divs, "staff_runs": cw.staff_runs(DRAWS),         # the model's own draws, as Michigan's build has used (design 0011: 200 before, in every state)
                                                    "design_storms_in": storms, "rain_in": rain, "rain_from": nc.rain_from(state), "salt_events": nc.salt_events(divs),
                                                    "lake_source": nc.lake_source(sorted({v["lake"] for v in shore.values()}))})
 
-    us = energy.utilities_by_place(state, pl)
+    us = energy.mark_counties(state, energy.utilities_by_place(state, pl), pl)       # EIA-861 county lists, for the screen (design 0011)
     loads = energy.loads(state)
     bas = {u["balancing_authority"] for v in us.values() for u in v if u["balancing_authority"]}
     _write(os.path.join(folder, "energy.json"), {"by_place": us, "loads": {str(k): v for k, v in loads.items()},
@@ -174,6 +176,11 @@ def write(state, out, date=None, checks=None, runs_dir=None, no_cells=False):
                                                   "residential": pw.residential(state, pw.latest_eia861()), "state_retail_mwh": pw.state_retail_mwh(state, pw.latest_eia861())})
 
     wu_source, inputs, wu_years = write_water_use(state, folder)
+
+    from waterledger_data import layers
+    own = layers.build(state, pl)                 # the state's own layers on the base (design 0011): read by the provider wherever present
+    if own:
+        _write(os.path.join(folder, "layers.json"), own)
 
     files = {}
     for name in sorted(os.listdir(folder)):
@@ -191,7 +198,8 @@ def write(state, out, date=None, checks=None, runs_dir=None, no_cells=False):
                             "cooling_weather": "Copernicus ERA5 (Open-Meteo's open copy), corrected near the shore toward NOAA ISD and ECCC stations (designs 0004, 0005)",
                             "energy": "HIFLD retail service territories (PNNL), EIA-861, Siddik et al. 2024", "wateruse": wu_source},
                 "water_use_years": wu_years, "inputs_downloaded_since": _oldest_download(), "files": files, "inputs": inputs, "checks": checks,
-                "cells": cell_files, "cell_rule": {"land_at_least": era5.LAND}, "weather": weather, "correction": correction}
+                "cells": cell_files, "cell_rule": {"land_at_least": era5.LAND}, "weather": weather, "correction": correction,
+                "layers": layers.describe(state)}
     if no_cells:
         manifest["no_cells"] = True
     _write(os.path.join(folder, "manifest.json"), manifest)

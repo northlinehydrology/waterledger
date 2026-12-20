@@ -49,13 +49,13 @@ def test_hourly_factors_follow_the_hour():
 
 
 def test_local_hours_meet_the_grid_tables_utc_hours(monkeypatch):
-    """A BA whose water per MWh is its UTC hour of day: the cell's local standard hours (round(lon / 15) from UTC) read it back shifted."""
+    """A BA whose water per MWh is its UTC hour of day: the cell's local solar hours (round(lon / 15) from UTC) read it back shifted."""
     from waterledger_data import grid930
     hours = np.arange(np.datetime64("2019-01-01T00"), np.datetime64("2025-01-01T00"), np.timedelta64(1, "h"))
     hod = hours.astype(int) % 24
     monkeypatch.setattr(grid930, "intensity", lambda ba: {"hour": hours, "consumed": hod.astype(float), "withdrawn": 10.0 * hod,
                                                           "generation": np.full(len(hours), 1000.0)})
-    cid = "42.75_-85.50"                                      # 85.5 W: local standard time is UTC - 6 h
+    cid = "42.75_-85.50"                                      # 85.5 W: local solar time is UTC - 6 h
     local = (hours + np.timedelta64(-6, "h"))
     times = [str(x)[:16] for x in local.astype("datetime64[m]")]
     t = np.random.default_rng(1).normal(10, 8, len(hours))
@@ -86,10 +86,22 @@ def test_a_new_state_takes_its_bas_from_its_local_build(monkeypatch):
         raise OSError("no snapshot")
     monkeypatch.setattr(data, "fetch_snapshot", no_snapshot)
     monkeypatch.setattr(data.LiveData, "places", lambda self: None)
+    monkeypatch.setattr(data.LiveData, "layer", lambda self, category: None)
     monkeypatch.setattr(energy, "utilities_by_place", lambda state, pl: {"1": [{"balancing_authority": "PJM"}, {"balancing_authority": "MISO"}],
                                                                         "2": [{"balancing_authority": None}]})
     cells = {"40.00_-86.00": {"places": [{"geoid": "1"}, {"geoid": "2"}]}, "41.00_-86.00": {"places": [{"geoid": "2"}]}}
     assert E.cell_bas("IN", cells) == {"40.00_-86.00": ["MISO", "PJM"], "41.00_-86.00": []}
+
+
+def test_cells_take_the_grids_of_the_states_own_utility_layer(tmp_path, monkeypatch):
+    """Texas's utility layer (PUCT's areas) comes before HIFLD's in the estimate, so a cell's runs carry its grids too: Lubbock, in SPP on
+    HIFLD's territories, is in ERCOT on PUCT's."""
+    import json
+    from waterledger.national import data
+    (tmp_path / "energy.json").write_text(json.dumps({"by_place": {"4845000": [{"balancing_authority": "SWPP"}]}}))
+    (tmp_path / "layers.json").write_text(json.dumps({"utilities": {"4845000": [{"balancing_authority": "ERCO", "order": 0}]}}))
+    monkeypatch.setattr(data, "fetch_snapshot", lambda state, date=None: str(tmp_path))
+    assert E.cell_bas("TX", {"33.50_-102.00": {"places": [{"geoid": "4845000"}]}}) == {"33.50_-102.00": ["ERCO", "SWPP"]}
 
 
 def test_the_estimate_reads_the_runs_grid_water():

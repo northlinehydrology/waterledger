@@ -93,7 +93,7 @@ above 2024's plant water per MWh. Results and checks are in the methods log, Nov
 
 - Step 5: `cooling.run_location(..., grid=)` adds `grid_<BA>_<kind>_avg` and `_peak_1in10` for each BA serving a cell's
   places (`era5.cell_bas`; Michigan's cells MISO and PJM), with the table fit on the cell's own corrected temperature
-  (`era5.grid_factors`; the run's local standard hours shifted to UTC). `est.grid_water` reads the place's BA. A test holds
+  (`era5.grid_factors`; the run's local solar hours shifted to UTC). `est.grid_water` reads the place's BA. A test holds
   the plant water to the campus's electricity times the factor, average day and peak day. Gaines (shared loop, 100 MW,
   20 draws): towers 73.9 MW give 0.55 MGD consumed at MISO's plants on the average day and 0.72 on the peak day; the
   annual power options are unchanged. The grid adds about 12% to a run.

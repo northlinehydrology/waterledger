@@ -1,0 +1,16 @@
+{
+ "seed": 20261206,
+ "r": 60,
+ "levels": 4,
+ "weather": "Rappahannock sta070",
+ "years": "2010-2019",
+ "supply-system": {
+  "runs": 840,
+  "k": 13
+ },
+ "home-wells": {
+  "runs": 720,
+  "k": 11
+ },
+ "seconds": 413.8
+}

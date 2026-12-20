@@ -1,7 +1,7 @@
 """Design 0018's check A5, at the Clam River: AORC against ERA5 year by year, 2000-2022, for the 10 m wind and the global horizontal radiation,
 and the AORC path's solar and wind capacity factors beside the ERA5 path's.
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs \
+    uv run --with "zarr<3" --with "numcodecs<0.16" --with s3fs \
         python docs/methods/power_supply/aorc_drift.py
 
 Why: the Clam River study finds the forcing's (AORC's) wind 30-50% above the Cadillac airport anemometer and falling against it after 2014, and

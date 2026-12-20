@@ -5,13 +5,15 @@
     waters    EPA ATTAINS impaired waters, ECHO and CWNS sewer plants, county rainfall, household wells
     power     electric utility territories and EIA-861 loads
     wateruse  water use by county: USGS 2015 estimates for every state; Ohio, Texas and Virginia's own figures
+    records   a study's user records as served: ECHO DMRs, SDWIS, EGLE, Virginia DEQ and TWDB withdrawals (design 0028)
+    methods   the methods scripts' inputs (docs/methods/), by name from R2, checked against their set's manifest
 
 Submodules load on first use, so `import waterledger_data` stays light.
 """
 import importlib
 
-__version__ = "3.25.0"
-_SUB = ("climate", "config", "places", "power", "waters", "wateruse")
+__version__ = "3.35.0"
+_SUB = ("climate", "config", "methods", "places", "power", "records", "waters", "wateruse")
 
 
 def __getattr__(name):

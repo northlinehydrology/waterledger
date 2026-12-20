@@ -10,6 +10,8 @@ import argparse, json, os, urllib.request
 
 import numpy as np
 
+from waterledger_data.config import CACHE
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 Y0, Y1 = 2015, 2024
 # site, operator, lat, lon, kind, stated value, bound ("=" a stated figure, "<" an upper bound on the share, so the setting is at least what it implies), source
@@ -48,7 +50,7 @@ def implied(times, t, kind, value):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cache", default=os.path.join(HERE, ".cache"))
+    ap.add_argument("--cache", default=os.path.join(CACHE, "switch-setting"))
     a = ap.parse_args()
     lines = ["# Switch settings implied by operators' stated time on water", "",
              f"Open-Meteo archive (ERA5-based) hourly 2 m dry-bulb at each point, {Y0}-{Y1} (`implied_switch.py`). A share of the year is read as a share",

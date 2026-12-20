@@ -1,6 +1,6 @@
 """Every public source the data package reads still answers (nightly; `pytest -m live`). Small requests only, using the same
 addresses the modules use, so a moved or broken service shows up here before a state build needs it."""
-import gzip, io, json, urllib.parse, urllib.request
+import gzip, io, json, time, urllib.error, urllib.parse, urllib.request
 
 import pytest
 
@@ -10,11 +10,18 @@ pytestmark = pytest.mark.live
 UA = {"User-Agent": "waterledger-nightly (+https://github.com/northlinehydrology/waterledger)"}
 
 
-def get(url, params=None, nbytes=None):
+def get(url, params=None, nbytes=None, tries=3):
+    """A 5xx or a timeout is tried again after a pause (federal ArcGIS servers have slow minutes); a 4xx or a wrong answer fails at once."""
     q = url + ("?" + urllib.parse.urlencode(params) if params else "")
-    with urllib.request.urlopen(urllib.request.Request(q, headers=UA), timeout=90) as r:
-        assert r.status == 200, q
-        return r.read(nbytes) if nbytes else r.read()
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(q, headers=UA), timeout=90) as r:
+                assert r.status == 200, q
+                return r.read(nbytes) if nbytes else r.read()
+        except (urllib.error.HTTPError, TimeoutError, urllib.error.URLError) as e:
+            if i == tries - 1 or (isinstance(e, urllib.error.HTTPError) and e.code < 500):
+                raise
+            time.sleep(30 * (i + 1))
 
 
 def arcgis_count(url, where="1=1"):

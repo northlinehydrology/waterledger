@@ -1,4 +1,4 @@
-"""Local standard time at any place, on values worked by hand."""
+"""Local solar time (the mean sun, to the nearest hour) at any place, on values worked by hand."""
 import numpy as np
 import pytest
 
@@ -8,7 +8,7 @@ from waterledger_models.weather import local_standard_offset, open_meteo_local_s
 
 @pytest.mark.parametrize("lon,hours", [(-85.5, -6), (-83.0, -6), (-77.5, -5), (-99.9, -7), (-157.8, -11)])
 def test_local_standard_offset(lon, hours):
-    assert local_standard_offset(lon) == hours    # lon / 15, rounded: the rule the station records use
+    assert local_standard_offset(lon) == hours    # lon / 15, rounded: the sun's clock to the nearest hour, not a legal zone
 
 
 def test_utc_moved_to_local_standard_and_trimmed_to_whole_days():

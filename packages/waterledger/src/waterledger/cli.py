@@ -1,6 +1,7 @@
 """waterledger build-state <ST>: build a state's data. waterledger era5 run <ST> --part k/n: the cooling runs on ERA5 cells. waterledger
 publish <ST> --dir <snapshot root>: upload a checked snapshot to data.waterledger.org. waterledger build <state> [all|estimates|waters|power]: Michigan's site
-data, part by part (paths from waterledger_data.config); kept for scripts, build-state MI runs the same build."""
+data, part by part (paths from waterledger_data.config); kept for scripts, build-state MI runs the same build. waterledger methods-inputs: what the
+methods scripts' inputs would put on R2 (tools/methods_inputs.toml; uploads only with --upload)."""
 import argparse, os, sys
 
 from waterledger.states import STATES, builder
@@ -55,6 +56,31 @@ def _era5(a):
         sys.exit(130)
 
 
+def _methods_inputs(a):
+    import tempfile, tomllib
+    from waterledger_data import methods, r2
+    spec = tomllib.load(open(a.spec, "rb"))
+    sets, plan = methods.build(spec, dict(r.split("=", 1) for r in a.root), a.date)
+    for line in methods.summary(sets, plan):
+        print(line)
+    if a.files:
+        for st, bucket, key, p, n in plan:
+            print(f"{n:>12,}  {bucket}/{key}  <- {p}")
+    if a.stage:
+        print("staged:", methods.stage(sets, plan, a.stage))
+    out = a.out or tempfile.mkdtemp(prefix="methods-inputs-")
+    manifests = methods.write(sets, out)
+    print("manifests:", manifests)
+    if not a.upload:
+        print("dry run: nothing uploaded (--upload uploads)")
+        return
+    stores = {m["bucket"]: r2.from_env(bucket=m["bucket"]) for m in sets.values()}
+    if any(s is None for s in stores.values()):
+        sys.exit("R2 is not set up: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, or WATERLEDGER_R2=wrangler")
+    methods.upload(sets, plan, manifests, stores)
+    print("uploaded", len(plan), "files and", len(manifests), "manifests")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="waterledger", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -78,6 +104,16 @@ def main(argv=None):
     pb.add_argument("--dir", required=True, help="the snapshot root (the --out given to snapshot)")
     pb.add_argument("--date", default=None, help="the snapshot to publish (default the newest under --dir)")
     pb.add_argument("--build", default=None, help="the build report (build-state --out's ST_build.json), published as build.json")
+    mi = sub.add_parser("methods-inputs", help="the methods scripts' inputs for R2 (waterledger_data.methods): list what would go where "
+                        "(the default, uploading nothing), --stage a local copy to check the scripts on, or --upload")
+    mi.add_argument("--spec", default="tools/methods_inputs.toml", help="the set's spec (default tools/methods_inputs.toml)")
+    mi.add_argument("--root", action="append", default=[], metavar="NAME=PATH", help="a root folder other than the spec's")
+    mi.add_argument("--date", default=None, help="the set's date (default the spec's)")
+    mi.add_argument("--out", default=None, help="write the manifests here, under <bucket>/methods/<date>/")
+    mi.add_argument("--stage", default=None, metavar="DIR", help="link every file and write the manifests under DIR/<bucket>/, as R2 would hold them")
+    mi.add_argument("--files", action="store_true", help="list every file, not only each source's count and bytes")
+    mi.add_argument("--upload", action="store_true", help="upload to R2 (needs R2_* credentials or WATERLEDGER_R2=wrangler); "
+                    "without it nothing leaves this machine")
     sn = sub.add_parser("snapshot", help="write a state's snapshot files from its built data (run build-state first)")
     sn.add_argument("state")
     sn.add_argument("--out", required=True)
@@ -112,24 +148,18 @@ def main(argv=None):
             model = json.load(open(os.path.join(a.dir, a.state.upper(), a.snapshot_id, "manifest.json"), encoding="utf-8"))["model_version"]
         print(json.dumps(pointer(json.load(open(a.old, encoding="utf-8")) if a.old and os.path.exists(a.old) else None, a.state.upper(), a.snapshot_id, model)))
         return
+    if a.cmd == "methods-inputs":
+        _methods_inputs(a)
+        return
     if a.cmd == "publish":
         from waterledger.national.publish import publish
         print("published", publish(a.state, a.dir, a.date, a.build))
         return
-    if a.cmd == "snapshot":
-        if a.state.upper() == "MI":                       # Michigan: from its own data, with its site files carried along
-            from waterledger.states.mi.snapshot import write as write_mi
-            print(write_mi(a.out, a.date))
-        else:
-            from waterledger.national.snapshot import write
-            print(write(a.state, a.out, a.date, no_cells=a.no_cells))
+    if a.cmd == "snapshot":                               # every state, Michigan included, on the base with its own layers (design 0011)
+        from waterledger.national.snapshot import write
+        print(write(a.state, a.out, a.date, no_cells=a.no_cells))
         return
     if a.cmd == "build-state":
-        if a.state.lower() in STATES:                     # a state with its own data (Michigan) builds from that, not the national tier
-            from waterledger.states.mi.fetch import fetch_all
-            fetch_all()
-            _build_site(a.state.lower())
-            return
         from waterledger.national.build import build
         build(a.state, a.out, run_checks=not a.no_checks)
         return

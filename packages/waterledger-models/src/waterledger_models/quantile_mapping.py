@@ -8,7 +8,7 @@ correction carry the dew point up with it: at model 1.9's checked places the cor
 their stations in wet-bulb, with about 37 more hours a year above a 22 C wet-bulb. Mapping Td itself brought both to 0.23 C (methods log,
 Nov 8, 2026).
 
-Bins: calendar month (fitted on that month and the months either side, applied to that month) by 3-hour block of local standard time,
+Bins: calendar month (fitted on that month and the months either side, applied to that month) by 3-hour block of local solar time,
 12 x 8 = 96 bins; 99 quantiles in each (1% to 99%), deltas held constant beyond them.
 
 Which cells, from which stations (Andrew's decisions, Nov 4 and Nov 6, 2026):

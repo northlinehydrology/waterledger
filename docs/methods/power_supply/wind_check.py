@@ -1,7 +1,7 @@
 """Design 0014's check 5 for wind: the wind chain on ERA5's 100 m wind (supply/wind.py) against EIA's reported output at onshore wind plants,
 in aggregate only.
 
-    WL_POWER_WORK=~/.cache/waterledger/power_water_work uv run python docs/methods/power_supply/wind_check.py
+    uv run python docs/methods/power_supply/wind_check.py
 
 Input: EIA-860 2024 (3_1_Generator: every generator at a plant; 3_2_Wind: hub height; 2___Plant: latitude and longitude) and EIA-923 2024
 (Page 1, net generation), unzipped under $WL_POWER_WORK/dl/eia860/x and $WL_POWER_WORK/dl/f923. A plant is in the check when every one of its
@@ -10,7 +10,7 @@ retired in 2024 or after, its nameplate summed over the generators at least 5 MW
 mover WT in EIA-923 above zero.
 
 Observed: a state's fleet capacity factor, the plants' summed 2024 net generation over their summed nameplate x 8,784 hours. Modeled: the wind
-chain on the plant's ERA5 cell (era5.cell's land rule, as est.supply uses it) for the hours of 2024 in local standard time, at wind.RANGES'
+chain on the plant's ERA5 cell (era5.cell's land rule, as est.supply uses it) for the hours of 2024 in local solar time, at wind.RANGES'
 midpoints with resource 1.0, capacity-weighted the same way, two ways:
 
   at 110 m      wind.hourly as it is, the IEA 3.4 MW reference turbine at its 110 m hub (what est.supply runs for a new project)
@@ -33,6 +33,8 @@ import os, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from waterledger_data.config import CACHE
+
 import numpy as np
 import pandas as pd
 
@@ -42,7 +44,7 @@ from waterledger_data import era5
 from waterledger_models.supply import wind
 
 HERE = Path(__file__).resolve().parent
-WORK = Path(os.environ.get("WL_POWER_WORK", "~/.cache/waterledger/power_water_work")).expanduser()
+WORK = Path(os.environ.get("WL_POWER_WORK") or os.path.join(CACHE, "power_water_work")).expanduser()   # the EIA downloads and fetched weather
 E860, E923 = WORK / "dl" / "eia860" / "x", WORK / "dl" / "f923"
 WX, WX_PV = WORK / "wind_check_era5_2024", WORK / "pv_check_era5_2024"
 NOT_L48 = ("AK", "HI", "PR", "GU", "VI", "AS", "MP")
@@ -50,7 +52,7 @@ MIN_PLANTS, MIN_MW = 5, 5.0
 HOURS = 8784                                     # 2024
 YEAR = 2024
 VARS = ("wind_u_component_100m", "wind_v_component_100m")
-U0 = np.datetime64(f"{YEAR - 1}-12-31T00", "h")  # UTC, wide enough for local standard time in 2024 anywhere in the states
+U0 = np.datetime64(f"{YEAR - 1}-12-31T00", "h")  # UTC, wide enough for local solar time in 2024 anywhere in the states
 U1 = np.datetime64(f"{YEAR + 1}-01-01T12", "h")
 FACTORS = np.round(np.arange(0.70, 1.401, 0.01), 2)
 TRIM = (0.5, 1.5)                                # observed over modeled outside this: a plant out for months, repowered or misreported [A]
@@ -121,7 +123,7 @@ def _read(job):
 
 
 def weather(cells, workers=48):
-    """{cell: (month in local standard time, 100 m speed)} for the hours of 2024, fetched once into WX (or read from pv_check.py's cache)."""
+    """{cell: (month in local solar time, 100 m speed)} for the hours of 2024, fetched once into WX (or read from pv_check.py's cache)."""
     WX.mkdir(parents=True, exist_ok=True)
     todo = sorted(c for c in set(cells) if not (WX / f"{c}.npz").exists() and not (WX_PV / f"{c}.npz").exists())
     if todo:

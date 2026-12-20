@@ -85,8 +85,10 @@ COOLING_WORDS = (("once", "once-through"), ("tower", "towers"), ("pond", "coolin
 
 
 def fuel_options(state, name):
-    """A state's coal and nuclear plants as power options, for each it has: Macknick et al. 2012 factors for how they are cooled (EIA-860, by water body), weighted by
-    their 2024 generation (docs/methods/power_water/fuels.py). {"coal": factors, "nuclear": factors}, without a fuel the state did not generate with in 2024."""
+    """A state's coal and nuclear plants as power options, for each it has: factors for how they are cooled (EIA-860, by water body), weighted by
+    their 2024 generation (docs/methods/power_water/fuels.py). From Dec 4, 2026 the factors are the thermal plant's energy balance on the fleet's
+    2024 heat rates for towers, once-through and dry cooling, and Macknick et al. 2012 medians for cooling reservoirs (design 0026); the ranges
+    are Macknick's, widened to take in the balance [A]. Macknick et al. was the source for all of them before. {"coal": factors, "nuclear": factors}, without a fuel the state did not generate with in 2024."""
     out = {}
     for r in csv.DictReader(open(FUEL_TABLE, encoding="utf-8")):
         if r["state"] != state:
@@ -96,8 +98,9 @@ def fuel_options(state, name):
         how = ", ".join(f"{round(100 * float(r['share_' + k]))}% {w}" for k, w in COOLING_WORDS if round(100 * float(r["share_" + k])))
         out[r["fuel"]] = {"label": f"{name}'s {fuel} plants", "gal_mwh": g("consumed_gal_mwh"), "lo": g("consumed_lo"), "hi": g("consumed_hi"),
                           "wd_gal_mwh": wd, "wd_lo": g("withdrawn_lo"), "wd_hi": g("withdrawn_hi"), **withdrawal_split(wd, wd * float(r["saline_share"])),
-                          "sources": ["macknick2012", "eia923_2024"],
-                          "note": f"Macknick factors for how {name}'s {fuel} plants are cooled, weighted by 2024 generation: {how}"}
+                          "sources": ["eia923_2024", "usgs2013", "macknick2012"],
+                          "note": f"A plant energy balance on the fleet's 2024 heat rates (Macknick factors for cooling reservoirs) for how {name}'s "
+                                  f"{fuel} plants are cooled, weighted by 2024 generation: {how}"}
     return out
 
 
@@ -126,9 +129,27 @@ def ba_fuel_water(ba):
     return out
 
 
+BA_EMISSIONS_TABLE = os.path.join(os.path.dirname(__file__), "tables", "ba_fuel_emissions_2023.csv")
+EMISSION_SPECIES = ("co2", "nox", "so2", "ch4", "n2o")
+
+
+def ba_fuel_emissions(ba):
+    """Grid emissions per MWh by EIA-930 fuel class in a balancing authority: eGRID2023's annual output emission rates (design 0029,
+    tier 1, round 2; built by docs/methods/power_air/ba_fuel_emissions.py): {fuel: {species: lb/MWh}} for CO2, NOx, SO2, CH4 and
+    N2O. Coal, gas and oil are eGRID's rates for the class in the BA (the U.S. rate where the BA has none) [A], "other" the BA's
+    combustion rate and "unknown" its total rate [A], and the classes that burn nothing zero. The rates are annual. None for a BA
+    not in eGRID."""
+    with open(BA_EMISSIONS_TABLE, encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["ba"] == ba]
+    if not rows:
+        return None
+    return {r["fuel"]: {k: float(r[f"{k}_lb_mwh"]) for k in EMISSION_SPECIES} for r in rows}
+
+
 def state_power_water(state):
     """Water at power plants per kWh of electricity used in a state, 2024, from plant-reported data (EIA-923 cooling water and
-    EIA-860, flagged reports replaced by Macknick et al. 2012 medians, blended with the main balancing authority by the state's
+    EIA-860, flagged reports replaced by the factor for the plant's technology and cooling (from Dec 4, 2026 the thermal plant's energy balance
+    on the fleet's 2024 heat rates, design 0026; Macknick et al. 2012 medians for cooling reservoirs and biomass, and for every factor before), blended with the main balancing authority by the state's
     net import share, then updated with the 2022 plant reports and Siddik et al. 2024 on the same basis; docs/methods/power_water): {"consumed", "consumed_lo", "consumed_hi", "withdrawn", "withdrawn_lo",
     "withdrawn_hi" (L/kWh), "withdrawn_fresh", "withdrawn_saline" (L/kWh, adding to "withdrawn"; saline includes brackish), "main_ba", "import_share", "wind_share", "solar_share", "pv_share_of_wind_solar", "year"}, or None."""
     num = lambda v: float(v) if v not in ("", None) else None
@@ -175,6 +196,90 @@ def territories(state, bounds):
              "balancing_authority": ba(f["a"]), "geometry": _polygon(f["rings"])} for f in json.load(open(path, encoding="utf-8"))]
     g = gpd.GeoDataFrame(rows, geometry="geometry", crs=4326)
     return g[g.geometry.notna() & ~g.geometry.is_empty].reset_index(drop=True)
+
+
+# The Public Utility Commission of Texas's certified electric service areas (its unofficial GIS layers, 2023; the official boundaries are its
+# county maps): investor-owned, cooperative and municipal utilities, each with the ISO or RTO it is in. HIFLD draws most Texas utilities over whole
+# counties, so in a county two grids share (Harris and Montgomery: CenterPoint in ERCOT, Entergy Texas in MISO) its shares can't tell them apart.
+PUCT = "https://services6.arcgis.com/N6Lzvtb46cpxThhu/arcgis/rest/services"
+PUCT_LAYERS = {"IOU": (300, "Investor Owned"), "COOP_DIST": (310, "Cooperative"), "MUNI": (320, "Municipal")}
+PUCT_ISO = {"ERCOT": "ERCO", "SPP": "SWPP", "MISO": "MISO"}     # WECC is an interconnection, not a balancing authority: El Paso Electric's is EIA's
+# PUCT's names that share no word with the utility's EIA name
+PUCT_ALIASES = {"CPS Energy": "City of San Antonio", "CoServ Electric Cooperative, Inc.": "Denton County Electric Coop",
+                "BTU Rural Electric Division": "City of Bryan"}
+_NAME_WORDS = {"inc", "llc", "the", "of", "company", "co", "corp", "corporation", "association", "assn", "and", "system", "systems", "dept",
+               "department", "electric", "elec", "cooperative", "coop", "power", "light", "lt", "utilities", "utility", "energy", "municipal",
+               "city", "town", "tx", "texas", "public", "works", "service", "services", "board", "commission", "water", "membership", "rural"}
+
+
+def _name_key(s):
+    """The words that tell utilities apart: lower case, without words every utility's name has ("Electric", "Coop", "City of")."""
+    s = re.sub(r"\(.*?\)", " ", (s or "").lower()).replace("&", " and ")
+    return {t for t in re.findall(r"[a-z0-9]+", s) if t not in _NAME_WORDS}
+
+
+def puct_territories():
+    """PUCT's certified service areas as a GeoDataFrame (WGS84): name, type, iso (PUCT's ISO/RTO field, e.g. "ERCOT" or "ERCOT,SPP"), ccn,
+    geometry. Cached under <cache>/energy/tx_puct_<layer>.json."""
+    out = []
+    for layer, (lid, kind) in PUCT_LAYERS.items():
+        path = os.path.join(RAW, f"tx_puct_{layer.lower()}.json")
+        if not os.path.exists(path):
+            d = _get(f"{PUCT}/{layer}/FeatureServer/{lid}/query", {"where": "1=1", "outFields": "COMPANY_NAME,INDEPENDENT_SYSTEM_OPERATOR_REGIONAL_TRANSMISSION_ORGANIZATION,CCN_NO",
+                                                                   "returnGeometry": "true", "outSR": 4326, "maxAllowableOffset": 0.001, "geometryPrecision": 5,
+                                                                   "resultRecordCount": 2000, "f": "json"}, post=True)
+            feats = [{"a": f["attributes"], "rings": f["geometry"]["rings"]} for f in d.get("features", []) if f.get("geometry")]
+            if not feats:
+                raise RuntimeError(f"PUCT's {layer} layer returned no service areas")
+            os.makedirs(RAW, exist_ok=True)
+            json.dump(feats, open(path, "w", encoding="utf-8"))
+        from waterledger_data.census import _polygon
+        for f in json.load(open(path, encoding="utf-8")):
+            a = f["a"]
+            out.append({"name": a["COMPANY_NAME"].strip(), "type": kind, "iso": a.get("INDEPENDENT_SYSTEM_OPERATOR_REGIONAL_TRANSMISSION_ORGANIZATION") or "",
+                        "ccn": a.get("CCN_NO"), "geometry": _polygon(f["rings"])})
+    g = gpd.GeoDataFrame(out, geometry="geometry", crs=4326)
+    return g[g.geometry.notna() & ~g.geometry.is_empty].reset_index(drop=True)
+
+
+def puct_ba(iso, eia_rto=None, hifld=None):
+    """A PUCT service area's balancing authority (puct_utilities): PUCT's ISO field (`iso`, "ERCOT" or "ERCOT,SPP") where it names one of ERCOT,
+    SPP and MISO, unless the utility's EIA-861 report names another RTO (`eia_rto`); where it names none or several, HIFLD's control area
+    (`hifld`), else EIA-861's."""
+    isos = [x.strip().upper() for x in (iso or "").split(",") if x.strip()]
+    puct = PUCT_ISO.get(isos[0]) if len(isos) == 1 else None
+    if puct:
+        return puct if eia_rto in (None, puct) else eia_rto
+    return hifld or eia_rto
+
+
+def puct_utilities(hifld):
+    """PUCT's service areas joined to EIA: each area's EIA utility number, the HIFLD territory (`hifld`, territories("TX", ...)) whose name shares a
+    word with it and overlaps it most (Southwestern Electric Power and Southwestern Public Service share a word, not ground; with no overlap, the
+    nearest), and its balancing authority. That is PUCT's ISO where it names one of ERCOT, SPP and MISO and the utility's own EIA-861 report names
+    no other RTO (EIA-861 has Jasper-Newton's and Southwest Arkansas's cooperatives in MISO, PUCT in ERCOT and SPP), and the RTO EIA-861 names
+    where it differs. HIFLD's control areas are older (they still have Lubbock in SPP, which moved into ERCOT in 2021-2023), so they decide only
+    where PUCT names no one grid: El Paso Electric (WECC) and the cooperatives PUCT lists in two or three, where the base's rule stands (HIFLD's
+    control area, else EIA-861's RTO, which can't name WECC) [A]. GeoDataFrame in ALBERS: eia_id, name, type, balancing_authority, iso, geometry."""
+    t = puct_territories().to_crs(ALBERS)
+    t["geometry"] = shapely.make_valid(t.geometry.values)
+    h = hifld.to_crs(ALBERS)
+    h["geometry"] = shapely.make_valid(h.geometry.values)
+    keys = [_name_key(n) for n in h.name]
+    from waterledger_data.power import utility_rtos
+    rto = utility_rtos()
+    ids, bas = [], []
+    for r in t.itertuples():
+        k = _name_key(PUCT_ALIASES.get(r.name, r.name))
+        cand = [i for i, hk in enumerate(keys) if k & hk]
+        best = max(cand, key=lambda i: (shapely.area(shapely.intersection(r.geometry, h.geometry.iloc[i])), len(k & keys[i]),
+                                        -shapely.distance(r.geometry, h.geometry.iloc[i])), default=None)
+        eid = None if best is None or h.eia_id.iloc[best] != h.eia_id.iloc[best] else int(h.eia_id.iloc[best])
+        hifld = h.balancing_authority.iloc[best] if best is not None else None
+        bas.append(puct_ba(r.iso, rto.get(eid), hifld if isinstance(hifld, str) else None))
+        ids.append(eid)
+    t["eia_id"], t["balancing_authority"] = ids, bas
+    return t
 
 
 def in_order(utilities):
@@ -263,6 +368,54 @@ def is_own(u, place, loads_):
     return cust >= OWN_MIN_DENSITY * place["km2"] * u["share"]
 
 
+def _county_key(name):
+    """A county name as EIA's Service Territory file and Census both reduce to: lower case, letters only, without "County" or "Parish"."""
+    c = str(name).lower().replace("saint ", "st ").replace("st. ", "st ").replace("ste. ", "ste ")
+    c = re.sub(r"\b(county|parish)\b", "", c)
+    return re.sub(r"[^a-z]", "", c)
+
+
+def county_lists(state, year=None):
+    """{EIA utility number: {county keys}} for the utilities EIA-861's Service Territory file lists in `state` (each utility reports the counties it
+    serves), from the newest year on disk. Empty if the file isn't there (EIA-861 fetched before 3.28 kept only four of its files)."""
+    import glob
+    import pandas as pd
+    from waterledger_data import power
+    year = year or power.latest_eia861()
+    files = sorted(glob.glob(os.path.join(power.RAW, f"eia861_{year}", "Service_Territory_*.xlsx"))) if year else []
+    if not files:
+        return {}
+    t = pd.read_excel(files[-1], sheet_name="Counties_States")
+    out = {}
+    for r in t[t["State"] == state.upper()].itertuples(index=False):
+        out.setdefault(int(r[1]), set()).add(_county_key(r[5]))
+    return out
+
+
+def place_county_key(state, county, county_fips):
+    """The county key for a place's county; Virginia's independent cities (county FIPS 510 and up) are "<name> City" in EIA's file."""
+    k = _county_key(county)
+    return k + "city" if state.upper() == "VA" and int(str(county_fips)[-3:]) >= 510 else k
+
+
+def mark_counties(state, by_place, places, lists=None):
+    """Mark each place's utilities with `county_listed`: True where EIA-861 lists the utility in the place's county, False where EIA lists it in the
+    state but not that county, None where EIA doesn't list it in the state at all (a number since retired: FirstEnergy's Pennsylvania companies,
+    merged in 2024, are unknown, not ruled out). ranked() screens on it (design 0011). Returns by_place, marked."""
+    lists = county_lists(state) if lists is None else lists
+    if not lists:
+        return by_place
+    P = places.set_index("geoid")
+    for g, us in by_place.items():
+        if g not in P.index or not isinstance(P.county.get(g), str):
+            continue
+        key = place_county_key(state, P.county[g], P.county_fips[g])
+        for u in us:
+            eid = u.get("eia_id")
+            u["county_listed"] = None if eid is None or eid not in lists else key in lists[eid]
+    return by_place
+
+
 def ranked(utilities, loads_, place=None):
     """A place's utilities in the order to show them: by EIA customers in the state (AEP Ohio before the City of Columbus's
     own small utility; Austin Energy before the cooperatives around it). HIFLD draws many territories as whole counties, so
@@ -271,4 +424,24 @@ def ranked(utilities, loads_, place=None):
     drawn over whole counties otherwise outranks the city's own (Wisconsin Power & Light in Madison, Consumers Energy in Coldwater)."""
     cust = lambda u: (loads_.get(u["eia_id"]) or {}).get("customers") or 0
     own = (lambda u: is_own(u, place, loads_)) if place else (lambda u: False)
-    return sorted(utilities, key=lambda u: (not own(u), -cust(u), -(u.get("share") or 0), u.get("name") or ""))
+    r = sorted(utilities, key=lambda u: (not own(u), -cust(u), -(u.get("share") or 0), u.get("name") or ""))
+    return screened(r, loads_, place)
+
+
+def screened(r, loads_, place=None):
+    """The county screen (design 0011, measured Nov 25, 2026): where the first utility is one EIA-861 lists in the state but not in the place's
+    county (`county_listed` False, from mark_counties), the next one it doesn't rule out comes first instead, unless that one is a municipal
+    utility not named for the place, or covers less of the place than the one it would replace. EIA's list has errors of its own (Georgia Power
+    lists 155 counties but not Chatham, where it serves Savannah; a city's own utility lists its whole county), which the two guards catch.
+    Judged in Michigan against MPSC's territories: 837 of 1,540 places agreed unscreened, 1,073 screened. Utilities without the mark (snapshots
+    before 3.28) are not screened."""
+    if not r or r[0].get("county_listed") is not False:
+        return r
+    muni = lambda u: (u.get("type") or "").upper() == "MUNICIPAL" and not (place and is_own(u, place, loads_))
+    for u in r[1:]:
+        if u.get("county_listed") is False or muni(u):
+            continue
+        if (u.get("share") or 0) < (r[0].get("share") or 0):
+            return r
+        return [u] + [x for x in r if x is not u]
+    return r

@@ -17,7 +17,7 @@ _fetch = save
 
 
 def hourly_weather(lat, lon, start, end, name):
-    """Hourly 2 m air temperature (C) and relative humidity (%) from the Open-Meteo archive, its best match (ERA5, ERA5-Land and, from 2017, IFS HRES; a reanalysis-based record, not ERA5 alone), in local standard time at the point, for any place.
+    """Hourly 2 m air temperature (C) and relative humidity (%) from the Open-Meteo archive, its best match (ERA5, ERA5-Land and, from 2017, IFS HRES; a reanalysis-based record, not ERA5 alone), in local solar time at the point, for any place.
 
     Returns (times, temp_c, rh_pct) as lists. Reanalysis smooths local extremes slightly; a full engagement
     cross-checks against NOAA ISD hourly observations at the nearest airport.
@@ -254,7 +254,7 @@ def unconfirmed(T, suspect, frames):
 
 def isd_hourly(station, first=1995, last=2024, min_share=0.85, neighbors=None):
     """Hourly 2 m air temperature (C) and relative humidity (%) observed at an ISD station (ISD-Lite: hourly temperature and dew point),
-    in local standard time from the station's longitude, for the states without a hand-built weather set. Years with too few hours observed
+    in local solar time from the station's longitude, for the states without a hand-built weather set. Years with too few hours observed
     are left out (poor_years), and bad readings are screened out (suspect_temperatures, which a nearby station can overrule; suspect_dew_points). Gaps up to 6 hours are
     filled linearly and longer ones with the station's mean for that month and hour, so every day kept has 24 hours. Returns
     (times, temp_c, rh_pct, share_observed, screen), or None when fewer than `min_share` of hours were observed. `screen` says what was removed:
@@ -270,7 +270,7 @@ def screened_hourly(raw, station, first=1995, last=2024, min_share=0.85, neighbo
     if raw is None:
         return None
     full_utc = pd.date_range(f"{first}-01-01 00:00", f"{last}-12-31 23:00", freq="h")
-    offset = pd.Timedelta(hours=round(station["lon"] / 15))                                     # UTC to local standard time
+    offset = pd.Timedelta(hours=round(station["lon"] / 15))                                     # UTC to local solar time
     df = raw.copy()
     df.index = df.index + offset
     full = pd.date_range(f"{first}-01-01 00:00", f"{last}-12-31 23:00", freq="h")

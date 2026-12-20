@@ -12,7 +12,7 @@ Settings (arguments to state_data, or environment variables):
 
 Both kinds answer the same questions, so the provider doesn't care which it has.
 """
-import functools, hashlib, json, math, os, re, sys, urllib.request
+import functools, json, math, os, re, sys, urllib.request
 
 from waterledger import states
 
@@ -54,6 +54,13 @@ class SnapshotData:
         import geopandas as gpd
         return gpd.read_parquet(os.path.join(self.folder, "places.parquet"))
 
+    def layer(self, category):
+        """The state's own layer for `category` (design 0011), or None: a snapshot from before 3.28, or a state without that layer."""
+        if "layers" not in self._j:
+            path = os.path.join(self.folder, "layers.json")
+            self._j["layers"] = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+        return self._j["layers"].get(category)
+
     def model_version(self):
         """The model version of the numbers in this snapshot."""
         return self.manifest["model_version"]
@@ -68,12 +75,20 @@ class SnapshotData:
         S = self._json("supply")
         return [{"pwsid": p, **S["systems"][p], "share": sh} for p, sh in S["by_place"].get(geoid, [])]
 
+    def sellers(self, pwsid):
+        """[{seller, name}]: the systems `pwsid` buys from (design 0023), or [] (a snapshot from before 3.29)."""
+        return self._json("supply").get("sellers", {}).get(pwsid, [])
+
     def nearest_system(self, geoid):
         n = self._json("supply").get("nearest", {}).get(geoid)
         return ({"pwsid": n[0], **self._json("supply")["systems"][n[0]]}, n[1]) if n else (None, None)
 
     def plants(self):
         return self._json("wastewater")["plants"]
+
+    def served(self, geoid):
+        """The plants the survey's sewers send the place's flow to (wastewater.served_by; design 0023), or [] (a snapshot from before 3.29)."""
+        return self._json("wastewater").get("served", {}).get(geoid, [])
 
     def sheds_for(self, geoid):
         return self._json("receiving")["by_place"].get(geoid, {"h12": [], "h8": None})
@@ -113,15 +128,9 @@ class SnapshotData:
             f = self.manifest.get("cells", {}).get(name)
             if f is None:
                 raise KeyError(f"{self.state} snapshot {self.date} has no cell {cid}")
-            path = os.path.join(self.folder, name)
-            ok = os.path.exists(path) and hashlib.sha256(open(path, "rb").read()).hexdigest() == f["sha256"]
-            if not ok:
-                url = (os.environ.get("WATERLEDGER_DATA_URL") or DATA_URL).rstrip("/")
-                body = _get(f"{url}/{self.state}/{self.date}/{name}", timeout=120)
-                if hashlib.sha256(body).hexdigest() != f["sha256"]:
-                    raise DataUnavailable(f"{self.state} snapshot {self.date}: {name} does not match its manifest checksum")
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                open(path, "wb").write(body)
+            url = (os.environ.get("WATERLEDGER_DATA_URL") or DATA_URL).rstrip("/")
+            path = _verified(os.path.join(self.folder, name), f["sha256"], f"{url}/{self.state}/{self.date}/{name}", 120,
+                             f"{self.state} snapshot {self.date}: {name}")
             self._j[name] = json.load(open(path, encoding="utf-8"))
         return self._j[name]
 
@@ -195,6 +204,10 @@ class LiveData:
         from waterledger_data import supply
         return supply.systems_by_place(self.state, self._pl).get(geoid, [])
 
+    def sellers(self, pwsid):
+        from waterledger_data import supply
+        return supply.sellers(self.state).get(pwsid, [])
+
     def nearest_systems(self, geoids):
         """{geoid: (system, km)} for many places at once: the nearest sizable system to each place's point (supply.nearest_sizable)."""
         from waterledger_data import supply
@@ -206,6 +219,12 @@ class LiveData:
     def plants(self):
         from waterledger_data import wastewater
         return wastewater.plants(self.state)
+
+    def served(self, geoid):
+        from waterledger_data import wastewater
+        if not hasattr(self, "_served"):
+            self._served = wastewater.served_by(self.state, self._pl)
+        return self._served.get(geoid, [])
 
     def sheds_for(self, geoid):
         from waterledger_data import receiving
@@ -254,7 +273,8 @@ class LiveData:
 
     def staff_runs(self):
         from waterledger_models.datacenter import cooling as cw
-        return cw.staff_runs(200)
+        from waterledger_models.datacenter.physics import DRAWS
+        return cw.staff_runs(DRAWS)
 
     def storms(self):
         from waterledger.national import climate as nc
@@ -264,9 +284,20 @@ class LiveData:
         from waterledger.national import climate as nc
         return nc.storms_and_rain(self.state)[1]
 
-    def utilities_for(self, geoid):
+    def layer(self, category):
+        from waterledger_data import layers
+        if not hasattr(self, "_layers"):
+            self._layers = layers.build(self.state, self._pl)
+        return self._layers.get(category)
+
+    def _utilities(self):
         from waterledger_data import energy
-        return energy.utilities_by_place(self.state, self._pl).get(geoid, [])
+        if not hasattr(self, "_us"):
+            self._us = energy.mark_counties(self.state, energy.utilities_by_place(self.state, self._pl), self._pl)
+        return self._us
+
+    def utilities_for(self, geoid):
+        return self._utilities().get(geoid, [])
 
     def loads(self):
         from waterledger_data import energy
@@ -329,6 +360,20 @@ def _get(url, timeout=30):
         return r.read()
 
 
+def _verified(path, sha, url, timeout, what):
+    """A manifest's file, cached and checked (waterledger_data.fetching.verified, which the methods inputs' reader shares)."""
+    from waterledger_data.fetching import ChecksumMismatch, verified
+
+    def fetch(part):
+        body = _get(url, timeout=timeout)
+        with open(part, "wb") as f:
+            f.write(body)
+    try:
+        return verified(path, sha, fetch)
+    except ChecksumMismatch:
+        raise DataUnavailable(f"{what} does not match its manifest checksum") from None
+
+
 def snapshot_for_model(pointer):
     """Which snapshot this package reads: the newest for its own model version, or for the version it reads when it skips the snapshots
     (waterledger_models.MODELS: model 1.12 reads 1.11's). If the state has none, its newest snapshot of any model, with a note saying so, and
@@ -359,15 +404,8 @@ def fetch_snapshot(state, date=None, url=None):
         if not os.path.exists(mpath):
             raise
     manifest = json.load(open(mpath, encoding="utf-8"))
-    for name, f in manifest["files"].items():
-        path = os.path.join(folder, name)
-        ok = os.path.exists(path) and hashlib.sha256(open(path, "rb").read()).hexdigest() == f["sha256"]
-        if not ok:
-            data = _get(f"{url}/{state}/{date}/{name}", timeout=300)
-            if hashlib.sha256(data).hexdigest() != f["sha256"]:
-                raise DataUnavailable(f"{state} snapshot {date}: {name} does not match its manifest checksum")
-            os.makedirs(os.path.dirname(path), exist_ok=True)       # Michigan's site files sit in michigan/
-            open(path, "wb").write(data)
+    for name, f in manifest["files"].items():             # Michigan's site files sit in michigan/: the folder is made as needed
+        _verified(os.path.join(folder, name), f["sha256"], f"{url}/{state}/{date}/{name}", 300, f"{state} snapshot {date}: {name}")
     return folder
 
 

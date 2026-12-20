@@ -18,17 +18,28 @@ Method
   salinity         = EIA water type by cooling system; Saline and Brackish count as saline, everything else as fresh
   flags            = cons > withdrawal; cons > 1,500 gal/MWh; cons == 0 for once-through or pond with withdrawal > 0;
                      withdrawal > 25,000 gal/MWh for tower or pond (recirculation reported as withdrawal);
-                     water reported with no generation anywhere
-  adjusted         = flagged consumption (and flagged recirculating withdrawal) replaced by Macknick et al. 2012 median
-                     (Table 2 consumption, Table 3 withdrawal) for the plant's technology and cooling class x cooled gen;
+                     water reported with no generation anywhere;
+                     cons > heat (Dec 3, 2026; design 0026): a coal, gas steam, nuclear or combined cycle plant on towers or
+                     once-through reporting more consumption than all of its condenser heat could evaporate (thermal.physics
+                     .heat_limit at the plant's own 2024 operating heat rate from EIA-923, or the fleet's where it has none,
+                     is combined heat and power, or is outside 0.7-2.5 times the fleet's [A]). Ponds aren't checked: their
+                     consumption counts the pond's natural evaporation too (design 0024, Andrew Nov 26)
+  adjusted         = flagged consumption (and flagged recirculating withdrawal) replaced by the factor for the plant's
+                     technology and cooling class x cooled gen (factor(), below);
                      withdrawal at least consumption [A] (a plant reporting consumption with no withdrawal took at least
                      that much; most likely reclaimed or utility water that EIA's withdrawal leaves out)
-  bottom-up        = Macknick median for every reporting plant's technology/cooling x its cooled gen
+  factors          = the thermal plant's balance at its design point on the fleet's 2024 operating heat rate (BALANCED; design
+                     0026, Andrew Dec 3: the balance wins over published factors) for coal, gas steam, nuclear and combined
+                     cycles on towers, once-through and dry cooling; Macknick et al. 2012 medians (Table 2 consumption, Table 3
+                     withdrawal) for ponds, whose factors count natural evaporation as Water Ledger's ponds do, and for biomass
+                     and solar thermal, which the balance doesn't model. Until Dec 3 every fill was Macknick's
+  bottom-up        = the factor for every reporting plant's technology/cooling x its cooled gen
   intensity        = state totals / state 2024 net generation (all sources, EIA)
 """
-import json, os
+import functools, json, os
 import numpy as np
 import pandas as pd
+from waterledger_models.thermal import physics as TP
 
 H = os.path.dirname(os.path.abspath(__file__))
 D = os.environ.get('WL_POWER_WORK', os.path.join(H, 'work'))
@@ -71,10 +82,74 @@ def by_water_body(codes, cool):
     return [('pond' if c in built else k) for c, k in zip(codes, cool)]
 
 
+# The thermal plant (waterledger_models.thermal) for each technology here, and its cooling for each class; ponds keep Macknick's (module docstring)
+THERMAL = {'coal': ('steam', 'coal'), 'gas_steam': ('steam', 'gas'), 'nuclear': ('steam', 'nuclear'), 'ngcc': ('cc', 'gas')}
+BALANCED_COOL = {'once': 'once_through', 'tower': 'tower', 'dry': 'dry'}
+HR_RANGE = (0.7, 2.5)       # a plant's own operating heat rate is used for its heat limit within this multiple of the fleet's [A]
+
+
+@functools.lru_cache(maxsize=None)
+def _plant(tech, cool, heat_rate=None):
+    t, f = THERMAL[tech]
+    return TP.parameters(t, f, BALANCED_COOL[cool], 500.0, {'heat_rate': heat_rate} if heat_rate else None)
+
+
+@functools.lru_cache(maxsize=None)
+def balanced(tech, cool):
+    """(consumed, withdrawn) gal/MWh: the thermal plant's balance at its design point on the fleet's heat rate, or None where it has no row."""
+    if tech not in THERMAL or cool not in BALANCED_COOL:
+        return None
+    d = TP.design_water(_plant(tech, cool))
+    return (round(d['consumed'], 1), round(d['withdrawn'], 1))
+
+
+def heat_limit(tech, cool, heat_rate=None):
+    """gal/MWh: the most consumption a plant's condenser heat can evaporate (thermal.physics.heat_limit), at heat_rate (Btu/kWh) or the fleet's;
+    None where it isn't checked (ponds, dry, biomass, solar thermal)."""
+    if tech not in THERMAL or cool not in ('once', 'tower'):
+        return None
+    fleet = TP.HEAT_RATE[THERMAL[tech]]
+    hr = heat_rate if heat_rate == heat_rate and heat_rate and HR_RANGE[0] <= heat_rate / fleet <= HR_RANGE[1] else None
+    return TP.heat_limit(_plant(tech, cool, round(hr, -1) if hr else None))
+
+
+def plant_heat_rates(page1):
+    """Each plant's operating heat rate, Btu/kWh, over its steam and combined cycle units (EIA-923 Page 1: fuel for electricity over net
+    generation), NaN for combined heat and power plants and plants with no such generation. page1: the Page 1 sheet, columns as EIA names them
+    (any whitespace)."""
+    x = page1.copy()
+    x.columns = [' '.join(str(c).split()) for c in x.columns]
+    x = x[x['Reported Prime Mover'].isin(['ST', 'CA', 'CT', 'CS']) & (x['Plant Id'] != 99999)]
+    num_ = lambda c: pd.to_numeric(x[c], errors='coerce').fillna(0.0)       # noqa: E731
+    g = pd.DataFrame({'plant': x['Plant Id'], 'mmbtu': num_('Elec Fuel Consumption MMBtu'), 'mwh': num_('Net Generation (Megawatthours)'),
+                      'chp': x['Combined Heat And Power Plant'].astype(str).str.upper().eq('Y')}).groupby('plant').agg(
+        mmbtu=('mmbtu', 'sum'), mwh=('mwh', 'sum'), chp=('chp', 'any'))
+    return (g.mmbtu * 1000 / g.mwh).where((g.mwh > 0) & (g.mmbtu > 0) & ~g.chp)
+
+
+def heat_flag(tech, cool, c_gpm, heat_rate):
+    """'cons>heat' where a plant reports more consumption than its heat can evaporate, else None."""
+    lim = heat_limit(tech, cool, heat_rate)
+    return 'cons>heat' if lim is not None and c_gpm == c_gpm and c_gpm > lim else None
+
+
 def factor(tech, cool):
+    """(consumed, withdrawn) gal/MWh for a technology and cooling class: the balance's where the thermal plant has the row (Andrew, Dec 4, 2026:
+    balance values everywhere, Macknick kept as a reference check, never as a source and never fitted to; reference_check.py), else Macknick's."""
     if tech == 'csp':
         return (906, 906) if cool != 'dry' else (78, 78)        # Macknick Table 1, trough tower / dry
-    return MK.get((tech, cool), MK.get(('ngcc' if tech == 'ngcc' else tech, 'tower'), (205, 255)))
+    b = balanced(tech, cool)
+    return b if b is not None else MK.get((tech, cool), MK.get(('ngcc' if tech == 'ngcc' else tech, 'tower'), (205, 255)))
+
+
+def page1_2024():
+    """EIA-923 2024 Page 1 (dl/f923, as ba_fuels.py reads it), cached as <work>/page1_2024.pkl."""
+    pkl = os.path.join(D, 'page1_2024.pkl')
+    if not os.path.exists(pkl):
+        x = pd.read_excel(os.path.join(D, 'dl', 'f923', 'EIA923_Schedules_2_3_4_5_M_12_2024_Final.xlsx'),
+                          sheet_name='Page 1 Generation and Fuel Data', header=5)
+        x.to_pickle(pkl)
+    return pd.read_pickle(pkl)
 
 
 def num(s):
@@ -126,6 +201,8 @@ def main():
     p = p[(p.wd > 0) | (p.cons > 0) | (p.gen_basis > 0)].copy()
     p['wd_gpm'] = np.where(p.gen_basis > 0, p.wd * 1e6 / p.gen_basis, np.nan)
     p['c_gpm'] = np.where(p.gen_basis > 0, p.cons * 1e6 / p.gen_basis, np.nan)
+    p['heat_rate'] = p['Plant Code'].map(plant_heat_rates(page1_2024()))
+    p['heat_limit'] = [heat_limit(t, c, h) for t, c, h in zip(p.tech, p.cool, p.heat_rate)]
 
     flags, cons_adj, wd_adj, cons_bu, wd_bu = [], [], [], [], []
     for r in p.itertuples():
@@ -144,6 +221,9 @@ def main():
             f.append(f'withdrawal>{25000} gal/MWh ({r.cool})')
         if g == 0 and (r.wd > 0 or r.cons > 0):
             f.append('water, no generation')
+        h = heat_flag(r.tech, r.cool, r.c_gpm, r.heat_rate)
+        if h and not any(x.startswith('cons>') for x in f):
+            f.append(h)
         flags.append('; '.join(f))
         bad_c = any(x.startswith(('cons>', 'zero cons')) for x in f)
         bad_w = any(x.startswith('withdrawal>') for x in f)

@@ -1,0 +1,3 @@
+﻿Year,TWDB_Survey_No,Organization,Population_Served,Water_Type,Purchasd___Self_Supplied,Region_Used,County_Used,Basin_Used,Source_County,Source_Basin,Aquifer_Source,Surface_Water_Source,Seller_Name,Active_Wells,Brackish___Saline,TWDB_Estimated_Volume,Percent_Treated_Prior_to_Intake,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec,Total_Intake__Gallons_
+1999,0746600,CITY OF ROUND ROCK,"63,944",Ground Water,SS,G,WILLIAMSON,BRAZOS,WILLIAMSON,BRAZOS,EDWARDS-BFZ AQUIFER,,N/A,5,N,N,0.00,0,0,0,0,0,0,0,0,0,0,0,"1,676,355,000","1,676,355,000"
+1999,0746600,CITY OF ROUND ROCK,"63,944",Surface Water,Pur,G,WILLIAMSON,BRAZOS,WILLIAMSON,BRAZOS,,GEORGETOWN LAKE/RESERVOIR,LK GEORGETOWN 12310,0,N,N,0.00,0,0,0,0,0,0,0,0,0,0,0,"3,386,037,000","3,386,037,000"

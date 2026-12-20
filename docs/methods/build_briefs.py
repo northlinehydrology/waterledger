@@ -141,7 +141,8 @@ def brief(state):
                     "fans, pumps, and chillers when outside air is too warm. Some inputs are assumptions, marked [A], including how much of a campus is liquid-cooled.", BODY),
           Paragraph("<b>Electricity.</b> Utilities come from the national retail territory layer, ordered by number of customers because "
                     "it draws many small utilities as whole counties. Power-plant water is each state's own: 2024 plant reports to EIA, with "
-                    "Macknick et al. (2012) factors where a report is implausible or missing, weighted for imports, updated with 2022 reports "
+                    "a plant energy balance on the fleet's 2024 heat rates where a report is implausible or missing (Macknick et al. 2012 for cooling "
+                    "reservoirs), weighted for imports, updated with 2022 reports "
                     "and Siddik et al. (2024) on the same basis. States can add their own layers (reported water use, wells, "
                     "coldwater streams, state rules) on top of this method.", BODY)]
 

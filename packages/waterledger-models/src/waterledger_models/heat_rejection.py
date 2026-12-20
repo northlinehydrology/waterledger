@@ -130,6 +130,13 @@ AIR_CHILLER_LOSS = 0.0767
 CP_AIR, CP_WATER, RHO_AIR, RHO_WATER = 1.01, 4.1868, 1.15, 1000.0     # kJ/kg/K, kg/m3; 4.1868 kJ/kg/K is the 1 BTU/lb/F the water terms use
 
 
+def latent_heat(t_c):
+    """Latent heat of vaporization of water at t_c, J kg-1: FAO-56 (Allen et al. 1998), Annex 3, Eq. 3-1: 2.501 - 2.361e-3 T MJ kg-1. The heat
+    accounting uses it (design 0026: latent heat = evaporation x density x L at the water's temperature); the water models keep their constants
+    (HFG, LATENT_KJ, once_through.LV), so no water number moves."""
+    return 2.501e6 - 2361.0 * np.asarray(t_c, dtype=float) if np.ndim(t_c) else 2.501e6 - 2361.0 * float(t_c)
+
+
 def wet_bulb(t_c, rh):
     """Stull (2011) wet-bulb approximation, C. Stated for RH 5-99% and -20 to 50 C; least accurate in cold, very dry
     air (it can exceed the dry-bulb by up to ~0.9 C at -20 C and 10% RH), where it only nudges the heat factor."""

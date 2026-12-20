@@ -2,7 +2,7 @@
 whose record covers it only across a change of ID (climate.isd_sites, decided Nov 4, 2026) and every Canadian site with hourly records
 covering it (climate.eccc_sites), in Michigan, Ohio, Virginia or Texas, or within 100 km of a place in them, that passes the snapshots'
 rule (climate.isd_hourly or eccc_hourly: 85% of hours with temperature and dew point, the same screens and gap filling). Each qualifying station's hourly record goes to OUT/stations/<id>.npz
-(local standard time, T and dew point in C) and the list, with elevation from isd-history, to OUT/stations.json.
+(local solar time, T and dew point in C) and the list, with elevation from isd-history, to OUT/stations.json.
 Usage: python stations.py OUT [workers]"""
 import csv, json, os, sys
 from concurrent.futures import ProcessPoolExecutor

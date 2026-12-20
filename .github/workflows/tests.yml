@@ -1,11 +1,12 @@
 name: tests
-# Every push and pull request: lint, then the tests on each supported Python.
+# Every push and pull request: lint, then the tests on each supported Python. The nightly checks are in nightly.yml.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:                  # nightly.yml runs these again each night
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}       # called from the nightly, github.workflow is "nightly"
   cancel-in-progress: true
 jobs:
   test:
@@ -32,10 +33,19 @@ jobs:
           uv run bmi-test waterledger_models.datacenter.bmi:LakeCoolingBmi --root-dir . --config-file lake.yaml
           uv run bmi-test waterledger_models.battery.bmi:BatteryCellBmi --root-dir . --config-file battery.yaml
           uv run bmi-test waterledger_models.gas.bmi:GasPlantBmi --root-dir . --config-file gas.yaml
+          uv run bmi-test waterledger_models.diesel.bmi:EmergencyDieselBmi --root-dir . --config-file diesel.yaml
+          uv run bmi-test waterledger_models.ponds.bmi:CoolingPondBmi --root-dir . --config-file pond.yaml
+          uv run bmi-test waterledger_models.ponds.bmi:TailingsPondBmi --root-dir . --config-file tailings.yaml
+          uv run bmi-test waterledger_models.ponds.bmi:WastewaterLagoonBmi --root-dir . --config-file lagoon.yaml
+          uv run bmi-test waterledger_models.thermal.bmi:ThermalPlantBmi --root-dir . --config-file thermal.yaml
 
-  # Windows: the tests and the BMI checks on the newest supported Python
+  # Windows and macOS: the tests and the BMI checks on the newest supported Python
   windows:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -51,3 +61,8 @@ jobs:
           uv run bmi-test waterledger_models.datacenter.bmi:LakeCoolingBmi --root-dir . --config-file lake.yaml
           uv run bmi-test waterledger_models.battery.bmi:BatteryCellBmi --root-dir . --config-file battery.yaml
           uv run bmi-test waterledger_models.gas.bmi:GasPlantBmi --root-dir . --config-file gas.yaml
+          uv run bmi-test waterledger_models.diesel.bmi:EmergencyDieselBmi --root-dir . --config-file diesel.yaml
+          uv run bmi-test waterledger_models.ponds.bmi:CoolingPondBmi --root-dir . --config-file pond.yaml
+          uv run bmi-test waterledger_models.ponds.bmi:TailingsPondBmi --root-dir . --config-file tailings.yaml
+          uv run bmi-test waterledger_models.ponds.bmi:WastewaterLagoonBmi --root-dir . --config-file lagoon.yaml
+          uv run bmi-test waterledger_models.thermal.bmi:ThermalPlantBmi --root-dir . --config-file thermal.yaml

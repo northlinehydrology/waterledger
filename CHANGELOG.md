@@ -2,6 +2,543 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## 3.35.0 (Dec 18, 2026; model 1.18)
+
+`waterledger.scenario` works in every state Water Ledger publishes, so a review can be drafted for any of them from the same files the
+page reads, and a place's grid follows the utility that serves it (Houston's power plant water is ERCOT's, was MISO's). No model change:
+`MODEL_VERSION` stays 1.18. The campus's own water is unchanged everywhere; the power plant water (`est.grid_water`) changes at the 236
+places whose grid moves, and Texas needs a new snapshot (its utility layer) for its 181.
+
+**A place's grid (Dec 18).** HIFLD's territories draw most Texas utilities over whole counties, and a place's first utility is the one with
+the most EIA customers, so Entergy Texas (MISO) came first at Houston, over 97% of it on HIFLD's map, though CenterPoint (ERCOT) serves it.
+- waterledger-data. **Texas's own utility layer** (design 0011, `layers.tx_utilities`, source `puct_territory`): the Public Utility
+  Commission of Texas's certified service areas (investor-owned, cooperative and municipal, 2023), each matched to its EIA-861 utility
+  (`energy.puct_utilities`, by a shared name word and the largest overlap with HIFLD's territory), ranked at each place by share of its
+  area. A utility's grid (`energy.puct_ba`) is PUCT's ISO where it names one, unless EIA-861 names another RTO (Jasper-Newton's and
+  Southwest Arkansas's cooperatives, in MISO); HIFLD's control area where PUCT names none or several (El Paso Electric; cooperatives in
+  two grids) [A]. HIFLD's control areas come last because they are older: they have Lubbock in SPP, which joined ERCOT in 2021-2023.
+  Every Texas place is covered; a place PUCT's areas miss would keep HIFLD's.
+- waterledger. **`place_ba`: a sliver doesn't set the grid.** Where the first utility covers under 10% of the place (`SLIVER`) and every
+  other utility covering at least half of it with sales is on one other grid, that grid is the place's: Elkhart, Indiana (NIPSCO on 2.6%
+  of it, Indiana Michigan Power on the rest) is PJM, was MISO. Where they disagree the first utility stands [A].
+- waterledger. **A cell's runs carry its layer's grids.** `era5.cell_bas` adds the state's own utility layer to energy.json's utilities,
+  so a cell's runs cover the grid the estimate takes. Texas's Lubbock and Electra cells were rerun (ERCOT and MISO added); every number
+  they had before is the same to the bit.
+- Places whose grid changes (old to new), all 12 states: Texas 181 (MISO to ERCOT 110, among them Houston and all of Harris and
+  Galveston counties, Katy, Bryan, Lufkin, Nacogdoches; SPP to ERCOT 58, among them Midland, Odessa, Tyler, Wichita Falls and Lubbock;
+  El Paso Electric to ERCOT 3, Culberson and Hudspeth counties and Dell City, on Rio Grande Electric Cooperative; SPP to MISO 5, Shelby
+  County's Deep East Texas Electric Cooperative and Electra's own utility, which PUCT lists in MISO [A]; ERCOT to SPP 4, King and
+  Stonewall counties, Van and Yantis; ERCOT to MISO 1, Timpson). Minnesota 29 (MISO to SPP: townships and counties
+  served by Lyon-Lincoln, Sioux Valley and Traverse cooperatives, East River and Basin members). Indiana 12 (MISO to PJM, Indiana
+  Michigan Power's). Illinois 9 (PJM to MISO, ComEd slivers in Ameren townships). Pennsylvania 3 (PJM to NYISO, Pike County Light &
+  Power). Arizona 2 (Cochise County and Page to WALC). Every other place keeps its grid.
+- Citation `puct_territory`.
+
+waterledger. **`waterledger.scenario` in any state.** A place's state comes from its GEOID (`state_of`), and every reader after
+`place()` uses that state's files: `data(name, state)` (the local site's `<site>/<st>/data`, else the published file, cached; Michigan's
+as before), `find(..., state=)`, `cell`, `septic_rule`, `cooling` and `estimate`. Where the package and the page still differed, the
+package now reads what the page reads:
+- `lonlat` uses the state's map projection from `map.json`, not Michigan's former builder's constants. Michigan's map points move: Gaines
+  Charter Township's from 42.907 N to 42.805 N, inside the township. Plant distances from it change by about 0.1 km (Saline STP from
+  Saline Township, 6.6 to 6.7 km).
+- `near_system` reads the place's `ns` (the package's nearest sizable system, from the place to the edge of the service area) before the
+  older fields; with plants chosen (`pl`) and no `ns`, there is none. Lowell Charter Township's nearest system: 3.4 km, was 4.8 km
+  (center to center).
+- New `plants_for`, `serves`, `SURVEYED` and `incorporated`, as the page's `plantsFor`, `serves`, `destFor` and `incorporated`:
+  `dest_for` takes a plant the survey's sewers reach as reached at any distance, and a site's starting land follows `incorporated`
+  (cities, villages, towns and boroughs; not CDPs or New York towns).
+- Citation `eia923_2024` drops Michigan's 2024 total, since every state cites it for the method.
+
+waterledger-data. `waters.plant_name` capitalizes as the page does, only at the start of a word: "69th Street Plant", was "69Th".
+
+## 3.34.0 (Dec 16, 2026; model 1.18)
+
+A component for a campus's emergency diesel engines. No model change: `MODEL_VERSION` stays 1.18. Every output of every 3.33.0
+component is the same to the bit. No estimate, snapshot or page changes.
+
+waterledger-models. **`EmergencyDieselBmi`** (Dec 15; design 0029, round 5), for the Saline-Raisin study's 14 emergency generators and
+diesel fire pump, which nothing could run (`GasPlantBmi`'s engines are natural gas). `waterledger_models.diesel`: the generators
+(`units`, `unit_kw`) and fire pumps (`fire_pumps`, `fire_pump_kw`) run for the MW asked each step (`power_plant__electric_power_demand`,
+`fire_pump__shaft_power_demand`), set by a coupler from a schedule. It reports electricity and shaft power made and unserved, fuel
+(HHV), rejected heat, zero water [A: radiator cooled], `water_user_<species>__emission_rate` for every species `GasPlantBmi` reports,
+and `fire_pump_<species>__emission_rate`, the fire pump's part.
+- Factors in g per brake kWh: generators at Tier 2 above 560 kW (40 CFR 1039 appendix I, Table 2, through 40 CFR 60.4205(b) and
+  60.4202), fire pumps at Table 4 to Subpart IIII; NOx the whole NMHC + NOx standard [A]; VOC and formaldehyde from AP-42 Sec. 3.4 or
+  3.3 by size; methane from 40 CFR 98 Table C-2; SO2 from 15 ppm sulfur (40 CFR 1090.305(b)); fuel at AP-42's 7,000 Btu/hp-hr;
+  alternators at 0.96 [A]. `emission_factors` and `fire_pump_emission_factors` take a permit's (any species but CO2).
+- Engines no carried standard covers (generators of 560 kW or less, fire pumps under 130 kW, model years before the standards') need
+  the permit's NOx, CO and PM, and are refused without them.
+- Tests: carbon (CO2 the fuel's carbon less CO, VOC and methane) and energy (fuel = electricity + shaft + rejected heat) close every
+  step, with defaults, permit factors and other settings; the factors are the cited ones; the fire pump's part is its own; the
+  conformance test, the state test and CSDMS bmi-tester (CI) cover it.
+
+## 3.33.0 (Dec 14, 2026; model 1.18)
+
+`CoolingWaterBmi` can report its return by destination, so a campus's condensate, staff water and blowdown can go back to different
+places, each at its own temperature. No model change: `MODEL_VERSION` stays 1.18. Without the new `returns` config every output of every
+3.32.0 component is the same to the bit. No estimate, snapshot or page changes.
+
+waterledger-models. **`CoolingWaterBmi` reports its return by destination** (Dec 14; Basin Ledger's design 0028, B1), for the
+Saline-Raisin study: Andrew's decision that the campus's air-handler condensate goes back through the site's stormwater outlet and its
+staff water through the sanitary outfall. A new config, `returns: {kind: destination}`, sends blowdown (or pad bleed), condensate or
+staff (staff and maintenance water returned) to `sewer`, `stream`, `ground` or `land`; kinds sent to one destination join. Each
+destination named adds `water_user_water__<dest>_return_volume_flux`, `water_user_<dest>_return_water__temperature` (its kinds' flow-mixed
+temperature: blowdown at the basin's or sump's, condensate at the indoor dew point limit, staff water at 20 C, as the return's) and
+`water_user_<dest>_return_water_<name>__mass_flux` (blowdown's and staff water's dissolved mass; condensate, from the air, carries none).
+The rest stays in the return alone, which doesn't change.
+- Without `returns` the outputs and the state are as before, to the bit; with it every other output is the same to the bit (a test).
+- Tests (dry, towers, hybrid, assist; 1,383 MW; condensate, staff water, a limit and dry mode): with every kind sent somewhere the parts are
+  the return's water, heat (flow x temperature), dissolved mass and sensible heat above the intake, each to 1e-12; condensate alone is the
+  condensate output exactly; a state carries the parts and restarts to the bit; and a `returns` the component can't send is refused.
+
+## 3.32.0 (Dec 14, 2026; model 1.18)
+
+`CoolingWaterBmi`'s sensible heat to water now covers its whole return, so a campus at a Basin Ledger `[grid]` bus no longer stops on
+day 0's heat tie; and upstream gas for on-site gas plants (design 0029). No model change: `MODEL_VERSION` stays 1.18. Every output of
+every 3.31.0 component is the same to the bit except where an entry says so: `CoolingWaterBmi`'s sensible heat and heat to air, and
+`GasPlantBmi`'s two new outputs. No estimate, snapshot or page changes.
+
+waterledger-models. **`CoolingWaterBmi`'s sensible heat to water is the whole return's** (Dec 14; design 0026). It was the blowdown's
+alone ("staff water's heat is not in it"), while `water_user_return_water__temperature` mixes blowdown, condensate and staff water and the
+reach receives all their heat. Basin Ledger's grid ties the term to return x 1000 x 4186 x (return temperature - intake temperature), so
+every campus at a `[grid]` bus stopped on day 0: a 100 MW dry campus reported 0 MWh against its staff water's 0.07 MWh, and towers fell
+short by the same. The heat to air carried that heat too, so a ledger booking both the reach and the air counted it twice.
+- `datacenter.physics.heat_accounting(..., staff=0.0)`: sensible = blowdown at its temperature + condensate at the indoor dew point limit
+  (`CONDENSATE_C`) + `staff`, the staff water returned (gallons per IT kWh), at 20 C, each above the intake, on 1000 kg m-3 of the
+  return's own volume (`RETURN_KG_GAL`, the reach's basis; was 3.78541 kg per gallon, 7e-7 apart, enough to fail a 1e-9 tie on a large
+  campus). The condensate's and staff water's heat leaves the air's term, so electricity = latent + sensible + air still closes [A].
+- Only `water_user__sensible_heat_to_water_power` and `water_user__heat_to_air_power` move, by equal and opposite amounts of at most
+  0.03% of electricity over a year of hourly synthetic weather (five designs, intakes of 8, 15 and 24 C); every other output, water,
+  temperature, dissolved mass, electricity, latent, fans and outside air, is unchanged to the bit. No estimate, snapshot or page reads
+  either term, so `MODEL_VERSION` stays 1.18; `docs/methods/heat_ledger/campus_tie.txt` is rerun (its figures don't move at their
+  precision: condensate leaves at 15 C, the default intake).
+- Tests: `test_the_sensible_heat_is_the_whole_returns` (dry, towers, hybrid, assist, outside air; condensate and staff water; intakes of
+  4, 15 and 26 C; a limit and dry mode) holds sensible = the return's heat above the intake to 1e-12, with the campus equation; and
+  `test_a_dry_campus_returns_its_staff_waters_heat`. Both fail on 3.31.0.
+
+waterledger-models. **Upstream gas (design 0029, decision 11; tier 1, round 4, part 1).** On-site gas no longer starts at the fence.
+`waterledger_models.gas.upstream.factors(supply, case)` gives methane lost and water used per MMBtu delivered, by supply basin or
+a mix, low, central and high [A]:
+- methane: MethaneAIR's 2023 basin loss rates (MacKay et al. 2026, Table 3) plus transmission and storage (Alvarez et al. 2018,
+  0.32%), over the methane in Part 98's default gas (16.5 kg per MMBtu);
+- water: fracturing water per GJ by play (Raimi 2020, Table 1, from Kondash et al. 2018).
+
+U.S. central: 0.32 kg methane and 16 liters per MMBtu. `GasPlantBmi` reports both (`gas_supply_methane__emission_rate`,
+`gas_supply_water__consumption_volume_flux`; config `gas_supply`, `upstream_case`), apart from its stacks and its water balance,
+which don't change. `upstream.by_generator` applies them to the gas generators in Basin Ledger's `grid_generators.csv`. No water
+number moves, and no estimate, snapshot or page changes.
+
+## 3.31.0 (Dec 9, 2026; model 1.18)
+
+Daily models for the existing water users a basin study carries (design 0028), air from water users (design 0029, tier 1), a
+wastewater lagoon (design 0027) and surface weather estimates. No model change: `MODEL_VERSION` stays 1.18, every output of every
+component in 3.30.1 is the same to the bit except where an entry says so, and no estimate, snapshot or page changes. One data rule
+changes: the order of a place's own sewer plants (below), which can change the plant at a few places in the next snapshots.
+
+waterledger-models. **The water users' frame, `waterledger_models.users` (design 0028, S1).** Every existing user a basin study needs
+(a town, homes on their own wells, a user known only by a record or a permit) is a daily BMI component on one frame, so Basin Ledger
+reads each through the same roles. New modules; the existing components gain a mode and provenance, and no output changes.
+
+- **Names:** `users.frame` fixes the interface's names (decision 1, Andrew, Dec 6): Basin Ledger's roles where it has them, design
+  0028's where it doesn't (marked [A: name] there). New are the returns by destination, inflow from another system, unmet demand, a
+  restriction's share, product, each well's head and counts, and mass by species.
+- **Three modes** (decision 2): `replay` reports the user's record, `constrained` holds the model to the record's total for each
+  period, and `free` is the model alone. `get_mode()` says which.
+- **Returns by destination:** `water_user_water__<sewer|stream|ground|land>_return_volume_flux`, summing to the return.
+- **Provenance:** each output carries a label, `get_var_provenance(name)` and `get_provenance()`: reported, permit, declared, range,
+  ratio, model or input.
+- **Records:** `frame.read_record` reads a user's daily, monthly or annual record from a CSV, a dict, a Series or a DataFrame, as given,
+  so a daily record replays to the bit; a monthly or annual record is spread over a daily shape.
+- **Balances** close every step: withdrawal + inflow + gain = consumption + return + storage change, and each species' mass.
+- `users.calendar` (weekdays, holidays, seasons, campaigns, a growing-degree-day shift [A]), `users.energy` (pumping at a fixed lift
+  [A], or a declared intensity) and `users.bmi.UserBmi`, a `ScalarPointBmi` whose variables are the ones its configuration declares.
+- **Existing components:** every `ScalarPointBmi` reports mode `free` and provenance `model` (`input` for its inputs), and
+  `read_config` also takes a `.toml` file. `WastewaterLagoonBmi` takes `mode: free | replay` (free is the permit's rule, replay the
+  dated series; constrained is refused) and labels its discharge `reported` in replay and `permit` in free. Its outputs don't change (a
+  two-year digest of every output in both discharge modes is unchanged).
+
+waterledger-models. **A declared user, `users.declared.DeclaredUserBmi`** (design 0028, section 4.1): a user known by a rate, a monthly
+shape, a calendar or a permitted volume, or by a daily, monthly or annual record (a cleanup well, snowmaking, a reported system whose
+model isn't built). It is the one way studies bring in reported users (decision 4); ReportedUser stays in Basin Ledger for its own
+tests. A new component; nothing existing changes.
+
+- `replay` reports a daily record to the bit (its day's volume over 86400 s), and under a limit scales every part by the limit over the
+  withdrawal, ReportedUser's arithmetic. All 198 of the Rappahannock's ReportedUsers (run t4_allusers_full), replayed by
+  `DeclaredUserBmi` through Basin Ledger 0.19.0, match ReportedUser and the run's ledger to the bit over 10,227 days.
+- A monthly or annual record is spread over the declared demand's days. `constrained` takes the declared demand times the record's total
+  over the demand's for the period. A period with no record runs free and is flagged (`water_user__record_missing_flag`).
+- Consumption as a fraction or as product (a bottler); returns by destination.
+- Optional, each left out when unknown rather than reported as zero: constituents, the return's temperature, storage drawn under a
+  limit, inflow from another system, an outdoor share a restriction cuts, electricity (steady, per m3, or pumping at a fixed lift [A])
+  and fuel. Each output has its provenance.
+
+waterledger-data. **The records behind a study's users, `waterledger_data.records`** (design 0028, decision 10). Each reader parses the
+agency's file as it is served into a DataFrame with facility names kept, and a `*_record` function gives one user's rows in the form
+`DeclaredUserBmi` and `SupplySystemBmi` take. It reads files and fetches nothing. A new module; nothing existing changes.
+
+- ECHO DMRs (`echo_dmr`, `dmr_flow`, `dmr_record`), or a study's reduction of them, to monthly plant flow. On the Little River's and the
+  Rappahannock's own files the flows match the studies' reductions exactly.
+- SDWIS (`sdwis`); Michigan EGLE's facility file with names (`egle_withdrawals`, `egle_record`); Virginia DEQ's monthly export, wide or
+  long (`virginia_deq`, `virginia_record`).
+- TWDB's intake reports 16 (municipal) and 17 (industrial) (`twdb_intake`, `twdb_record`): SSRS's textbox columns, reuse given only as a
+  year's total, and an error page served in place of the CSV refused.
+- **TWDB's years entered in December are read as annual.** Many rows give the year's total in December with every other month 0 (2,832
+  source rows in regions G and K since 1999, against 3 to 35 with only one other month). `twdb_intake` marks them `annual_only`
+  (`annual_form` "december", the months NaN, the total in `annual_gal`), as it does reuse's zero-month rows, and `twdb_record` gives a
+  month of an annual-only row as a gap, not the sum of the rest.
+
+Tests. **One conformance test over every water user component, old and new, in every mode** (`tests/test_users_conformance.py`):
+`CoolingWaterBmi`, `LakeCoolingBmi`, `BatteryCellBmi`, `GasPlantBmi`, `CoolingPondBmi`, `TailingsPondBmi`, `WastewaterLagoonBmi`,
+`DeclaredUserBmi`, `SupplySystemBmi` and `HomeWellsBmi`.
+
+- Water, the destinations and mass close every step; flows aren't negative; outputs are finite; the limit holds; mode and provenance
+  are reported; the state carries to the bit.
+- One known exception, noted in the test: `CoolingWaterBmi` takes its staff water whatever the limit.
+- `LakeCoolingBmi`'s consumption is its forced evaporation since 3.30.0, so the test maps its consumption role too (a test correction; no
+  output changes).
+
+waterledger-models. **Outdoor water and a home's water, `users.outdoor` and `users.residential`** (design 0028, S3), shared by towns and
+homes, so a home's water is the same on a town's system or its own well. numpy only. New modules; nothing existing changes.
+
+- **Reference ET:** the run's input where it sets one (gridMET's ETo through Basin Ledger's B0). Otherwise FAO-56 Penman-Monteith for
+  the grass reference at a daily step, from the users' five weather inputs, with FAO-56's own fallbacks for humidity, radiation, wind
+  and pressure. Tests: FAO-56's examples 17 and 18.
+- **The lawn term:** irrigated area x an application ratio (central 0.5 [A]; REU2016) x max(0, Kc ETo - recent rain), with a rain-day
+  skip and no soil store. Kc is FAO-56 Table 12's for turf. An FAO-56 root-zone bucket for turf (golf courses, campuses, school fields).
+- **A home's water, simple first:** REU2016's 58.6 gallons a person a day indoors, flat through the year, 3% consumed [A]; in the
+  watering season lawns, pools (consumed [A]) and the rest [A]. Septic nitrogen (5 kg a person a year, 20% removed in the drainfield;
+  the Chesapeake Bay Program's panel) and chloride from diet [A] and softeners [A: the share of homes, no source yet].
+- Every default is a literature prior or marked [A]; no place's number is in the code.
+- **Fix, `outdoor.lawn_mm`:** a dry day is never skipped, so a rain skip of 0 skips every rain day rather than every day (found by the
+  Morris screen). The default skip (2.5 mm) and every skill number are unchanged, and the function is new in this release.
+
+waterledger-models. **A town's water supply system, `users.supply_system.SupplySystemBmi`** (design 0028, section 4.2). A new
+component; nothing existing changes.
+
+- **Demand by class, each day:** residential indoor and outdoor (`users.residential`, `users.outdoor`), pools and commercial (a base,
+  flat by weekday unless given a shape [A]). Distribution losses (EPA 2013's 16% average; the leaked share to the ground, the rest
+  consumed [A]) and a treatment loss to the sewer [A]. Returns to sewer, ground and land with nitrogen and chloride; pumping power at a
+  fixed lift [A] or a declared intensity.
+- **Split by job** (decision 3): the component owns demand, the restriction response, losses and returns; Basin Ledger's
+  `[[utilities]]` chain owns the sources, the routes, the users on the system, reuse and shortfall. Weather comes only through the
+  inputs (the study's one forcing).
+- A restriction cuts outdoor water (not pools [A]); a limit cuts outdoor, then pools, then commercial, then indoor [A].
+- **Modes:** `free`; `replay` (a daily record to the bit, a monthly or annual one spread on the model's daily shape); `constrained`,
+  the record's period totals held against the model's own (`model_totals`, from `standalone_totals` on the study's weather).
+- **Constrained puts the difference on outdoor water first** (Andrew, Dec 7): indoor use is steady, and a month's departure from the
+  model is lawns and weather. With D = record - model in production terms, D < 0 comes off outdoor down to none and the rest off the
+  other classes alike (pools among them [A]); D > 0 goes on outdoor up to `outdoor_absorb_max` (1.0 [A]) times the period's modelled
+  outdoor, and the rest on every class alike. Each class keeps its daily shape. `model_outdoor_totals` (from
+  `standalone_totals(..., part="outdoor")`) is required in constrained; `outdoor_first()` gives the split. Scaling every class alike
+  had sent the summer excess down the sewer: Little River's Round Rock sewershed came out 1.35 summer over winter, 1.13 with outdoor
+  first, against the plants' 1.00.
+- **A campus inside the record** (`customers_in_record`): the users on the system inside its record are set each day as inputs and
+  come off the town's classes, their return off indoor and their consumption off outdoor first. Their water is delivered water, so it
+  comes off the record in production terms, the town's losses on it included, as Basin Ledger's chain grosses a tap user's water. The
+  town's own production plus the customers' is the record every day. (A fix made before release: the town had run over its record by
+  the campus's losses, 2,826 m3 at Hutto in August 2025.)
+- **For Basin Ledger:** `water_user_outdoor_water__withdrawal_volume_flux`, the outdoor class's share of production each day, which
+  B20 sums into `model_outdoor_totals` (its sums equal `standalone_totals(..., part="outdoor")` exactly);
+  `water_user_loss_water__volume_flux` is every loss, so the classes plus it are the withdrawal every day (B3). Also each class's water
+  and unmet demand, and the day over the last 365 days' mean.
+- **Skill** (`docs/methods/users/supply-system/`, the studies' files read only; free unless said):
+  - Little River, ten systems against TWDB's months, 1999-2025: mean production -24% to +33% of the record, monthly r 0.55-0.98.
+  - Little River's four sewersheds against the plants' DMRs, July-August over January-February: 1.06-1.11 against the plants'
+    0.75-1.00 (the gap is inflow and infiltration, Basin Ledger's B18). Constrained with outdoor first, 1.08-1.18.
+  - Little River's five campuses inside Round Rock's, Hutto's and Pflugerville's records: own plus campuses is the record to 9e-16.
+  - Culpeper, New Baltimore and Bealeton against Virginia DEQ's months, 1999-2025: +6% to +17%, monthly r 0.43-0.77.
+  - Cassopolis's 2017 maximum-day ratio on the Dowagiac's gridMET: 1.88, against its asset management plan's 1.98.
+  - The default lawn priors run high: a summer outdoor share of 24-28%, against Shaffer (2009)'s 16-20%. A study calibrates the
+    irrigated area and application ratio.
+- **Morris screen** (840 runs, ten years of the Rappahannock's Culpeper station): a town's amount is set by the commercial base, indoor
+  use and the loss fraction; its season and peak by the irrigated area and application ratio; its destinations by the sewered share and
+  losses. `outdoor_absorb_max` swept on Little River (0 to no cap): Round Rock's summer over winter 1.36 to 1.08.
+
+waterledger-models. **Homes on their own wells, `users.homes.HomeWellsBmi` and `users.wells`** (design 0028, section 4.3): one component
+per group of homes (a HUC-12), each household well an array entry with its own state. A new component; nothing existing changes.
+
+- Demand is a home's water from `users.residential`, the same as a town's homes. Indoor water returns to the ground through septic with
+  its nitrogen (less the drainfield's removal) and chloride; outdoor water goes to land or is consumed; pool water is consumed [A].
+- Each day the framework sets each well's head as an array (Basin Ledger's B7), and its water's concentrations where the run carries
+  them. A well is short with its column within 3 m of its pump [A], and dry at or below it. A dry well draws nothing and its septic
+  stops with it until the head recovers [A]; its homes' demand is reported unmet. A well with no head given works [A].
+- Nitrate (10 mg/L as N, EPA's MCL) and chloride (250 mg/L, EPA's secondary standard) are counted against each well's water.
+  Temperature isn't reported until groundwater heat is coupled.
+- **Arrays in the well list's order:** every array (inputs, outputs, `well_summary()`, grid 1) is in the configuration's order, with
+  optional ids (`wells.well_ids`, `HomeWellsBmi.well_ids`). The scalar withdrawal and ground (septic) return are exactly the arrays' sums,
+  and a restart carries every well's state to the bit.
+- Outputs: the short, dry and over-standard counts, and each well's pumping, septic return and water column. It runs `free` only: homes
+  have no record.
+- **Skill against USGS's 2015 county self-supplied domestic withdrawals** (free, on each study's weather): Cass, Van Buren and Berrien,
+  Michigan, 0.93-0.95 of USGS (67-68 gallons a person a day against 72); Culpeper and Fauquier, Virginia, 0.84-0.86 (68-69 against
+  80); Williamson, Travis, Milam and Bastrop, Texas, 0.76-0.82 (79-82 against 99-105). USGS's figures are a coefficient times
+  population, so this checks scale.
+- **Morris screen** (720 runs): septic nitrate is set by indoor use, the drainfield's removal and the load a person; chloride by the
+  softener share, which has no source yet [A].
+- Short and long methods notes for both components: `docs/methods/users/supply-system/` and `docs/methods/users/home-wells/`.
+
+waterledger-models. **Air emissions from on-site gas plants (design 0029, tier 1, round 1)**, so on-site engines, turbines or fuel
+cells are never modeled as a water win with nothing counted against them. A new module, `waterledger_models.air`, and eight new
+outputs on `GasPlantBmi`, `water_user_<species>__emission_rate` in kg s-1: carbon dioxide, methane, nitrogen oxides (as NO2), carbon
+monoxide, VOC, particulate matter, sulfur dioxide and formaldehyde, from the fuel the plant burns each hour. No water number moves (a
+test), and no estimate, snapshot or page changes.
+
+- **Factors** are AP-42's for natural gas (turbines §3.1, by dry low-NOx or water injection; engines §3.2, 4-stroke lean burn [A]), set
+  by control, not sampled. A new engine's engine-out NOx is NSPS JJJJ's 82 ppm at 15% O2, the standard it is certified to [A]. SCR
+  removes 90% of NOx [A, the top of AP-42's range]; an engine's oxidation catalyst removes 90% of its CO. Fuel cells use the vendor's
+  figures per MWh [S]. Settings: `scr` (on for turbines, off for engines by default, the least control that meets the federal standard),
+  `oxidation_catalyst`, and `emission_factors`, a permit's own.
+- **Carbon closes every hour:** the fuel's carbon (40 CFR 98 Table C-1) less the carbon in CO, VOC and methane is the CO2.
+- **Standards are context:** `air.standard()` gives NSPS KKKKa (turbines started after Dec 13, 2024) or JJJJ, converted with Method
+  19's F-factor, which reproduces KKKKa's own figures. A turbine on dry low-NOx alone keeps its number, above its standard.
+- **States:** a `GasPlantBmi` state saved by 3.30.1 won't load (it has eight more outputs); rerun the warm-up.
+
+waterledger-models, waterledger-data. **The grid's share of a user's air (design 0029, tier 1, round 2).** Without it, on-site gas
+is compared with a grid that looks emission-free. No water number moves: the water tables refit to the bit, and no estimate, snapshot
+or page changes.
+
+- **Rates:** `waterledger_data.energy.ba_fuel_emissions(ba)` gives CO2, NOx, SO2, CH4 and N2O per MWh by EIA-930 fuel class, from
+  eGRID2023's own rates by BA and fuel (a new table, `ba_fuel_emissions_2023.csv`, built by `docs/methods/power_air/`). EIA-930's
+  "other" takes eGRID's residual, so the classes add back to eGRID's total for each BA; where EIA-930's "other" is far larger than
+  eGRID's, the excess takes the BA's combustion rate [A].
+- **Hourly:** `grid930.emission_intensity(ba)` puts the rates on EIA-930's hourly mix, on the water's hours and screen.
+  `waterledger_models.grid.fit_emissions` fits an `EmissionTable`, average and marginal, like the water's, and `GridEmissionsBmi`
+  applies it to a user's electricity each step (`power_plant_<species>__emission_rate` and `__marginal_emission_rate`, kg s-1).
+- **Against eGRID, 2023:** the median BA is within 4.5% (CO2) and 5.0% (NOx) of eGRID's own rate. Where it isn't (DUK, BPAT, CISO,
+  PACW), EIA-930 classes or bounds the BA's generation differently (`docs/methods/power_air/README.md`).
+- **Shared:** `grid.fit` and `fit_emissions` share one fit (`grid._fit`), and `grid930.intensity` and `emission_intensity` one hour
+  screen (`grid930._own_hours`), which now also requires positive generation. That matters only where a BA's median generation is
+  negative (HGMA); its water table is unchanged, as are HST's.
+
+waterledger-data. **Emission rates for a study's power network (design 0029, tier 1, round 3: the study path).**
+`waterledger_data.grid_rates` writes Basin Ledger's `[grid] emission_rates` (basinledger#85) for a network's generators from a new
+table of eGRID2023's combustion units (`egrid_units_2023.csv.gz`, built by `docs/methods/power_air/egrid_units.py`): CO2, NOx,
+SO2, CH4 and N2O per MWh of fuel, from the generator's own EIA plant where the network names it, else the units of its technology
+at its bus, its BA, the network's region or the U.S. Combined cycle and other gas units are rated apart, a blank eGRID source is
+unknown rather than zero, and each row says how it was matched. `python -m waterledger_data.grid_rates <network> <out.csv>` (needs
+PyPSA). No water number moves, and no estimate, snapshot or page changes.
+
+Still to come (design 0029): backup diesel, upstream gas, cooling tower drift, and `ThermalPlantBmi`.
+
+waterledger-models. **A wastewater lagoon and surface weather estimates for the ponds** (design 0027). Filed under 3.30.1 by
+mistake; both are new in this release.
+
+- **A wastewater stabilization lagoon, `ponds.bmi.WastewaterLagoonBmi`** (design 0027): a town's sewage held in cells in series and
+  discharged in Michigan's MIG580000 windows, keeping each cell's volume and dissolved mass and the water's temperature between steps. It
+  is a new component; nothing existing changes.
+  - The sewage comes in as its own input and is reported as `water_user_water__inflow_volume_flux`. Withdrawal is 0, and the balance reads
+    inflow + gain = consumption + return + change in storage.
+  - Discharge goes to `stream_return` and seepage to `ground_return`, as the other ponds report them.
+  - Permit mode follows MIG580000: the windows Mar 1-May 31 and Oct 1-Dec 31; under 1 ft a day of drawdown; events of at most 10 days, at
+    least 7 days apart; at least 2 ft of water in every cell. A daily limit, an outlet capacity and narrower windows are settings.
+  - Replay mode discharges a dated series (the DMR flows) and reports what the cells can't supply. A discharge set each step wins in
+    either mode.
+  - Seepage defaults to the Ten States Standards' 500 gallons an acre a day. Evaporation comes from the cooling pond's energy balance.
+    Water above the dike top overflows and is reported on its own.
+  - Chloride, nitrate, phosphorus and dissolved solids are carried by volume, each with an optional first-order loss.
+  - Water, heat and mass close every day (`tests/test_wastewater_lagoon.py`). `examples/wastewater_lagoon_dmr_check.py` sets it beside
+    Decatur's and Marcellus's DMRs, and its evaporation beside NOAA NWS 33's.
+- **Surface weather estimates, `weather.surface_weather`**, for components given only air temperature and humidity, as Basin Ledger's
+  user forcing gives them:
+  - shortwave from the latitude and day of year (FAO-56);
+  - longwave from Brutsaert's clear sky, with Crawford and Duchon's cloud;
+  - wind at 3 m s-1.
+  The lagoon uses them by default. `CoolingPondBmi` and `TailingsPondBmi` use them only with `latitude` and `start_date` in their
+  configuration. Without those, their outputs and their saved states are unchanged to the bit (checked against 2199c32).
+
+waterledger-data. **Of a place's own sewer plants not named for it, one under 0.5 MGD design now goes after a larger one**
+(`wastewater.rank`, `MIN_OWN_DESIGN` [A], the size the nearest plants are held to). A new ECHO permit, TX0148636 (Tennessee Township WWTP,
+0.05 MGD), mails from Austin and sits 0.6 km from downtown, so it had come before Walnut Creek (75 MGD) as Austin's plant; the nightly's
+live test caught it. A plant named for the place, a place's only own plant and an own plant of unknown size keep their places. In the
+nearest-plant order, without the survey's sewers (`served_by`) ahead of it, 8 of 4,121 places in Texas, Ohio and Virginia change their
+first plant, each from a package plant to the town's larger one (Hinckley Township, Ohio: Sewer District #9, 0.01 MGD, to #300, 3.25 MGD).
+The site's fallback order (`wq.js`, for data without the package's choice) follows at the next site update.
+
+waterledger-models. **Components say since when their time counts.** `get_time_units()` is "s since <time 0>" where a component has a
+calendar, so a framework can hold it to its own clock (Basin Ledger's run clock), and plain "s" otherwise, as before.
+
+- a `start_date`'s midnight (the ponds, the lagoon and the water users: "s since 2021-02-20T00:00:00");
+- a forcing file's first hour on the file's clock (`CoolingWaterBmi` with `forcing`; "-06:00" where the file is on one offset all
+  year);
+- the grid's start in UTC (`GridWaterBmi`, `GridEmissionsBmi`: "+00:00").
+
+`weather.from_open_meteo_json` records a file's offset from UTC (`attrs["utc_offset_h"]`; None for a named time zone), and
+`open_meteo_local_standard` writes it (`utc_offset_seconds`). A file saved before is read from its label. No output changes: only
+the time units' text, on components with a calendar.
+
+All packages. **The hours are local solar time, not local standard time: the text is corrected.** `round(lon / 15)` is the mean
+sun to the nearest hour (NASA POWER's "local solar time"), not the legal zone's standard time that NOAA's records keep. The rule
+stays (Andrew, Dec 7: time matters only for the physics), and no number changes. Docstrings, methods notes and the labels written
+into new files change: an Open-Meteo file's `timezone` ("local solar time, UTC-6"), a cell run's `time` ("local solar") and the
+quantile mapping's bins. The function names (`local_standard_offset`, `to_local_standard`, `open_meteo_local_standard`) stay. Methods
+log, Dec 7.
+
+Checks. **The nightly and the reproduction test** (no package code; no number changes).
+
+- The West Michigan reproduction reference is rewritten at model 1.18 (it was last written at 1.10, Nov 8). It now matches what
+  waterledger.org's West Michigan cell shows at 1.18: towers, dry and staff water barely move, and hybrid's and assist's average day is
+  0.005-0.007 million gallons per 100 MW rather than about 0.05.
+- A test that needs no weather fails when the reference isn't at the package's model version, so a model release without a
+  rewritten reference fails in CI, not only in the nightly.
+- The reproduction weather is cached under its time offset (`west_michigan_utc-6.json`), so a cache in another convention is never
+  reused, and the reference records the weather it was made on. The earlier cache was on Detroit's clock, two hours off.
+- Live source checks try a 5xx or a timeout twice more, 30 and 60 seconds apart, before failing; a 4xx fails at once. The Dec 7
+  nightly failed on one 504 from the USGS watershed boundary service.
+- The nightly runs `tests.yml` again on the lock, and the tests on the newest release of every dependency, on Python 3.11 and 3.13; a
+  failure of either opens the nightly issue.
+
+## 3.30.1 (Dec 5, 2026; model 1.18)
+
+3.30.0 was tagged but never published: its publish run stopped on `test_site.py`, which compared the estimate's model with
+waterledger.org's files (still model 1.17 until the site deploys). The test now compares with the snapshot the estimate read. 3.30.1 is
+3.30.0's packages with that test fixed; the twelve 2026-12-05 snapshots were built with that code and name 3.30.0.
+
+waterledger-models. State on the BMI components, and a cooling pond that keeps it (design 0024), for Basin Ledger's request 6, so scenarios
+can start from a shared warm-up. No model change: every output of every existing component is the same to the bit, and no estimate moves.
+The pond is a BMI component only, not a design in the runs, the snapshots or the site. The last entry, model 1.18 (Dec 4), is the one that
+changes numbers: the water at power plants.
+
+- **`get_state()` and `set_state(text)`** on `ScalarPointBmi`, so on every component, after the CSDMS proposal (bmi PR #112). A state is one
+  JSON string holding the clock, every input and output, the inputs set since the last update, and anything a component names in `_STATE`.
+  Floats are written exactly (`float.hex`). A component initialized as the saver was carries on from it as the saver would, to the bit, and
+  pointers from `get_value_ptr` stay live.
+- **Refused:** a state from another component, or from one initialized differently (configuration, parameters, time step, or forcing by its
+  contents), and a state format version other than 1.
+- `waterledger_models.state`: the exact packing and the settings fingerprint, for components built on `ScalarPointBmi`.
+- **A cooling pond, `ponds.bmi.CoolingPondBmi`** (design 0024, part 2): a plant's heat (`heat_mw`, a data center's `it_capacity_mw`, or
+  `water_user__waste_heat_power` set each step) into a well-mixed pond whose volume, temperature and dissolved mass carry from step to
+  step.
+  - A surface energy balance (shortwave, longwave, evaporation and conduction on Brady, Graves and Geyer's 1969 wind function), solved
+    implicitly, so hourly and daily steps agree.
+  - Makeup holds the level; blowdown holds the cycles of concentration; seepage goes to its own ground return; rain is a gain; water above
+    the operating volume spills.
+  - Consumption is all of the pond's evaporation (Andrew, Nov 26). A shadow pond with no plant heat gives the natural evaporation, and the
+    difference is the forced evaporation.
+  - Under a withdrawal limit or dry mode, blowdown goes first, then the pond draws down and warms. Below its lowest workable volume the
+    plant's heat isn't taken and is reported as heat not removed. A pond above the plant's highest supply temperature counts lost hours.
+  - Water, heat and mass close every step (`tests/test_cooling_pond.py`).
+- `tools/compare_bmi_outputs.py`: a digest of every component's outputs over a year of hourly steps, to compare two checkouts. On this
+  change and `origin/main` (5345cf0), 19 cases are identical.
+- **A tailings pond, `ponds.bmi.TailingsPondBmi`** (design 0025): a mine's impoundment and the mill's water around it, keeping the pool's
+  volume, temperature and dissolved mass and the tailings' volume between steps. It is a new component; nothing existing changes.
+  - The mill's demand follows from its tailings solids (`tailings_t_per_day`, or `water_user_tailings__mass_flux` set each step).
+    Reclaim from the pool comes first and makeup (the withdrawal) covers the rest. Under a limit the mill processes only what its water
+    allows, and reports the unmet demand and lost hours.
+  - The settled tailings lock water in their pores, counted as consumption beside evaporation (Andrew, Nov 26), and fill the impoundment
+    over its life.
+  - Water above the operating capacity is released to a stream, or with `discharge: zero` held to the crest and reported as freeboard used.
+  - Seepage is a ground return. The pool evaporates on the cooling pond's energy balance with no plant heat. Dissolved mass includes what
+    the solids release.
+  - Water, heat and mass close every step (`tests/test_tailings_pond.py`).
+
+- **A thermal power plant as a water user, `thermal.bmi.ThermalPlantBmi`** (design 0026; round P2 of Basin Ledger's power design). Its
+  generation is set from outside (`power_plant__electric_power`, the grid's dispatch). A new component; nothing existing changes.
+  - Steam (coal, gas, oil, nuclear), combined cycle, combustion turbine and engine plants, on once-through, tower, pond or dry cooling.
+  - Every step it closes an energy balance (fuel heat, HHV = electricity + sensible and latent heat to water + heat to air + stack) and a
+    water balance (withdrawal + gain = consumption + return + storage change). Tests tie them every step: latent heat = evaporation x
+    density x L(T) at the water's temperature (FAO-56), and sensible heat = the return's (and a pond's storage's) above the intake.
+  - The weather sets a tower's split between evaporation and warm air, by an air-side heat and mass balance: more evaporation on hot, dry
+    hours.
+  - Warm cooling water lowers the steam cycle's efficiency (0.45%/K nuclear, 0.25%/K fossil), so the plant burns more per MWh and rejects
+    more heat. At full fuel it makes less; that is reported as derating.
+  - Water limits power: a withdrawal or consumption cap, a share of the river, the pumps, a discharge temperature permit or a permitted rise
+    caps the heat the water takes. The output is solved on the energy balance, and the shortfall is reported as curtailment, apart from
+    derating. `power_plant__available_capacity_fraction` is for the grid's next window.
+  - With its efficiency term off, the once-through limit is van Vliet et al. 2012's Eq. 3b exactly (a test). Miara et al. 2017's
+    efficiency loss is there for comparison (`physics.miara_efficiency_loss`).
+  - It runs on the fleet's 2024 operating heat rates by prime mover and fuel (EIA-923; `docs/methods/heat_ledger/fleet_heat_rates.py`) and
+    its sourced physics. Nothing is solved to meet a published factor (Andrew, Dec 3: the balance wins). Its water per MWh at the design
+    point is reported beside tier 1's factors for all 24 cases (`physics.tier1_comparison`, `docs/methods/heat_ledger/tier1_comparison.csv`,
+    design 0026), and a test holds the table.
+  - A pond's volume carries in `get_state`/`set_state`. The CSDMS bmi-tester runs on it in CI (`tests/bmi/thermal.yaml`).
+- `docs/methods/heat_ledger/campus_tie.py`: the same latent heat and electricity ties run on the existing campus cooling models (results in
+  design 0026).
+- **`LakeCoolingBmi` books its forced evaporation once** (Andrew, Dec 3: nothing is ever double counted). The return was the whole withdrawal
+  at the full rise with the forced evaporation reported beside it, so a heat ledger reading both counted the evaporated heat twice (136-164%
+  of the electricity). Now consumption is the forced evaporation, the return is the withdrawal less it, and
+  `data_center_cooling_water__return_temperature_rise` is the rise that leaves the heat less the latent heat. New outputs:
+  `data_center_cooling_water__consumption_volume_flux`, `data_center_cooling_water__outfall_temperature_rise` (the exchangers' rise, what a
+  permit reads), `water_user__heat_power`, `water_user__sensible_heat_to_water_power` and `water_user__latent_heat_to_water_power` (at
+  L(T_lake), FAO-56). A test holds withdrawal = consumption + return and sensible + latent = the campus's heat. The withdrawal and the
+  forced evaporation don't change; no Water Ledger estimate reads the component's return.
+- `heat_rejection.latent_heat(t)`: L(T) from FAO-56, shared by the heat accounting (the water models keep their constants).
+- **The campus's heat equation closes** (Andrew, Dec 3; design 0026). `datacenter.physics.heat_accounting` books each hour as electricity =
+  latent + sensible heat to water + heat to air, the air's term carrying the heat rejection fans' heat and less the heat outside air brings in
+  (either sign); latent heat is the evaporation at L(T) of its water, so freezing hours tie. `hourly_heat_parts` gives the fans' and outside
+  air's heat by name, and `hourly_limited` returns them. `CoolingWaterBmi` adds the five heat outputs and an input for the makeup water's
+  temperature (default 15 C [A]). No water number and no electricity number changes (a test holds them to the bit).
+
+- **Model 1.18: tier 1's power plant water on the thermal plant's balance** (Andrew, Dec 4: decision 6 (a) of design 0026; methods log,
+  Dec 4, has every state's before and after). Numbers change: national plant consumption −4.1%; the snapshot states' mixes consumed AZ −6%,
+  GA −15%, IL +2%, IN −14%, MI +10%, MN −32%, NY +16%, OH −11%, PA −4%, TX −6%, VA +6%, WI +19%, withdrawal under 1%; coal and nuclear
+  options −16 to −19% on towers, +48 to +64% once-through. Built, not released.
+  - `docs/methods/power_water/states.py`: a `cons>heat` flag on tower and once-through plants that report more consumption than their
+    condenser heat can evaporate at their own 2024 heat rate (57 plants), also on the 2022 and 2023 years (`reconcile.py`); `factor()`
+    gives the balance's design-point values for coal, gas steam, nuclear and combined cycles on towers, once-through and dry cooling, and
+    Macknick et al.'s medians for ponds, biomass and solar thermal. `combine.py` (non-reporters) and `fuels.py` (the options, whose ranges
+    widen Macknick's to take in the balance [A]) use it. The package tables `state_power_water_2024.csv`, `state_fuel_water_2024.csv`
+    and `ba_fuel_water_2024.csv` are rebuilt; `balance_before_after.py` compares them with any commit's.
+  - `thermal.physics`: `heat_limit(p)`, the most consumption a plant's heat can evaporate; `design_water` adds `plant_only`;
+    `MACKNICK` (Tables 2 and 3: minimum, median, maximum) and `reference_check()`, the balance beside Macknick's range, like for like.
+    `docs/methods/heat_ledger/reference_check.py` writes it with a reason for every value outside the range, and for every state's
+    options; tests fail on a value outside with no reason and hold that Macknick's table feeds no number.
+  - `MODEL_VERSION` 1.18 (`MODELS`: data center, battery and supply, snapshots rebuilt; `era5.RUN_MODEL`): the cell runs carry each
+    balancing authority's grid water from the hourly table.
+  - The notes that said "Macknick factors" (the state mix, the coal and nuclear options, Michigan's mix, the briefs) say what fills now,
+    and cite USGS 2013 beside Macknick et al.
+  - Martin (FL) is listed for a water body review (`cooling_water_bodies.csv`, class `review`, not applied): a cooling pond beside its
+    tower.
+
+## 3.29.0 (Nov 26, 2026; model 1.17)
+
+waterledger and waterledger-data. Which plant treats a place's sewage and where its water comes from, from who serves whom (design 0023). No model
+change; the sewer plant and the wastewater default change at the places listed in `docs/design/0023-changes.csv`.
+
+- **The survey's sewers first** (`wastewater.served_by`, `wastewater.ranked_for`): a place's collection systems in EPA's CWNS 2022 are those named
+  for it within 15 km and those located inside it that are named for no other place, counted together and weighted by the people each serves.
+  They are followed through the survey's DISCHARGES to their plants. A county with neither takes its primary-county facilities. A link to a plant
+  beyond 80 km is taken as a record error. Then the old rule: own, the water system's town (now its seller's town too), nearest.
+- **Every plant says how it was chosen** (`SewerPlant.basis`: "name", "inside", "county", "own", "system" or "nearest"; `served_share`), and
+  plants carry their survey id (`cwns`).
+- **The wastewater default:** a plant the survey's sewers reach from the place is in reach whatever the distance; the 10 km line applies
+  only where the survey says nothing.
+- **Who a water system buys from** (`supply.sellers`: EPA SDWIS consecutive connections; `WaterSystem.buys_from`).
+- Snapshots carry `served` (`wastewater.json`) and `sellers` (`supply.json`); older snapshots answer as before.
+- `rules.septic_line(state, gpd)`: who approves an on-site sewage system, from each state's septic lines, as the page does. Michigan's
+  `scenario.septic_rule` now reads Michigan's rules file, so its wording is the file's ("the system falls under", "the system needs").
+- Measured in the twelve states on waterledger.org: survey evidence at 9,056 of 19,781 places, the first plant changes at 2,644, the sewer
+  comes into reach at 793 and out of reach at none.
+
+## 3.28.0 (Nov 25, 2026; model 1.17)
+
+waterledger and waterledger-data (waterledger-models unchanged, 3.25.0). Every state, Michigan included, is the national base plus its own layers (design 0011). No model change; data changes are listed in the methods log
+(Nov 25, 2026), and the differences in Michigan's answers, each with its cause, in `docs/design/0011-differences.md`.
+
+- **Michigan on the base.** `build-state MI` and `snapshot MI` build Michigan as every state, and the national provider answers for it.
+  `Context`'s parts read `provider="national"` for Michigan too, with its layers' sources listed (a breaking change for code testing for `"MI"`).
+  Michigan's GEOIDs, places and counties are unchanged (`census.PLACE_RULES`).
+- **State layers** (`waterledger_data.layers`): a state's own data that adds to or replaces the base, registered by state and category, written
+  into the snapshot (`layers.json`, listed in its manifest) and read by the provider wherever present. Michigan's: household wells (Wellogic) and
+  trout streams (DNR), which add; EGLE's assessment units placed in their own HUC12s, MPSC's utility territories and its road-salt regions (the
+  eastern Upper Peninsula on NOAA division 2's station, Pellston), which replace. County water use (`wateruse.STATE_LAYERS["MI"]`, EGLE's file now
+  shipped in `waterledger_data/tables`) and golf (`wateruse.GOLF["MI"]`, every row with its `basis`).
+- **Validation rows as data per state** (`waterledger.validation.rows`); Michigan's ten move out of its builder unchanged.
+- **Shared citations** (`waterledger.citations`: `SOURCES`, `SHORT`, `PARAM_SOURCES`, `CONTEXT`), moved from Michigan's builder unchanged.
+- **For every state:**
+  - the EIA-861 county screen on a place's utilities (`energy.mark_counties`, `energy.screened`), guarded against a city's utility outside its city
+    and a smaller replacement; `fetch_eia861` keeps the Service Territory file;
+  - NOAA's own climate division names (`divisions.division_name`, `tables/climate_division_names.csv`);
+  - staff water from the model's 400 draws in snapshots (was 200);
+  - a place's water systems are those on 5% of it or more (a system on less isn't listed, compared with or named as its supply);
+  - polygons with many rings combined in a balanced tree (`census._polygon`: Michigan's watershed overlay from 7.4 hours to 12 seconds, same
+    result), and caches keyed by the places' outlines as well as their GEOIDs;
+  - a city Census lists once per county (Lansing) is found by name, as its largest part.
+
+**Deprecated** (kept, with a warning, through 3.x): `waterledger.states.mi.provider` (Michigan is answered by the national provider);
+`waterledger.states.mi`'s builder (`waterledger build mi` still writes its former site files); `waterledger.scenario`'s Michigan readers;
+`waterledger.states.mi.egle` (now `waterledger_data.egle`). Snapshots from 3.28 carry no `michigan/` folder; packages up to 3.27 read Michigan's
+published site files instead, which keep their shape.
+
 ## 3.27.0 (Nov 20, 2026; model 1.17)
 
 waterledger only. No estimated number changes; the levels a reader sees change in every state whose rules are now reviewed.

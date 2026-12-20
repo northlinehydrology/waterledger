@@ -1,7 +1,9 @@
-"""Recompute every row of grid_water_2022.csv from the Siddik et al. 2024 v1.1 CSV (2022), load-weighted (elec_cons)."""
-import pandas as pd
-src='/Users/andrew/northline/engine/data/raw/lit/water_impact_consumption_2022_v1.1.csv'
+"""Recompute every row of grid_water_2022.csv from the Siddik et al. 2024 v1.1 CSV (2022), load-weighted (elec_cons).
+The CSV is the methods inputs' public set's siddik2024/water_impact_consumption_2022_v1.1.csv (waterledger_data.methods)."""
 import os
+import pandas as pd
+from waterledger_data import methods
+src=methods.path('siddik2024/water_impact_consumption_2022_v1.1.csv')
 H=os.path.dirname(os.path.abspath(__file__))
 tab=os.path.join(H,'..','..','..','packages','waterledger-data','src','waterledger_data','tables','grid_water_2022.csv')
 df=pd.read_csv(src,index_col=0)
