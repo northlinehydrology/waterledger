@@ -131,3 +131,25 @@ def test_every_double_count_names_the_ba_holding_the_whole_plant():
         assert cls in g.FUELS and holder != ba and len(why) > 50
         for t in (first, last):
             assert t is None or np.datetime64(t, "h")
+
+
+def test_an_empty_cache_builds_once_on_first_use(tmp_path, monkeypatch):
+    """A fresh cache has no EIA-930 files: hourly() builds them (the published runs' years) instead of failing, which left est.supply with
+    no grid water in a new working folder (PJM at Culpeper, VA, Dec 2026). A cache with files never rebuilds for a BA EIA-930 lacks."""
+    import numpy as np
+    monkeypatch.setattr(g, "RAW", str(tmp_path))
+    built = []
+
+    def build(years=None):
+        built.append(tuple(years))
+        (tmp_path / "ba").mkdir(exist_ok=True)
+        np.savez_compressed(tmp_path / "ba" / "PJM.npz", years=np.array(years), hour=np.array([0]),
+                            **{k: np.array([1.0], dtype="float32") for k in g.COLUMNS})
+        return ["PJM"]
+
+    monkeypatch.setattr(g, "build", build)
+    assert set(g.hourly("PJM", raw=True)) >= {"hour", "gas"}
+    assert built == [g.RUN_YEARS] and g.RUN_YEARS == tuple(range(2019, 2026))
+    with pytest.raises(FileNotFoundError, match="NOPE"):
+        g.hourly("NOPE")
+    assert len(built) == 1
