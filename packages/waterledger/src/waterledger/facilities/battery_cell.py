@@ -73,7 +73,7 @@ class BatteryCellPlant(Facility):
         reach, a cell plant's process and boiler wastewater goes to its own treatment and discharge, never a septic system [A]. Its wastewater
         goes where the site sends it: to the sewer, or with wastewater="water" to a stream under its own permit; the volume is the same."""
         from waterledger import scenario as sc
-        from waterledger.estimate import Electricity, Estimate, Range, grid_water, water_use
+        from waterledger.estimate import Electricity, Estimate, Range, grid_air, grid_water, water_use
         from waterledger.national import era5 as E
         from waterledger.national import provider as nat
         from waterledger_models import MODEL_VERSION
@@ -88,9 +88,10 @@ class BatteryCellPlant(Facility):
         times, T, RH = place_weather(place)
         ba = nat.place_ba(ctx)
         grid = E.grid_factors_at(place.lon, times, T, [ba]) if ba and d != "lake" else {}
+        air = E.grid_emission_factors_at(place.lon, times, T, [ba]) if ba and d != "lake" else {}
         r = plant.run_location(times, T, RH, **({"n": n} if n else {}), seed=seed, gwh=self.capacity_gwh, utilization=self.utilization, designs=(d,),
                                settings=dict(self.settings) or None, water_temps=lake_temperatures(lake) if d == "lake" else None,
-                               chemistry=self.chemistry, grid=grid or None, discharge="sewer")[d]
+                               chemistry=self.chemistry, grid=grid or None, discharge="sewer", air=air or None)[d]
         B = lambda k: _band(r[k])
         evap = d in self.EVAPORATIVE
         src = site.source or nat.default_source(ctx, evap)
@@ -106,10 +107,12 @@ class BatteryCellPlant(Facility):
         power = Electricity(avg_mw=R("power_mw_avg"), peak_mw=R("power_mw_peak_1in10"), peak_day_mw=R("power_mw_peak_day_1in10"), fuel_mw=R("fuel_mw_avg"))
         kinds = ("consumed", "withdrawn", "marginal_consumed", "marginal_withdrawn")
         g = {k: {"avg": B(f"grid_{ba}_{k}_avg"), "peak_day": B(f"grid_{ba}_{k}_peak_1in10")} for k in kinds} if ba and f"grid_{ba}_consumed_avg" in r else None
+        a = ({k: {"annual_t": B(f"grid_{ba}_air_{k}_annual_t"), "peak_day_kg": B(f"grid_{ba}_air_{k}_peak_1in10_kg")} for k in sc.AIR_KINDS}
+             if ba and f"grid_{ba}_air_co2_annual_t" in r else None)
         extras = {k: R(k) for k in ("site_kwh_per_kwh", "withdrawn_l_per_kwh", "consumed_l_per_kwh", "blowdown_avg") if k in r}
         acres, before = sc.land_default(place.incorporated)
         resolved = site.model_copy(update={"source": src, "wastewater": dest, "acres": site.acres or acres, "land_before": site.land_before or before})
-        return Estimate(site=resolved, water=water, electricity=power, grid_water=grid_water(g, ba), weather="local", extras=extras,
+        return Estimate(site=resolved, water=water, electricity=power, grid_water=grid_water(g, ba), grid_air=grid_air(a, ba), weather="local", extras=extras,
                         model_version=MODEL_VERSION, data_date=datetime.date.today().isoformat())
 
     def bmi_config(self, forcing=None, end_time=None, design_db=None):

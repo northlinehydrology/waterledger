@@ -22,6 +22,12 @@ def stand_ins(monkeypatch):
     monkeypatch.setattr(supply, "place_weather", lambda place: ("42.75_-85.50", TIMES, list(T), list(RH), WX, {"applied": False}))
     monkeypatch.setattr(E, "grid_factors", lambda cid, times, temps, bas: {b: {k: np.full(len(times), v) for k, v in
                         {"consumed": 300.0, "withdrawn": 12000.0, "marginal_consumed": 280.0, "marginal_withdrawn": 11000.0}.items()} for b in bas})
+    monkeypatch.setattr(E, "grid_emission_factors", lambda cid, times, temps, bas: {b: {k: np.full(len(times), v) for k, v in RATES.items()} for b in bas})
+
+
+# lb/MWh, constant over the hours, so each scenario's grid air is its grid MWh x the rate [stand-ins near PJM's 2023 averages]
+RATES = {"co2": 716.0, "nox": 0.27, "so2": 0.4, "ch4": 0.06, "n2o": 0.009,
+         "marginal_co2": 1000.0, "marginal_nox": 0.39, "marginal_so2": 0.46, "marginal_ch4": 0.07, "marginal_n2o": 0.01}
 
 
 def _est(cooling="hybrid", ba="MISO"):
@@ -106,3 +112,33 @@ def test_pjm_grid_factors_at_culpeper():
     times, t, _, _ = E.weather(c["id"], stations)
     f = E.grid_factors(c["id"], times, t, ["PJM"])["PJM"]
     assert len(f["consumed"]) == len(times) and np.isfinite(f["consumed"]).all() and 100 < float(np.mean(f["consumed"])) < 1000
+    a = E.grid_emission_factors(c["id"], times, t, ["PJM"])["PJM"]          # its air, on the same hours (design 0029, round 6)
+    assert np.isfinite(a["co2"]).all() and 500 < float(np.mean(a["co2"])) < 1000 and float(np.mean(a["marginal_nox"])) > 0
+
+
+def test_grid_air_follows_the_grid_share(stand_ins):
+    """Design 0029, round 6: each scenario's grid air is its residual grid MWh x the rate, hour by hour. All grid: the campus's whole electricity.
+    Gas covering every hour with the grid as residual: zero, exactly, as is a scenario whose residual isn't the grid. A firm gas plant at about
+    half the load: between the two, in proportion to the grid's share."""
+    from waterledger_models.grid import LB_KG
+    full = S.Gas("cc", "towers", unit_mw=50.0, units=10, firm_mw=1000.0, outages=False)
+    half = S.Gas("cc", "towers", unit_mw=50.0, units=3, firm_mw=60.0, outages=False)
+    out = supply.estimate_supply(_est(), {"grid": S.Scenario(), "gas_firm": S.Scenario(gas=full), "half": S.Scenario(gas=half),
+                                          "island": S.Scenario(residual="none", gas=full)}, n=8)
+    g, z, h, i = (out[k] for k in ("grid", "gas_firm", "half", "island"))
+    assert g.grid_air.balancing_authority == "MISO"
+    for k in ("co2", "nox", "so2", "ch4", "n2o"):
+        a = getattr(g.grid_air.annual_t, k).p50
+        assert a > 0 and getattr(g.grid_air.marginal_annual_t, k).p50 / a == pytest.approx(RATES[f"marginal_{k}"] / RATES[k], rel=1e-9)
+        for s in (z, i):
+            assert s.share_grid.p90 == 0.0
+            assert all(getattr(getattr(s.grid_air, f), k).p90 == 0.0 for f in ("annual_t", "peak_day_kg", "marginal_annual_t", "marginal_peak_day_kg"))
+        assert 0 < getattr(h.grid_air.annual_t, k).p50 < a
+        assert getattr(h.grid_air.annual_t, k).p50 / a == pytest.approx(h.share_grid.p50, rel=0.05)
+    # both close on the same grid MWh, draw by draw: water at 300 gal/MWh (MGD) and air at the rate (t/yr), so one gives the other
+    for q in ("p10", "p50", "p90"):
+        mwh_a_day = getattr(g.grid_water.consumed, q) * 1e6 / 300.0
+        assert getattr(g.grid_air.annual_t.co2, q) == pytest.approx(mwh_a_day * RATES["co2"] * LB_KG * 365.25 / 1000, rel=1e-9), q
+        mwh_peak = getattr(g.grid_water.consumed_peak_day, q) * 1e6 / 300.0
+        assert getattr(g.grid_air.peak_day_kg.nox, q) == pytest.approx(mwh_peak * RATES["nox"] * LB_KG, rel=1e-9), q
+    g.model_dump_json()
