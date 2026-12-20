@@ -36,13 +36,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "home-wells"))
 from skill_usgs_2015 import TX, VA, gridmet, swat_station  # noqa: E402
 
-from waterledger_data import wateruse  # noqa: E402
+from waterledger_data import methods, wateruse  # noqa: E402
 from waterledger_models.users import frame  # noqa: E402
 from waterledger_models.users.herds import (CENSUS_ITEMS, LOVELACE, LOVELACE_OF, HerdBmi, census_herd,  # noqa: E402
                                             lovelace_gpd)
 from waterledger_models.users.supply_system import drive_day  # noqa: E402
 
-QS = Path("/Users/andrew/repos/virginia-basin-study/rappahannock/vegetation/data/nass/raw/qs/qs.animals_products_20261121.txt.gz")
+QS = "nass/qs.animals_products_20261121.txt.gz"      # in the public set, pending upload (docs/methods/INPUTS.md)
 DAY = 86400.0
 YEAR = 2015
 GAL = frame.GAL_M3
@@ -68,7 +68,7 @@ def extract():
         want[f[:2]].add(f[2:])
     by_short = {v: k for k, v in SHORT.items()}
     rows = []
-    with gzip.open(QS, "rt", encoding="utf-8") as fh:
+    with gzip.open(methods.path(QS), "rt", encoding="utf-8") as fh:
         head = fh.readline().rstrip("\n").split("\t")
         ix = {c: head.index(c) for c in ("SOURCE_DESC", "STATISTICCAT_DESC", "UNIT_DESC", "SHORT_DESC", "DOMAIN_DESC", "DOMAINCAT_DESC",
                                           "AGG_LEVEL_DESC", "STATE_FIPS_CODE", "COUNTY_CODE", "COUNTY_NAME", "YEAR", "VALUE")}
