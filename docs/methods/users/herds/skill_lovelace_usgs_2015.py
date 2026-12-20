@@ -101,9 +101,9 @@ def counts_by_year(df, fips):
 
 def weather(state, lat, lon):
     if state == "TX":
-        return swat_station(TX / "swatplus", TX / "stations.csv", lat, lon)[:2]
+        return swat_station(TX, lat, lon)[:2]
     if state == "VA":
-        return swat_station(VA / "weather", VA / "stations.csv", lat, lon, elevcol="elev_m")[:2]
+        return swat_station(VA, lat, lon, elevcol="elev_m")[:2]
     return gridmet(lat, lon)[:2]
 
 
