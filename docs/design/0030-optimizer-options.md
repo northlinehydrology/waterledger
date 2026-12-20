@@ -1,6 +1,6 @@
 # 0030: What the optimizer's plans need from the packages: river and inland-lake water, reclaimed water, reuse, grid air, dated phases
 
-Status: **proposed Dec 20, 2026; decided the same day (Andrew agreed decisions 1-7 as proposed). Nothing built.** Every number cites a source or is marked [A]. Regulatory
+Status: **proposed Dec 20, 2026; decided the same day (Andrew agreed decisions 1-7 as proposed). Part D built Dec 20 (branch `supply-phases`, as built under Part D).** Every number cites a source or is marked [A]. Regulatory
 citations marked [to verify] are read against the rule text before anything is built, as the state rules were (Nov 20).
 
 ## Why
@@ -130,6 +130,64 @@ default bridge plant is engines on radiators, a setting, with the phase's air fr
 
 **Cost.** Small to medium: a schedule type shared with Basin Ledger's, an aggregation in `estimate_supply`, the results type, tests.
 About one session. The optimizer then judges a bridge on its years instead of on the worse of its two phases.
+
+### Part D as built (Dec 20, 2026, branch `supply-phases`)
+
+- **The plan** (`waterledger_models.supply.phases`). `Phased(phases, load=None, horizon_years=20)`: `phases` is an ordered list of
+  (start date, 0014 `Scenario`); `load` is the campus's build-out in Basin Ledger's phased-user format (`basinledger.phases`:
+  `[{from, mw, multiplier}]`, the campus off before its first phase; `config` is refused, since an estimate has one design). `mw` becomes a
+  multiplier of mw over the site's IT MW [A: the campus's electricity scales with its IT capacity].
+- **Segments.** `segments()` cuts the horizon wherever a phase or a load step starts. Each segment has one scenario and one load
+  multiplier. The horizon starts at the first phase and runs 20 years of 365.25 days [A, decision 7], the runs' 8,766-hour year.
+- **Sizing.** Each phase is sized once (0014 decision 6) at the highest load multiplier it sees [A: a plant is built for the largest
+  load it carries in that phase]. A phase's gas plant with no units of its own, and the same technology, design and unit size as the
+  previous phase's, is that plant kept as built and takes its units.
+- **Two additions to the 0014 scenario.** `Scenario.load_multiplier` scales the hourly load for sizing and dispatch; 1.0 multiplies by
+  one, so today's numbers stay the same to the bit. `Gas.standby_hours` runs a plant only in that many hours a year, spread evenly [A],
+  serving the load up to its units, with the grid residual taking the rest.
+- **The bridge** (`bridge(start, connection, gas=None, after="removed", ...)`). The bridge phase is on-site gas, islanded by default.
+  The default plant is engines on radiators in 20 MW units [A: the unit size of the research note's overbuild arithmetic,
+  docs/research/power-supply-water.md; `gas.physics` has no engine unit size of its own]. From the connection the grid serves the
+  campus, with the plant handled by `after`:
+  - `removed`: the plant is gone;
+  - `standby`: the plant runs 100 hours a year [A: the federal limit on maintenance and readiness runs for emergency engines, 40 CFR
+    60.4211(f)(2) and 60.4243(d)(2), to verify; 0008 part 4's testing hours]. A place's grid outage hours (EIA-861 SAIDI) can be added
+    through `standby_hours`;
+  - `firm`: the plant carries the load up to its units every hour, or `firm_mw`.
+- **Common random numbers.** Every distinct (phase, load) runs as a 0014 scenario in one `est.supply` call. All phases share the
+  place's hours, the campus's draws and the supply's own draws by index.
+- **Results** (`est.supply_phases[name]`, `waterledger.supply_phases`). `segments` holds each segment's 0014 results and a year's
+  values:
+  - local water and the grid's water on the average and marginal mix, million gallons;
+  - the gas plant's fuel (MMBtu HHV) and net MWh;
+  - its stack air by species, metric tons (`waterledger_models.air` on its fuel, at the technology's default controls);
+  - unserved MWh.
+- **Rolling up.** `by_year` takes each segment's share of a calendar year (days / 365.25), so part years count pro rata. `phases` gives
+  each phase's rows and totals. `totals` is the sum of annual values times years, so it equals the sum of `by_year`. A percentile of a
+  total is the sum of the segments' percentiles [A: the draws are paired, so this is close to, not exactly, the percentile of the sum].
+  A key unknown in any segment (a grid residual with no hourly grid table) is left out of the totals, with a note.
+- **Not yet in a segment's year.** Air at the grid's plants joins with Part E. The cross-check against Basin Ledger's dated phases on
+  the same weather is not built.
+- **Tests** (`tests/test_supply_phases.py`):
+  - gas + grid + unserved = load every hour in each phase of a bridge, for each `after`;
+  - segments tile the horizon with no gap or overlap, and their hours are the horizon's;
+  - totals equal the segments' annual values times years exactly, and the by-year and per-phase sums within 1e-12;
+  - a one-phase plan gives `est.supply`'s results to the bit, sizing included;
+  - a bridge's plant is kept as built after the connection.
+- **Copper Ridge** (Town of Culpeper, VA, 300 MW IT on towers [A], 40 draws, p50 over 20 years from 2027 [A]; one run, Dec 20). The
+  bridge is 21 engines (N+1) islanded until Jan 1, 2030 [A], then PJM:
+
+  | Plan | Fuel, million MMBtu | Grid water consumed, average mix, MG | NOx at the plant, t |
+  |---|---|---|---|
+  | all grid | 0 | 11,341 | 0 |
+  | bridge, plant removed | 54.0 | 9,639 | 7,405 |
+  | bridge, plant on standby | 57.5 | 9,529 | 7,884 |
+  | bridge, plant kept firm | 360.2 | 0 | 49,357 |
+  | all gas, islanded | 360.2 | 0 | 49,357 |
+
+  Kept firm with no `firm_mw`, the 21 engines carry every hour, so the plan reads as all gas. The engines are radiator cooled, so the
+  plant's own water is zero in every row.
+- **Version.** New outputs; no published number moves. `MODEL_VERSION` stays 1.18.
 
 ---
 
