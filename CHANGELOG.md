@@ -35,6 +35,23 @@ unchanged; found by Northline's optimizer at Copper Ridge (Culpeper, VA, 300 MW)
   Greendale and other places along the Ohio line, on PJM-only runs), Wisconsin 7 (MISO; Kenosha, Pleasant Prairie and Bristol on a PJM-only run). Texas's
   4 short cells have no place that takes the missing BA. The 41 cells need a rerun and those five states new snapshots.
 
+### Grid air in the estimate (design 0029, round 6; 0030 Part E)
+
+New outputs; no number already published moves, and `MODEL_VERSION` stays 1.18.
+
+- waterledger. **`est.grid_air` and each supply scenario's `grid_air`**: CO2, NOx (as NO2), SO2, CH4 and N2O at the place's
+  balancing authority's plants for the user's own hourly electricity, metric tons a year and kg on the 1-in-10-year peak day,
+  average and marginal. Each hour is the grid MWh × that hour's rate, from EIA-930's mix × eGRID2023's rates by fuel class, fit on
+  the cell's weather like the grid water (`national.era5.grid_emission_factors`). A supply scenario whose residual isn't the grid
+  has zero grid air.
+- waterledger-models. `grid.RunAir` and `grid.emission_lookup`; `runs.run_location(air=...)`, passed through the data center and
+  battery cell runs.
+- waterledger. **Stored cell runs from before 3.36.0 carry no grid air**, so `est.grid_air` is None at their places until
+  `waterledger era5 run ST --add-grid-air` reruns them (same draws and weather, so the water is unchanged) and the snapshots are
+  rebuilt. `est.supply` and battery cell plants fit at the place and have it now.
+- Check: the 53 BAs in `docs/methods/power_air/compare_egrid_2023.csv`, fit on their 2023 hours and applied to their own 2023
+  generation, come within 5% of eGRID2023's BA rate for the median BA (CO2 4.46%, NOx 5.00%).
+
 ## 3.35.0 (Dec 18, 2026; model 1.18)
 
 `waterledger.scenario` works in every state Water Ledger publishes, so a review can be drafted for any of them from the same files the
