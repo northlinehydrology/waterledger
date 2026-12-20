@@ -125,9 +125,9 @@ def run_locations(weather, n=DRAWS, seed=7, mw=100.0, workers=None, plant=DEFAUL
         return {k: job.result() for k, job in jobs.items()}
 
 
-def run_plants(times, temps, rhs, n=DRAWS, seed=7, mw=100.0, block=None, plants=None, compiled=True, grid=None):
+def run_plants(times, temps, rhs, n=DRAWS, seed=7, mw=100.0, block=None, plants=None, compiled=True, grid=None, air=None):
     """run_location for each cooling plant (physics.PLANTS, the default first): {plant: results}. Each plant's draws share the same strata."""
-    return {k: run_location(times, temps, rhs, n=n, seed=seed, mw=mw, block=block or HOUR_BLOCK, plant=k, compiled=compiled, grid=grid)
+    return {k: run_location(times, temps, rhs, n=n, seed=seed, mw=mw, block=block or HOUR_BLOCK, plant=k, compiled=compiled, grid=grid, air=air)
             for k in (plants or [DEFAULT_PLANT] + [k for k in PLANTS if k != DEFAULT_PLANT])}
 
 
@@ -156,7 +156,7 @@ def _hourly_run(tdb, twb, rh, design, p, at_peak, block=HOUR_BLOCK):
     return out
 
 
-def run_location(times, temps, rhs, n=DRAWS, seed=7, mw=100.0, block=HOUR_BLOCK, plant=DEFAULT_PLANT, compiled=True, grid=None):
+def run_location(times, temps, rhs, n=DRAWS, seed=7, mw=100.0, block=HOUR_BLOCK, plant=DEFAULT_PLANT, compiled=True, grid=None, air=None):
     """Monte Carlo for every design at one location, per `mw` MW of IT capacity, for one cooling plant (physics.PLANTS). `block`: hours worked at a time (HOUR_BLOCK)
     on the NumPy path. compiled: the hours through kernel.py's compiled heat balance (model 1.10), which agrees with physics.py's NumPy path to about
     1e-15 of each value; False runs physics.py itself.
@@ -173,8 +173,12 @@ def run_location(times, temps, rhs, n=DRAWS, seed=7, mw=100.0, block=HOUR_BLOCK,
     plants, MGD per `mw`: grid_<BA>_<kind>_avg from the hourly electricity at the run's load, and grid_<BA>_<kind>_peak_1in10, the 1-in-10-year
     peak day at the peak load, as the peak-day water and power. Hour by hour, plant water = facility MW x gal/MWh, so a year of it is the
     year's electricity times its generation-weighted factor.
+
+    air: {balancing authority: {species or "marginal_" + species: lb/MWh for each hour}} (waterledger_models.grid.emission_lookup; design 0029,
+    round 6): the campus's air at those plants per `mw`, grid_<BA>_air_<kind>_annual_t (metric tons a year) and _peak_1in10_kg (kg on the
+    1-in-10-year highest day at the peak load), through grid.RunAir.
     """
-    return runs.run_location(_CoolingRuns(n, seed, mw, block, plant, compiled), times, temps, rhs, grid=grid)
+    return runs.run_location(_CoolingRuns(n, seed, mw, block, plant, compiled), times, temps, rhs, grid=grid, air=air)
 
 
 class _CoolingRuns:
