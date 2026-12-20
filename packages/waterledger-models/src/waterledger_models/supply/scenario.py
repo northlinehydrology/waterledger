@@ -17,7 +17,8 @@ statistics (gas_withdrawn_avg, ..._peak_1in10, ...); the residual's grid_<BA>_<k
 share_gas, share_grid, annual_matching, unserved_mwh_annual, unserved_hours_annual, unserved_mw_max, unserved_run_max_hours, surplus_mwh_annual, pv_mwh_annual,
 wind_mwh_annual, pv_cf, wind_cf, gas_fuel_mw_avg, gas_capacity_factor, gas_withdrawn_gal_per_mwh, gas_consumed_gal_per_mwh, pv_washing_mgd,
 and local_withdrawn_avg and local_consumed_avg (MGD: the gas plant and the panel washing, the water on the campus's own source or system,
-decision 8). Construction water is a one-time total by size, reported apart (decision 11), and comes with renewables' land and runoff.
+decision 8). The gas plant's water balance is declared joint (runs.Supplied.joint): consumed and returned water at the draws of withdrawn's
+percentiles, so it closes at p10, p50 and p90 as it does in every draw. Construction water is a one-time total by size, reported apart (decision 11), and comes with renewables' land and runoff.
 
 The weather: ERA5's at the place's cell, (utc, ghi, beam_horizontal, u100, v100) (waterledger_data.era5.supply), or, for a study on its own
 forcing, a ForcingWeather (design 0018, decision 4): PV on the forcing's global horizontal radiation and 10 m wind (pv.output_from_ghi,
@@ -258,6 +259,7 @@ class Supply:
                     out.water[f"{pre}gas_{role}"] = (gh[role], 1.0)
                     out.peak[f"{pre}gas_{role}"] = (ghp[role], 1.0)
                 served = float(gh["served"].sum())
+                out.joint[f"{pre}gas_withdrawn_avg"] = tuple(f"{pre}gas_{r}_avg" for r in ("consumed", "returned", "to_sewer", "to_source", "to_stream"))
                 s.update({"gas_fuel_mw_avg": float(gh["fuel"].mean()),
                           "gas_capacity_factor": float(gh["served"].mean()) / (g.units * gp.unit_mw(g.technology, g.unit_mw)),
                           "gas_withdrawn_gal_per_mwh": float(gh["withdrawn"].sum()) / served if served > 0 else 0.0,

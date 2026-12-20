@@ -204,6 +204,8 @@ class SupplyScenarioEstimate(BaseModel):
     gas_withdrawn: dict[str, Range] | None = None     # {"avg", "peak_day"}, MGD
     gas_consumed: dict[str, Range] | None = None
     gas_returned: dict[str, Range | None] | None = None   # average day by destination: to_sewer, to_source, to_stream
+    # The gas plant's average-day water closes at p10, p50 and p90 (3.36.0): consumed and the returned destinations are taken at the draws of
+    # withdrawn's percentiles. Peak days are each flow's own 1-in-10 day.
     grid_water: GridWater | None = None
     land: dict[str, Any] = {}
     weather: dict[str, Any] = {}
