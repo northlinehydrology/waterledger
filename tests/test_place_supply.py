@@ -69,3 +69,15 @@ def test_gas_water_closes_draw_by_draw(stand_ins):
         back = sum(getattr(r, q) for r in g.gas_returned.values() if r is not None)
         assert getattr(g.gas_withdrawn["avg"], q) == pytest.approx(getattr(g.gas_consumed["avg"], q) + back, rel=1e-9), q
 
+
+def test_gas_fuel_closes_on_electricity_and_heat(stand_ins):
+    """est.supply returns the gas plant's fuel (MW HHV), and fuel = net electricity + heat rejected at p10, p50 and p90 (from the same draws),
+    with the heat rate in a combined cycle's range."""
+    out = supply.estimate_supply(_est(), {"g": S.Scenario(gas=S.Gas("cc", "towers", unit_mw=50.0, firm_mw=60.0))}, n=12)
+    g = out["g"]
+    for q in ("p10", "p50", "p90"):
+        fuel, served, heat = (getattr(r, q) for r in (g.gas_fuel_mw, g.gas_served_mw, g.gas_heat_rejected_mw))
+        assert fuel == pytest.approx(served + heat, rel=1e-9), q
+        assert 6000 < fuel / served * 3412.14 < 9000, q        # Btu/kWh (HHV), a combined cycle's heat rate
+    assert out["g"].gas_fuel_mw.p10 <= out["g"].gas_fuel_mw.p50 <= out["g"].gas_fuel_mw.p90
+    assert supply.estimate_supply(_est(), {"a": S.Scenario()}, n=4)["a"].gas_fuel_mw is None

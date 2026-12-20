@@ -97,6 +97,8 @@ def estimate_supply(est, scenarios, n=DRAWS, seed=7, storm_years=None):
             local_withdrawn=R("local_withdrawn_avg"), local_consumed=R("local_consumed_avg"),
             gas_withdrawn=flow("withdrawn"), gas_consumed=flow("consumed"),
             gas_returned={k: J(f"gas_{k}_avg") for k in ("to_sewer", "to_source", "to_stream")} if sc.gas else None,
+            gas_fuel_mw=R("gas_fuel_mw_avg") if sc.gas else None, gas_served_mw=J("gas_served_mw_avg") if sc.gas else None,
+            gas_heat_rejected_mw=J("gas_heat_rejected_mw_avg") if sc.gas else None,
             grid_water=g, land=_plain(foot), weather={"cell": cid, "correction": bool(note.get("applied")), "draws": n, "wind_100m_mean_ms": round(wind_ms, 2)},
             notes=[LOW_WIND_NOTE.format(ms=wind_ms, low=W.LOW_WIND_MS)] if (sc.wind_mw and calm) else [])
     return out
