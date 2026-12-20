@@ -37,6 +37,8 @@ def publish(state, root, date=None, build=None, store=None, get=_get, base=BASE,
         date = dates[-1]
     folder = os.path.join(root, st, date)
     manifest = json.load(open(os.path.join(folder, "manifest.json"), encoding="utf-8"))
+    if manifest.get("no_cells"):
+        raise SystemExit(f"{st}/{date} was written with --no-cells, for local use only: write it again after the cell runs")
     if not manifest.get("checks"):
         raise SystemExit(f"{st}/{date} has no checks in its manifest: run `waterledger check-snapshot {st} --dir {root}` first")
     if store is None:
