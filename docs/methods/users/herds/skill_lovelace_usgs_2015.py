@@ -6,8 +6,8 @@ livestock withdrawals (waterledger_data.wateruse.usgs_2015; Sleckman, Ross and C
     uv run python docs/methods/users/herds/skill_lovelace_usgs_2015.py --extract    # first rebuild census_counts.csv
 
 **Head.** USDA NASS Quick Stats' bulk file of animals and products (qs.animals_products_20261121.txt.gz, the public
-download of the Census of Agriculture's tables; read only from the Rappahannock study's raw folder): county inventory,
-head, 2012 and 2017, the items in herds.CENSUS_ITEMS. A withheld value (D) is counted, and the item is held at the
+download of the Census of Agriculture's tables; the methods inputs' public set's nass/, waterledger_data.methods):
+county inventory, head, 2012 and 2017, the items in herds.CENSUS_ITEMS. A withheld value (D) is counted, and the item is held at the
 other Census's count [A]. Each county is one
 herd with each kind by year {2012, 2017}, linear between (herds.head_series), so 2015 is 60% of the way: the Census
 years either side of USGS's. Other cattle are cattle excluding cows less those on feed.
@@ -36,13 +36,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "home-wells"))
 from skill_usgs_2015 import TX, VA, gridmet, swat_station  # noqa: E402
 
-from waterledger_data import wateruse  # noqa: E402
+from waterledger_data import methods, wateruse  # noqa: E402
 from waterledger_models.users import frame  # noqa: E402
 from waterledger_models.users.herds import (CENSUS_ITEMS, LOVELACE, LOVELACE_OF, HerdBmi, census_herd,  # noqa: E402
                                             lovelace_gpd)
 from waterledger_models.users.supply_system import drive_day  # noqa: E402
 
-QS = Path("/Users/andrew/repos/virginia-basin-study/rappahannock/vegetation/data/nass/raw/qs/qs.animals_products_20261121.txt.gz")
+QS = "nass/qs.animals_products_20261121.txt.gz"      # in the methods inputs' public set
 DAY = 86400.0
 YEAR = 2015
 GAL = frame.GAL_M3
@@ -68,7 +68,7 @@ def extract():
         want[f[:2]].add(f[2:])
     by_short = {v: k for k, v in SHORT.items()}
     rows = []
-    with gzip.open(QS, "rt", encoding="utf-8") as fh:
+    with gzip.open(methods.path(QS), "rt", encoding="utf-8") as fh:
         head = fh.readline().rstrip("\n").split("\t")
         ix = {c: head.index(c) for c in ("SOURCE_DESC", "STATISTICCAT_DESC", "UNIT_DESC", "SHORT_DESC", "DOMAIN_DESC", "DOMAINCAT_DESC",
                                           "AGG_LEVEL_DESC", "STATE_FIPS_CODE", "COUNTY_CODE", "COUNTY_NAME", "YEAR", "VALUE")}
@@ -101,9 +101,9 @@ def counts_by_year(df, fips):
 
 def weather(state, lat, lon):
     if state == "TX":
-        return swat_station(TX / "swatplus", TX / "stations.csv", lat, lon)[:2]
+        return swat_station(TX, lat, lon)[:2]
     if state == "VA":
-        return swat_station(VA / "weather", VA / "stations.csv", lat, lon, elevcol="elev_m")[:2]
+        return swat_station(VA, lat, lon, elevcol="elev_m")[:2]
     return gridmet(lat, lon)[:2]
 
 
