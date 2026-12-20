@@ -20,6 +20,7 @@ RAW = os.path.join(CACHE, "grid930")
 URL = "https://www.eia.gov/electricity/gridmonitor/sixMonthFiles/EIA930_BALANCE_{year}_{half}.csv"
 HALVES = ("Jan_Jun", "Jul_Dec")
 FIRST_YEAR = 2019                     # 2018's files start in July, and the fuel columns are sparse before 2019
+RUN_YEARS = tuple(range(FIRST_YEAR, 2026))   # the years the published cell runs were fit on (2019-2025), which an empty cache builds
 FUELS = ("coal", "gas", "nuclear", "oil", "hydro", "solar", "wind", "geothermal", "storage", "other", "unknown")
 TOTALS = {"demand": "Demand (MW) (Adjusted)", "net_generation": "Net Generation (MW) (Adjusted)",
           "interchange": "Total Interchange (MW) (Adjusted)"}
@@ -83,14 +84,30 @@ def build(years=None):
     return written
 
 
+def ensure():
+    """Build the cache (RUN_YEARS, about 600 MB of EIA files) if it has no balancing authority's file yet, as ERA5 fetches a cell it lacks:
+    a fresh cache would otherwise have no hourly grid water anywhere. A cache that has files is left as it is, so a BA EIA-930 doesn't
+    report never sets off a rebuild."""
+    folder = os.path.join(RAW, "ba")
+    if os.path.isdir(folder) and any(f.endswith(".npz") and not f.endswith(".part.npz") for f in os.listdir(folder)):
+        return
+    import sys
+    print(f"EIA-930: no balancing authority files in {folder}; building them from EIA's six-month files, {RUN_YEARS[0]}-{RUN_YEARS[-1]}",
+          file=sys.stderr, flush=True)
+    build(RUN_YEARS)
+
+
 def hourly(ba, raw=False):
     """{"hour", "demand", "net_generation", "interchange", <fuel>...} for one balancing authority, as numpy arrays,
-    from the cache (build() first). A fuel class EIA-930 also counts in another balancing authority (DOUBLE_COUNTED) is NaN
+    from the cache (built on first use, ensure()). A fuel class EIA-930 also counts in another balancing authority (DOUBLE_COUNTED) is NaN
     (not this BA's) in the hours it is counted twice, unless raw=True, which gives EIA's own values. Demand, net generation
     and interchange are EIA's either way."""
     path = os.path.join(RAW, "ba", f"{ba}.npz")
     if not os.path.exists(path):
-        raise FileNotFoundError(f"no EIA-930 file for {ba!r}: run waterledger_data.grid930.build()")
+        ensure()
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"no EIA-930 file for {ba!r} in {os.path.dirname(path)}: EIA-930 doesn't report it, or the cache is partial "
+                                "(waterledger_data.grid930.build())")
     with np.load(path) as z:
         d = {k: z[k] for k in z.files}
     if not raw:

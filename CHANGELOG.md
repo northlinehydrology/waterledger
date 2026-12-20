@@ -2,6 +2,39 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## 3.36.0 (unreleased; model 1.18)
+
+Power supply scenarios (`est.supply`) close their gas plant's water and energy balances at every percentile and return its fuel, and
+hourly grid water no longer goes missing without a word. No model change: `MODEL_VERSION` stays 1.18. The campus's own numbers are
+unchanged; found by Northline's optimizer at Copper Ridge (Culpeper, VA, 300 MW).
+
+- waterledger-models. **Joint percentiles** (`runs.Supplied.joint`, `runs.joint_percentiles`): a balance's parts are reported at the
+  draws that give its total's p10, p50 and p90 (np.quantile's linear rule: one draw, or the same two draws at the same weight), beside
+  each part's own percentiles. The supply scenarios declare two: withdrawn = consumed + returned (to sewer, source and stream) for the
+  gas plant's average day, and fuel = net electricity + heat rejected.
+- waterledger. **`est.supply` gas water from one set of draws.** `gas_consumed["avg"]` and `gas_returned` are now at the draws of
+  `gas_withdrawn["avg"]`'s percentiles, so they add up at p10, p50 and p90. Separate medians missed by up to 11% of the plant's withdrawal
+  at Copper Ridge; now within 1e-16 MGD (towers, a 150 MW combined cycle firm at half the load, 40 draws: withdrawn 0.640 = consumed
+  0.516 + returned 0.125 MGD at p50). Peak days stay each flow's own 1-in-10-year day.
+- waterledger. **`est.supply` fuel.** New `gas_fuel_mw` (MW HHV, average hour), and `gas_served_mw` and `gas_heat_rejected_mw` (condenser,
+  stack and other losses, and the plant's own use) at fuel's draws. Copper Ridge, towers: fuel 227.5 MW, electricity 111.5 MW, heat
+  115.9 MW at p50 (6,959 Btu/kWh HHV).
+- waterledger-data. **EIA-930 builds on first use.** An empty cache (`<cache>/grid930/ba`) builds every BA's file from EIA's six-month
+  files for `RUN_YEARS`, 2019-2025, the published runs' years (about 600 MB). A new working folder had none, so `grid_factors` left PJM
+  out at Culpeper's cell (38.50, -78.00) and `est.supply` had no grid water there. A cache with files never rebuilds.
+- waterledger. **A BA left out is said.** `grid_factors` warns, naming the BA and why (no EIA-930 file, no plant water factors, under a
+  year of hours in common); `est.supply` adds a note to a grid-residual scenario with no grid water (`grid_water` None means not
+  estimated, not zero).
+- waterledger. **Border cells carry both states' BAs.** A cell on a state line has one run file; a cell already run for one state was
+  skipped by the other, so the other's BA had no grid factors there. `waterledger era5 run` now reruns such a cell with both states' BAs
+  (its other numbers are the same draws and weather). Checked in all 12 states: every BA a state's places use has EIA-930 hours, plant
+  water factors and over a year in common with the weather. 41 cells lack a BA in model 1.18's runs, and 130 places take that BA, so
+  their `est.grid_water` is None: New York 64 (NYIS, on PJM-only runs along the Pennsylvania line, among them Binghamton, Endicott and
+  Vestal), Michigan 25 (MISO; Monroe, Lenawee and Hillsdale county places on PJM-only runs), Illinois 21 (PJM;
+  Calumet City, Lansing, South Holland and other south Cook, Will and Kankakee places on MISO-only runs), Indiana 13 (MISO; Rising Sun,
+  Greendale and other places along the Ohio line, on PJM-only runs), Wisconsin 7 (MISO; Kenosha, Pleasant Prairie and Bristol on a PJM-only run). Texas's
+  4 short cells have no place that takes the missing BA. The 41 cells need a rerun and those five states new snapshots.
+
 ## 3.35.0 (Dec 18, 2026; model 1.18)
 
 `waterledger.scenario` works in every state Water Ledger publishes, so a review can be drafted for any of them from the same files the

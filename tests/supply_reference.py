@@ -3,6 +3,8 @@
 shared runner, on the stored two years of West Michigan weather with test_scenarios.py's synthetic radiation and 100 m wind.
 test_supply_identity.py holds the ERA5 path to it (to the bit on macOS arm64, within 1e-12 elsewhere). Written from main on macOS arm64: at f370fcc
 (Nov 16, 2026), and again at 561740f (Nov 18) when main's own cooling and supply changes came in; never from this branch.
+Rewritten Dec 20, 2026 on supply-fixes (3.36.0) on macOS arm64: est.supply's joint percentiles and the gas plant's served and
+heat-rejected power added keys only; every value already in the file was unchanged to the bit.
 
     uv run python tests/supply_reference.py
 """

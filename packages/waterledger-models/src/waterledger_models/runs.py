@@ -24,6 +24,11 @@ Results, {design: {stat: {"p10", "p50", "p90", "central"}}}:
     grid_<BA>_<kind>_avg and _peak_1in10                                                                                 with grid= (grid.RunWater)
     whatever `extra` returns                                                                                             with extra=
 
+A Supplied's `joint` names balances whose parts must come from the same draws (a gas plant's withdrawn = consumed + returned; its fuel =
+electricity + heat rejected): {total stat: (part stats)}. Each part's result then also carries "joint": its p10 / p50 / p90 at the draws that
+give the total's own p10 / p50 / p90 (the same draw, or the same two draws interpolated by the same weight), so a balance that closes in every
+draw closes in every percentile too. The part's own p10 / p50 / p90 stay the percentiles of that part alone.
+
 `extra(design, p, hours, i)` is called for every draw with that draw's Hours and its index (the central run last), so a caller can work out more
 from each draw's hourly electricity (the power supply scenarios, design 0014: what serves it, and the water that takes) without the runner keeping
 every draw's hours, and can pair draws of its own with the type's by index. If `extra` has a setup(times, tdb, twb, rh), it is called once, after
@@ -64,6 +69,26 @@ class Supplied:
     grid_mw: dict = field(default_factory=dict)      # {prefix: hourly MW served by the grid}
     grid_mw_peak: dict | None = None                 # {prefix: hourly MW} at the peak day's load; None: the run's
     scalars: dict = field(default_factory=dict)      # {stat: value}
+    joint: dict = field(default_factory=dict)        # {total stat: (part stats)}: parts reported at the total's draws (module docstring)
+
+
+QUANTILES = (("p10", 0.1), ("p50", 0.5), ("p90", 0.9))
+
+
+def joint_percentiles(total, parts):
+    """{part: {"p10", "p50", "p90"}}: each part at the draws giving `total`'s percentiles (np.quantile's linear rule: the draw at rank
+    q (n - 1), or the two either side of it, weighted alike). total and every part: one value per draw, in the same draw order."""
+    v = np.asarray(total, dtype=float)
+    order = np.argsort(v, kind="stable")
+    out = {k: {} for k in parts}
+    for name, q in QUANTILES:
+        pos = q * (len(v) - 1)
+        lo, hi = int(np.floor(pos)), int(np.ceil(pos))
+        w = pos - lo
+        for k, x in parts.items():
+            x = np.asarray(x, dtype=float)
+            out[k][name] = float((1.0 - w) * x[order[lo]] + w * x[order[hi]])
+    return out
 
 
 def run_location(model, times, temps, rhs, designs=None, grid=None, extra=None):
@@ -97,7 +122,7 @@ def run_location(model, times, temps, rhs, designs=None, grid=None, extra=None):
 
     out = {}
     for design in designs or model.designs:
-        acc = {}
+        acc, joint = {}, {}
         for i, p in enumerate(runs):
             h = model.run(design, p)
             water_stats(acc, h.water, h.peak)
@@ -119,6 +144,7 @@ def run_location(model, times, temps, rhs, designs=None, grid=None, extra=None):
                 got = extra(design, p, h, i)
                 if isinstance(got, Supplied):
                     water_stats(acc, got.water, got.peak)
+                    joint.update(got.joint)
                     if plant_water:
                         for prefix, mw in got.grid_mw.items():
                             for k, v in plant_water.stats(mw, (got.grid_mw_peak or got.grid_mw)[prefix]).items():
@@ -128,4 +154,7 @@ def run_location(model, times, temps, rhs, designs=None, grid=None, extra=None):
                     acc.setdefault(k, []).append(v)
         out[design] = {k: {"p10": float(np.quantile(v[:-1], 0.1)), "p50": float(np.quantile(v[:-1], 0.5)), "p90": float(np.quantile(v[:-1], 0.9)),
                            "central": float(v[-1])} for k, v in acc.items()}
+        for total, parts in joint.items():               # draws only, the central run left out, as the percentiles above
+            for k, j in joint_percentiles(acc[total][:-1], {k: acc[k][:-1] for k in parts}).items():
+                out[design][k]["joint"] = {"by": total, **j}
     return out

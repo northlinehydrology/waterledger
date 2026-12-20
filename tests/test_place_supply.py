@@ -58,3 +58,51 @@ def test_gaines_on_its_own_cell():
     est = site.estimate(supply={"a": S.Scenario(), "c2": S.Scenario(pv_share=0.6, wind_share=0.6)}, supply_draws=100)
     assert est.supply["a"].grid_water.consumed.p50 == pytest.approx(est.grid_water.consumed.p50, rel=0.05)
     assert est.supply["c2"].share_grid.p50 < 0.5
+
+
+def test_gas_water_closes_draw_by_draw(stand_ins):
+    """The gas plant's withdrawn, consumed and returned water come from one set of draws: each percentile is one draw's (or the same pair's
+    interpolation), so withdrawn = consumed + returned at p10, p50 and p90, not only on average across separate medians."""
+    out = supply.estimate_supply(_est(), {"g": S.Scenario(gas=S.Gas("cc", "towers", unit_mw=50.0, firm_mw=60.0))}, n=12)
+    g = out["g"]
+    for q in ("p10", "p50", "p90"):
+        back = sum(getattr(r, q) for r in g.gas_returned.values() if r is not None)
+        assert getattr(g.gas_withdrawn["avg"], q) == pytest.approx(getattr(g.gas_consumed["avg"], q) + back, rel=1e-9), q
+
+
+def test_gas_fuel_closes_on_electricity_and_heat(stand_ins):
+    """est.supply returns the gas plant's fuel (MW HHV), and fuel = net electricity + heat rejected at p10, p50 and p90 (from the same draws),
+    with the heat rate in a combined cycle's range."""
+    out = supply.estimate_supply(_est(), {"g": S.Scenario(gas=S.Gas("cc", "towers", unit_mw=50.0, firm_mw=60.0))}, n=12)
+    g = out["g"]
+    for q in ("p10", "p50", "p90"):
+        fuel, served, heat = (getattr(r, q) for r in (g.gas_fuel_mw, g.gas_served_mw, g.gas_heat_rejected_mw))
+        assert fuel == pytest.approx(served + heat, rel=1e-9), q
+        assert 6000 < fuel / served * 3412.14 < 9000, q        # Btu/kWh (HHV), a combined cycle's heat rate
+    assert out["g"].gas_fuel_mw.p10 <= out["g"].gas_fuel_mw.p50 <= out["g"].gas_fuel_mw.p90
+    assert supply.estimate_supply(_est(), {"a": S.Scenario()}, n=4)["a"].gas_fuel_mw is None
+
+
+def test_grid_water_missing_is_said(monkeypatch):
+    """A BA grid_factors can't fit is named in a warning, and est.supply's grid residual says it has no grid water rather than showing none."""
+    from waterledger_data import grid930
+    def missing(ba):
+        raise FileNotFoundError(f"no EIA-930 file for {ba!r}")
+    monkeypatch.setattr(grid930, "intensity", missing)
+    with pytest.warns(UserWarning, match="no hourly grid water for PJM"):
+        assert E.grid_factors_offset(TIMES, T, ["PJM"], 5) == {}
+    monkeypatch.setattr(supply, "place_weather", lambda place: ("38.50_-78.00", TIMES, list(T), list(RH), WX, {"applied": False}))
+    with pytest.warns(UserWarning):
+        out = supply.estimate_supply(_est(ba="PJM"), {"a": S.Scenario()}, n=4)
+    assert out["a"].grid_water is None and "No hourly grid water: PJM" in out["a"].notes[0]
+
+
+@pytest.mark.live
+def test_pjm_grid_factors_at_culpeper():
+    """Copper Ridge's cell (Town of Culpeper, VA; lat 38.465, lon -77.988): PJM's hourly grid factors fit on the cell's own weather."""
+    from waterledger_data import era5
+    c = era5.cell(38.465, -77.988)
+    stations = E.anchors({c["id"]: {"cell": {k: c[k] for k in ("id", "lat", "lon", "land")}}})
+    times, t, _, _ = E.weather(c["id"], stations)
+    f = E.grid_factors(c["id"], times, t, ["PJM"])["PJM"]
+    assert len(f["consumed"]) == len(times) and np.isfinite(f["consumed"]).all() and 100 < float(np.mean(f["consumed"])) < 1000

@@ -204,6 +204,11 @@ class SupplyScenarioEstimate(BaseModel):
     gas_withdrawn: dict[str, Range] | None = None     # {"avg", "peak_day"}, MGD
     gas_consumed: dict[str, Range] | None = None
     gas_returned: dict[str, Range | None] | None = None   # average day by destination: to_sewer, to_source, to_stream
+    # The gas plant's average-day water and energy each close at p10, p50 and p90 (3.36.0): consumed and the returned destinations are taken at
+    # the draws of withdrawn's percentiles, served electricity and heat rejected at the draws of fuel's. Peak days are each flow's own 1-in-10 day.
+    gas_fuel_mw: Range | None = None                # fuel burned, MW (HHV), on an average hour; None before 3.36.0 or without a gas plant
+    gas_served_mw: Range | None = None              # the gas plant's net electricity, MW, on an average hour
+    gas_heat_rejected_mw: Range | None = None       # fuel less net electricity: condenser, stack and other losses, and the plant's own use
     grid_water: GridWater | None = None
     land: dict[str, Any] = {}
     weather: dict[str, Any] = {}

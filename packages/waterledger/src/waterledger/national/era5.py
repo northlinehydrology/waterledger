@@ -14,7 +14,7 @@ WATERLEDGER_R2=wrangler, or R2 credentials in the environment), each raw cell se
 is written, both skipped when R2 already has the same file; and before a part starts, results and raw series already in R2 are pulled,
 so a part can be restarted on another machine. An upload that fails warns and leaves the local file; it never stops the run.
 """
-import json, os, re, sys
+import json, os, re, sys, warnings
 
 import numpy as np
 
@@ -117,7 +117,7 @@ def grid_factors(cid, times, temps, bas):
     0008, part 1, step 5). Each BA's GridTable is fit on its EIA-930 hours (2019 on) paired with the cell's own corrected temperature in the
     same UTC hours, then applied to all the run's hours, so the 30 weather years meet the grid's mix by month, hour and temperature. The run's
     times are local solar time at the cell's longitude (era5.local); the table's hours are UTC. A BA with no EIA-930 file or plant
-    water table, or under a year of hours in common, is left out. A month-hour-bin the fit left empty takes the BA's mean for that kind.
+    water table, or under a year of hours in common, is left out, with a warning naming the BA and why (3.36.0; it was silent). A month-hour-bin the fit left empty takes the BA's mean for that kind.
     Hours EIA-930 screening leaves out (grid930.intensity: spikes, dropouts, gaps) are in neither the averages nor the hour pairs of the
     marginal slope, and every factor is checked against the BA's fuel factors (model 1.17)."""
     return grid_factors_offset(times, temps, bas, round(era5.indexes(cid)[1] / 4 / 15))
@@ -140,10 +140,12 @@ def grid_factors_offset(times, temps, bas, offset_h):
     for ba in bas:
         try:
             hours = grid930.intensity(ba)
-        except (FileNotFoundError, KeyError):
+        except (FileNotFoundError, KeyError) as e:
+            warnings.warn(f"no hourly grid water for {ba}: {e}", stacklevel=2)
             continue
         common, ia, ib = np.intersect1d(hours["hour"].astype("datetime64[h]"), utc, return_indices=True)
         if len(common) < 8760:
+            warnings.warn(f"no hourly grid water for {ba}: {len(common)} hours in common with the run's weather, under a year", stacklevel=2)
             continue
         pair_ok = hours["pair_ok"][ia] if "pair_ok" in hours else None      # screened hours (model 1.17)
         table = G.fit(ba, common, hours["consumed"][ia], hours["withdrawn"][ia], hours["generation"][ia], t[ib], pair_ok=pair_ok,
@@ -370,6 +372,23 @@ def _grid_kw(cid, cells, times, temps):
     return {"grid": grid_factors(cid, times, temps, bas)} if bas else {}
 
 
+def _short_of_bas(ids, cells):
+    """The done cells whose run fit grid water for fewer balancing authorities than `cells` asks: a cell on a state line, run first for the
+    neighbor (Pennsylvania's PJM at Binghamton's cell, where New York's places take NYIS). Each gets its run's BAs and these together, so
+    the rerun serves both states; a cell's own numbers don't change, its draws and weather being the same."""
+    out = []
+    for c in ids:
+        want = set(cells[c].get("bas") or [])
+        path = result_path(c)
+        if not want or not os.path.exists(path):
+            continue
+        have = set((json.load(open(path, encoding="utf-8")).get("grid") or {}).get("bas") or [])
+        if not want <= have:
+            cells[c]["bas"] = sorted(want | have)
+            out.append(c)
+    return out
+
+
 def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run=None, fetch=None):
     """Run part k of n of a state's cells, every cooling plant (cooling.run_plants); return {cell: result path}. `run` and `fetch` stand in for cooling.run_plants and
     era5.fetch in tests; `cells` for state_cells(state).
@@ -393,7 +412,11 @@ def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run
     if store:
         res, raw = pull(store, ids)
         _say(f"from R2: {res} results, {raw} raw series already there")
-    todo = [c for c in ids if not os.path.exists(result_path(c))]
+    short = _short_of_bas(ids, cells)
+    if short:
+        _say(f"{len(short)} done cells lack a balancing authority this state's places need (a neighbor's run); running them again with both: "
+             + ", ".join(short[:5]) + ("..." if len(short) > 5 else ""))
+    todo = [c for c in ids if c in short or not os.path.exists(result_path(c))]
     missing = [c for c in todo if not era5.raw_path(c)]
     if missing:
         _say(f"fetching {len(missing)} cells from the open copy")

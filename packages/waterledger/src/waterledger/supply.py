@@ -20,9 +20,22 @@ def _r(res, key):
     return Range(p10=v["p10"], p50=v["p50"], p90=v["p90"]) if v else None
 
 
+def _joint(res, key):
+    """A balance's part at the draws of its total's percentiles (runs.Supplied.joint), so the parts add up to the total at p10, p50 and p90."""
+    v = res.get(key)
+    if not v:
+        return None
+    j = v.get("joint", v)
+    return Range(p10=j["p10"], p50=j["p50"], p90=j["p90"])
+
+
 LOW_WIND_NOTE = ("This place's ERA5 cell averages {ms:.1f} m/s at 100 m, under {low} m/s. Checked against EIA's 2024 fleet, wind plants on cells "
                  "this calm delivered 1.5 times the model or more: they sit on ridges and passes the 0.25-degree cell smooths out. The wind "
                  "figures here are likely low by an unknown amount; a site's own wind measurements would settle it.")
+
+
+NO_GRID_NOTE = ("No hourly grid water: {ba} has no EIA-930 hours or plant water factors to fit on this cell's weather, so the grid's share "
+                "of the load carries no power plant water here (grid_water is None), not zero water.")
 
 
 def place_weather(place):
@@ -70,7 +83,8 @@ def estimate_supply(est, scenarios, n=DRAWS, seed=7, storm_years=None):
     for name, sc in sized.items():
         pre = f"supply_{name}_"
         R = lambda k: _r(res, pre + k)
-        flow = lambda role: {"avg": R(f"gas_{role}_avg"), "peak_day": R(f"gas_{role}_peak_1in10")} if R(f"gas_{role}_avg") else None
+        J = lambda k: _joint(res, pre + k)
+        flow = lambda role: {"avg": J(f"gas_{role}_avg"), "peak_day": R(f"gas_{role}_peak_1in10")} if R(f"gas_{role}_avg") else None
         g = None
         if ba and R(f"grid_{ba}_consumed_avg"):
             g = GridWater(balancing_authority=ba, consumed=R(f"grid_{ba}_consumed_avg"), withdrawn=R(f"grid_{ba}_withdrawn_avg"),
@@ -86,9 +100,12 @@ def estimate_supply(est, scenarios, n=DRAWS, seed=7, storm_years=None):
             unserved_run_max_hours=R("unserved_run_max_hours"), surplus_mwh_annual=R("surplus_mwh_annual"), pv_cf=R("pv_cf") if sc.pv_mw else None, wind_cf=R("wind_cf") if sc.wind_mw else None,
             local_withdrawn=R("local_withdrawn_avg"), local_consumed=R("local_consumed_avg"),
             gas_withdrawn=flow("withdrawn"), gas_consumed=flow("consumed"),
-            gas_returned={k: R(f"gas_{k}_avg") for k in ("to_sewer", "to_source", "to_stream")} if sc.gas else None,
+            gas_returned={k: J(f"gas_{k}_avg") for k in ("to_sewer", "to_source", "to_stream")} if sc.gas else None,
+            gas_fuel_mw=R("gas_fuel_mw_avg") if sc.gas else None, gas_served_mw=J("gas_served_mw_avg") if sc.gas else None,
+            gas_heat_rejected_mw=J("gas_heat_rejected_mw_avg") if sc.gas else None,
             grid_water=g, land=_plain(foot), weather={"cell": cid, "correction": bool(note.get("applied")), "draws": n, "wind_100m_mean_ms": round(wind_ms, 2)},
-            notes=[LOW_WIND_NOTE.format(ms=wind_ms, low=W.LOW_WIND_MS)] if (sc.wind_mw and calm) else [])
+            notes=([LOW_WIND_NOTE.format(ms=wind_ms, low=W.LOW_WIND_MS)] if (sc.wind_mw and calm) else [])
+                  + ([NO_GRID_NOTE.format(ba=ba or "no balancing authority")] if (sc.residual == "grid" and g is None) else []))
     return out
 
 
