@@ -33,13 +33,13 @@ import numpy as np
 import pandas as pd
 from scipy.io import netcdf_file
 
-from waterledger_data import wateruse
+from waterledger_data import methods, wateruse
 from waterledger_models.users import frame, outdoor
 from waterledger_models.users.supply_system import drive_day
 from waterledger_models.users.turf import TurfIrrigationBmi
 
 HERE = Path(__file__).resolve().parent
-GRIDMET = Path("/Users/andrew/.cache/basinworks/packs/9c2fc36fe9e3a357/download-series-spatial/2026-12-03.2/forcing_gridmet")
+GRIDMET = "gridmet-dowagiac"                # in the public set (docs/methods/INPUTS.md)
 DAY = 86400.0
 AF_M3 = 1233.48183754752                 # m3 in an acre-foot (43,560 ft3)
 YEARS = range(2009, 2026)
@@ -52,7 +52,7 @@ _cache = {}
 def gridmet_year(var, year):
     k = (var, year)
     if k not in _cache:
-        f = netcdf_file(GRIDMET / f"{var}_{year}.nc", mmap=False)
+        f = netcdf_file(methods.path(f"{GRIDMET}/{var}_{year}.nc"), mmap=False)
         name = [n for n in f.variables if n not in ("day", "lat", "lon", "crs")][0]
         v = f.variables[name]
         _cache[k] = (v[:].astype(float) * float(getattr(v, "scale_factor", 1.0)) + float(getattr(v, "add_offset", 0.0)),
