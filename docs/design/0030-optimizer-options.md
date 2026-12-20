@@ -1,6 +1,6 @@
 # 0030: What the optimizer's plans need from the packages: river and inland-lake water, reclaimed water, reuse, grid air, dated phases
 
-Status: **proposed Dec 20, 2026, for Andrew's review. No code.** Every number cites a source or is marked [A]. Regulatory
+Status: **proposed Dec 20, 2026; decided the same day (Andrew agreed decisions 1-7 as proposed). Nothing built.** Every number cites a source or is marked [A]. Regulatory
 citations marked [to verify] are read against the rule text before anything is built, as the state rules were (Nov 20).
 
 ## Why
@@ -322,25 +322,25 @@ E and D can run in parallel; neither touches the other's files. C and B both tou
 - Plume models below an outfall; lake stratification beyond 0024's well-mixed pond.
 - Groundwater for wells (a dossier row in Northline, not a package gap).
 
-## Decisions for Andrew
+## Decisions (Andrew, Dec 20, 2026: all seven as proposed)
 
 1. **Shape.** One note (this one) for the six; Part E moves into 0029 as its round 6 when built; PR #37's air proposal closes in
-   favor of 0029 and the PR is renumbered. Proposed: yes.
+   favor of 0029 and the PR is renumbered. Decided: yes.
 2. **Which grid rate the optimizer ranks on.** Marginal (the plants that follow added load), with the average beside it, since the
    comparison is a new campus against not building it. This matches 0029's study path (pypsa-bmi's dispatch, marginal plant by
-   plant). Proposed: marginal.
+   plant). Decided: marginal.
 3. **Names.** `Site.source`: `muni`, `wells`, `lake` (Great Lake, unchanged), `surface` (river or inland lake), `reclaimed`, `onsite`.
    Cooling: keep `lake` for the Great Lakes and add `once_through` with a water body, or rename `lake` to `once_through` everywhere
-   with `lake` kept as an alias. Proposed: add `once_through`, keep `lake`.
+   with `lake` kept as an alias. Decided: add `once_through`, keep `lake`.
 4. **Brine on the campus's reuse.** Move `Site.wastewater = "reuse"` onto the shared piece with a brine stream (model 1.19, campus
-   reuse withdrawal rises a little), or leave the campus as is and build reuse for the gas plant only. Proposed: move it; same
+   reuse withdrawal rises a little), or leave the campus as is and build reuse for the gas plant only. Decided: move it (model 1.19); same
    treatment and true to physics.
-5. **River once-through and 316(b).** Build it true to physics with 316(b) Track I reported beside it (proposed), or build only
-   once-through with helper towers. Either way the optimizer's screen, not the package, drops what a rule rules out.
-6. **Stream temperature where no gage has a record.** The air-to-stream regression [A] (proposed), or require a gage within a stated
+5. **River once-through and 316(b).** Build it true to physics with 316(b) Track I reported beside it (decided), rather than
+   only once-through with helper towers. Either way the optimizer's screen, not the package, drops what a rule rules out.
+6. **Stream temperature where no gage has a record.** The air-to-stream regression [A] (decided), rather than require a gage within a stated
    distance and otherwise leave once-through out at that site.
 7. **Horizon for dated phases.** Results per phase plus totals over a stated horizon, default the campus's 20-year life [A]
-   (proposed), or per phase only.
+   (decided), not per phase only.
 
 ## Sources
 
