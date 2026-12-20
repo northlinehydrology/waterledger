@@ -34,6 +34,10 @@ LOW_WIND_NOTE = ("This place's ERA5 cell averages {ms:.1f} m/s at 100 m, under {
                  "figures here are likely low by an unknown amount; a site's own wind measurements would settle it.")
 
 
+NO_GRID_NOTE = ("No hourly grid water: {ba} has no EIA-930 hours or plant water factors to fit on this cell's weather, so the grid's share "
+                "of the load carries no power plant water here (grid_water is None), not zero water.")
+
+
 def place_weather(place):
     """(cell id, times, temp_c, rh_pct, supply weather, correction note) at the place's ERA5 cell: the snapshots' cell and correction."""
     from waterledger.national import era5 as E
@@ -100,7 +104,8 @@ def estimate_supply(est, scenarios, n=DRAWS, seed=7, storm_years=None):
             gas_fuel_mw=R("gas_fuel_mw_avg") if sc.gas else None, gas_served_mw=J("gas_served_mw_avg") if sc.gas else None,
             gas_heat_rejected_mw=J("gas_heat_rejected_mw_avg") if sc.gas else None,
             grid_water=g, land=_plain(foot), weather={"cell": cid, "correction": bool(note.get("applied")), "draws": n, "wind_100m_mean_ms": round(wind_ms, 2)},
-            notes=[LOW_WIND_NOTE.format(ms=wind_ms, low=W.LOW_WIND_MS)] if (sc.wind_mw and calm) else [])
+            notes=([LOW_WIND_NOTE.format(ms=wind_ms, low=W.LOW_WIND_MS)] if (sc.wind_mw and calm) else [])
+                  + ([NO_GRID_NOTE.format(ba=ba or "no balancing authority")] if (sc.residual == "grid" and g is None) else []))
     return out
 
 
