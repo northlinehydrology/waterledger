@@ -280,6 +280,60 @@ class DesignComparison(BaseModel):
     plants: dict[str, dict[str, DesignTotal]] = {}
 
 
+class SupplyYear(BaseModel):
+    """One calendar year of a phased supply plan (design 0030, part D): its segments' annual results times the share of the year each covers.
+    `years` is the year's days in the horizon over 365.25 (a part year at either end counts pro rata); `phases` the supply phases in it."""
+    model_config = ConfigDict(frozen=True)
+    year: int
+    years: float
+    phases: list[str]
+    values: dict[str, Range]
+
+
+class SupplySegment(BaseModel):
+    """A stretch of a phased plan with one supply phase and one load multiplier, from `start` to `end` (ISO dates, end exclusive). `annual` is
+    a year's results there (PhasedSupplyEstimate.units); `scenario` the 0014 results the annual figures come from, None while the campus is off."""
+    model_config = ConfigDict(frozen=True)
+    phase: str
+    start: str
+    end: str
+    years: float
+    load_multiplier: float
+    annual: dict[str, Range]
+    scenario: SupplyScenarioEstimate | None = None
+
+
+class SupplyPhase(BaseModel):
+    """One supply phase of a plan: when it runs in the horizon, its sized scenario (`plan`: residual, PV and wind MW, the gas plant), its results
+    by calendar year and its totals over its years."""
+    model_config = ConfigDict(frozen=True)
+    name: str
+    start: str
+    end: str
+    years: float
+    plan: dict[str, Any] = {}
+    by_year: list[SupplyYear] = []
+    totals: dict[str, Range] = {}
+
+
+class PhasedSupplyEstimate(BaseModel):
+    """A power supply plan in dated phases (design 0030, part D), such as a gas bridge followed by the grid, over a horizon from its first phase
+    (20 years by default [A]). Every phase ran on the same weather and draws. Each percentile of a total is the sum of that percentile over the
+    segments [A: the segments' draws are paired, so this is close to, not exactly, the percentile of the sum]. Totals over the horizon are the
+    sum of the segments' annual results times their years, so they equal the sum of `by_year`. A value missing from `totals` was unknown in
+    some segment (`notes` says which)."""
+    model_config = ConfigDict(frozen=True)
+    start: str
+    end: str
+    horizon_years: float
+    phases: list[SupplyPhase]
+    segments: list[SupplySegment]
+    by_year: list[SupplyYear]
+    totals: dict[str, Range]
+    units: dict[str, str] = {}
+    notes: list[str] = []
+
+
 class WellsSummary(BaseModel):
     """Household wells on record for a place, by the aquifer most draw from: `main` is "drift" (glacial deposits) or "rock" (bedrock). Depth and water level (ft) are that aquifer's
     averages. `other_share` is the percent drawing from the other."""
@@ -310,5 +364,6 @@ class Estimate(BaseModel):
     weather: str = "region"     # "region": the stored results for the place's weather region or division; "local": the model run at the place (Open-Meteo best match)
     supply: dict[str, SupplyScenarioEstimate] = {}   # power supply scenarios at the place (design 0014), when asked for: site.estimate(supply=...)
     extras: dict[str, Range] = {}   # the type's own measures (design 0010, decision 4): a cell plant's site_kwh_per_kwh, withdrawn_l_per_kwh, consumed_l_per_kwh, blowdown_avg
+    supply_phases: dict[str, PhasedSupplyEstimate] = {}   # power supply plans in dated phases (design 0030, part D), when asked for
     model_version: str
     data_date: str

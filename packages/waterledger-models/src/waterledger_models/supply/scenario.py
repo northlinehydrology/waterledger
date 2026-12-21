@@ -8,6 +8,9 @@ peak day's, hour by hour (decision 4):
   3. What remains goes by the residual rule: "grid" (the default, decision 5) to the grid, whose water is the runner's grid.RunWater; "gas" or
      "none" (islanded) to nothing: unserved, reported, never filled.
 The balance closes every hour: load = renewables served + gas + grid + unserved, and generation = served + surplus (tests/test_scenarios.py).
+A scenario's load_multiplier scales the campus's hourly load, for sizing and dispatch alike (design 0030, part D: a phase of a build-out;
+1.0, the default, is today's numbers to the bit). A gas plant on standby (Gas.standby_hours) serves the load only in its standby hours, spread
+evenly through each year (standby_hours()), with the grid residual taking the rest; dated phases of scenarios are supply.phases.
 
 Sizing is done once, from the user's central draw (decision 6): size(model, ...) gives each scenario's PV and wind MW for a share of the annual
 MWh, and a gas plant's units, N + k at the place's 0.4% design dry-bulb for the 1-in-10-year highest hour at full capacity.
@@ -103,6 +106,8 @@ class Gas:
     k: int = 1
     age_years: float | None = None
     firm_mw: float | None = None         # grid-parallel: serves this much of the load each hour, the residual takes the rest
+    standby_hours: float | None = None   # on standby (design 0030, part D): runs this many hours a year, spread evenly [A], serving the load
+                                         # up to its units available in those hours; the grid residual takes the rest and every other hour
     nox: str = "dln"
     inlet_cooling: bool = False
     outages: bool = True
@@ -120,6 +125,7 @@ class Scenario:
     wind_mw: float | None = None
     wind_share: float | None = None
     gas: Gas | None = None
+    load_multiplier: float = 1.0         # the campus's load as a multiple of the site's own (design 0030, part D: a build-out phase); sizing too
 
 
 def _lhs(ranges, n, seed):
@@ -139,13 +145,14 @@ def size(model, times, temps, rhs, scenarios, design, supply_weather, lat, lon):
     twb = hr.wet_bulb(tdb, rh)
     model.setup(times, tdb, twb, rh)
     h = model.run(design, model.draws()[-1])
-    annual_mwh = float(h.mw.mean()) * HOURS_A_YEAR
+    annual_mwh_site = float(h.mw.mean()) * HOURS_A_YEAR
     full = h.mw if h.mw_full is None else h.mw_full
-    peak = _year_max_quantile(full, np.array([t[:4] for t in times]))
+    peak_site = _year_max_quantile(full, np.array([t[:4] for t in times]))
     wx = _Weather(supply_weather)
     out = {}
     for name, sc in scenarios.items():
         sc = Scenario(**vars(sc))
+        annual_mwh, peak = annual_mwh_site * sc.load_multiplier, peak_site * sc.load_multiplier     # x 1.0 is exact: today's sizes to the bit
         if sc.pv_share is not None:
             g = wx.geometry(lat, lon, sc.pv_mount)
             sc.pv_mw = sc.pv_share * annual_mwh / (float(wx.pv_output(g, tdb, _lhs(wx.pv_ranges, 1, 0)[-1]).mean()) * HOURS_A_YEAR)
@@ -164,6 +171,14 @@ def size(model, times, temps, rhs, scenarios, design, supply_weather, lat, lon):
             sc.gas = gas
         out[name] = sc
     return out
+
+
+def standby_hours(n, per_year):
+    """The hours a plant on standby runs, as a mask over n hours: per_year hours a year spread evenly through the run [A: test runs at even
+    intervals; a plant's own schedule would set them], floor(n x per_year / 8,766) in all."""
+    rate = per_year / HOURS_A_YEAR
+    k = np.arange(n, dtype=float)
+    return np.floor((k + 1) * rate) > np.floor(k * rate)
 
 
 def longest_run(flags):
@@ -186,6 +201,13 @@ class Supply:
                 raise ValueError(f"{name}: size the scenario first (supply.scenario.size)")
             if sc.residual == "gas" and sc.gas is None:
                 raise ValueError(f"{name}: a gas residual needs a gas resource")
+            if not (sc.load_multiplier >= 0 and np.isfinite(sc.load_multiplier)):
+                raise ValueError(f"{name}: load_multiplier is a number >= 0")
+            if sc.gas is not None and sc.gas.standby_hours is not None:
+                if sc.residual != "grid" or sc.gas.firm_mw is not None:
+                    raise ValueError(f"{name}: a gas plant on standby needs the grid as the residual and no firm MW")
+                if not 0 <= sc.gas.standby_hours <= HOURS_A_YEAR:
+                    raise ValueError(f"{name}: standby_hours is 0 to {HOURS_A_YEAR:.0f} hours a year")
         self.scenarios, self.lat, self.lon, self.water_temps = scenarios, lat, lon, water_temps
         self.wx = _Weather(supply_weather)
         self.utc, self.ghi, self.beam, self.u, self.v = self.wx.utc, self.wx.ghi, self.wx.beam, self.wx.u, self.wx.v
@@ -216,6 +238,8 @@ class Supply:
         if sc.gas is not None:
             g = sc.gas
             demand = np.minimum(rest, g.firm_mw) if g.firm_mw is not None else rest
+            if g.standby_hours is not None:
+                demand = np.where(standby_hours(len(load), g.standby_hours), demand, 0.0)
             p = hr.for_location(self.gas_draws[name][i], self.tdb)
             up = gp.outages(g.units, p["availability"], len(load), self.seed + 1000 * i, gp.outage_hours(g.technology)) if g.outages else None
             gh = gp.hourly(demand, self.tdb, self.twb, self.rh, g.technology, g.design, p, g.units, gp.unit_mw(g.technology, g.unit_mw), g.inlet_cooling,
@@ -236,8 +260,9 @@ class Supply:
         for name, sc in self.scenarios.items():
             pre = f"supply_{name}_"
             pv_prof = profiles.get(sc.pv_mount, 0.0)
-            d = self._dispatch(sc, name, hours.mw, pv_prof, wind_prof, i)
-            dp = self._dispatch(sc, name, hours.mw if hours.mw_peak is None else hours.mw_peak, pv_prof, wind_prof, i)
+            m = sc.load_multiplier
+            d = self._dispatch(sc, name, hours.mw * m, pv_prof, wind_prof, i)
+            dp = self._dispatch(sc, name, (hours.mw if hours.mw_peak is None else hours.mw_peak) * m, pv_prof, wind_prof, i)
             if sc.residual == "grid":                    # the residual's water at the grid's plants, through the runner's grid.RunWater
                 out.grid_mw[pre[:-1]], out.grid_mw_peak[pre[:-1]] = d["grid"], dp["grid"]
             total = float(d["load"].sum())

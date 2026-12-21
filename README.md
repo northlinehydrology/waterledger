@@ -88,6 +88,11 @@ est = site.estimate(supply={"own_gas": Scenario(residual="none", gas=Gas("cc", "
                             "pv_wind": Scenario(pv_share=0.6, wind_share=0.6)})     # runs at the place's ERA5 cell, about 30 seconds
 est.supply["own_gas"].local_consumed     # water the campus's own gas plant evaporates, MGD, on the campus's source or system
 est.supply["pv_wind"].share_grid         # the share of the year's MWh the grid still serves, hour by hour; also unserved_hours_annual, land
+from waterledger_models.supply import phases   # a plan in dated phases (design 0030, part D): every phase on the same weather and draws
+est = site.estimate(supply={"bridge": phases.bridge("2027-01-01", "2030-01-01", after="standby",
+                                                    load=[{"from": "2027-01-01", "mw": 150}, {"from": "2029-01-01", "mw": 300}])})
+est.supply_phases["bridge"].totals["gas_nox_t"]     # over 20 years [A]: water, fuel, the gas plant's air by species, unserved MWh
+est.supply_phases["bridge"].by_year      # each calendar year, part years pro rata; also .phases (by year and totals) and .segments
 est.household_wells              # the aquifer most household wells draw from, how deep, the water level, where a state has well records
 site.by_design().best            # the cooling design that evaporates least in total, campus and power plants; also .designs and the dry-against-towers figures (`closed_loop_*`)
 t = site.by_design(plants=("shared", "warm", "chilled")).plants["warm"]["dry"]   # 3.25.0: dry, pads, hybrid and towers by default, for each cooling plant asked for
@@ -205,6 +210,10 @@ Carlo runner, and changes no data center or place number, so it reads model 1.11
   credit; unserved hours reported, with the longest run (gas outages last 48 hours on average [A], model 1.14). The grid-only scenario is today's grid water to the bit.
 - At a place, `site.estimate(supply=...)` gives `est.supply` for data centers (waterledger 3.18.0); other types follow with design
   0010's facility contract. waterledger.org is unchanged.
+- **Dated phases** (`supply.phases`, design 0030, part D, waterledger 3.36.0): a plan whose supply changes on dated steps, such as
+  a gas bridge until the grid connection, with the campus's build-out as load multipliers in Basin Ledger's phased-user format. Every
+  phase runs in one Monte Carlo on the same weather and draws. `est.supply_phases` gives each phase's results by year and totals over
+  a horizon, 20 years by default [A]. A one-phase plan is `est.supply` to the bit. New outputs only: no model version step.
 
 **Model 1.12** adds battery cell plants ([design 0009](docs/design/0009-battery-cell-plants.md)) and changes no data
 center or place number, so it skips the snapshots and reads model 1.11's (`waterledger_models.MODELS`):
