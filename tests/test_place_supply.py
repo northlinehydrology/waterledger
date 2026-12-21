@@ -95,6 +95,7 @@ def test_grid_water_missing_is_said(monkeypatch):
     def missing(ba):
         raise FileNotFoundError(f"no EIA-930 file for {ba!r}")
     monkeypatch.setattr(grid930, "intensity", missing)
+    monkeypatch.setattr(grid930, "emission_intensity", missing)   # grid air reads the same hours: missing there too, never fetched
     with pytest.warns(UserWarning, match="no hourly grid water for PJM"):
         assert E.grid_factors_offset(TIMES, T, ["PJM"], 5) == {}
     monkeypatch.setattr(supply, "place_weather", lambda place: ("38.50_-78.00", TIMES, list(T), list(RH), WX, {"applied": False}))
