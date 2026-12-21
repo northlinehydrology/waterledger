@@ -49,6 +49,8 @@ class Site(BaseModel):
 
         supply: {name: waterledger_models.supply.scenario.Scenario}, power supply scenarios at the place (design 0014), in est.supply: run at the
         place's ERA5 cell with `supply_draws` draws, a few seconds to a minute (the cell's radiation and wind are fetched once, about 30 seconds).
+        A value may instead be a waterledger_models.supply.phases.Phased (a plan in dated phases, such as phases.bridge(): design 0030, part D),
+        which goes to est.supply_phases: results by phase and year and totals over its horizon, every phase on the same weather and draws.
         storm_years: a design storm (NOAA Atlas 14 return period, years) for PV's runoff before and after."""
         if weather not in ("region", "local"):
             raise ValueError(f"weather must be 'region' or 'local', not {weather!r}")
@@ -62,7 +64,15 @@ class Site(BaseModel):
         est = est.model_copy(update={"levels": levels.site_levels(est, ref)})
         if supply:
             from waterledger.supply import estimate_supply
-            est = est.model_copy(update={"supply": estimate_supply(est, supply, n=supply_draws, storm_years=storm_years)})
+            from waterledger_models.supply.phases import Phased
+            plain = {k: v for k, v in supply.items() if not isinstance(v, Phased)}
+            if plain:
+                est = est.model_copy(update={"supply": estimate_supply(est, plain, n=supply_draws, storm_years=storm_years)})
+            phased = {k: v for k, v in supply.items() if isinstance(v, Phased)}
+            if phased:
+                from waterledger.supply_phases import estimate_phased_supply
+                est = est.model_copy(update={"supply_phases": {k: estimate_phased_supply(est, v, n=supply_draws, storm_years=storm_years)
+                                                               for k, v in phased.items()}})
         return est
 
     def by_design(self, designs=("dry", "assist", "hybrid", "towers"), plants=None, reference="towers"):

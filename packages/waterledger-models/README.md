@@ -32,7 +32,10 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
 - `supply`: power supply scenarios (design 0014): `pv` (PVWatts, tested against pvlib) and `wind` (the IEA 3.4 MW reference
   curve) from ERA5 radiation and 100 m wind; on a study's own forcing (design 0018), `pv.hourly_from_ghi` from global horizontal
   radiation alone (`pv.decompose`, `pv.RANGES_AORC`) and `wind.hourly_from_10m` with a month-by-hour shear table, and `scenario.ForcingWeather` to run scenarios on it; `scenario`, resources and a residual rule as the shared runner's `extra=`, with
-  sizing; `land`, solar and wind projects' land, runoff and construction water.
+  sizing; `land`, solar and wind projects' land, runoff and construction water; `phases`, a plan in dated phases (design 0030,
+  part D): an ordered list of (start date, scenario), the campus's build-out as load multipliers in Basin Ledger's phased-user format,
+  segments that tile a horizon of 20 years [A], and `bridge()`, on-site gas until the grid connection with the plant then removed, on
+  standby or kept firm.
 - `heat_rejection`: cooling towers, hybrid and dry coolers, assist's adiabatic pads, the loops' chillers, pumps and fans, their equipment ranges,
   psychrometrics and Latin hypercube sampling, shared by every water user; each user keeps its own operating settings
   (`OPERATING`: cycles of concentration, the operator's switch setting and the switch margin above the loop's limit).

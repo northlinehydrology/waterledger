@@ -34,6 +34,13 @@ unchanged; found by Northline's optimizer at Copper Ridge (Culpeper, VA, 300 MW)
   Calumet City, Lansing, South Holland and other south Cook, Will and Kankakee places on MISO-only runs), Indiana 13 (MISO; Rising Sun,
   Greendale and other places along the Ohio line, on PJM-only runs), Wisconsin 7 (MISO; Kenosha, Pleasant Prairie and Bristol on a PJM-only run). Texas's
   4 short cells have no place that takes the missing BA. The 41 cells need a rerun and those five states new snapshots.
+- waterledger-models and waterledger. **Dated phases of power supply** (design 0030, part D). A supply plan in dated phases
+  (`supply.phases.Phased`, `phases.bridge()`), with the campus's build-out as load multipliers in Basin Ledger's phased-user format,
+  gives `est.supply_phases`: each phase's results by calendar year and totals over a horizon of 20 years [A]. The results are local and
+  grid water, the gas plant's fuel and stack air by species, and unserved MWh. Every phase runs on the same weather and draws. Assumptions:
+  a phase sized at its highest load [A]; a bridge's default plant is engines on radiators in 20 MW units [A]; standby is 100 hours a
+  year [A, the federal limit on readiness runs for emergency engines, to verify]. New `Scenario.load_multiplier` and `Gas.standby_hours`;
+  at their defaults every existing number is the same to the bit.
 
 ### Grid air in the estimate (design 0029, round 6; 0030 Part E)
 
