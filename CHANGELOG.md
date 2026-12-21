@@ -2,7 +2,7 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## 3.36.0 (unreleased; model 1.18)
+## 3.36.0 (Dec 20, 2026; model 1.18)
 
 Power supply scenarios (`est.supply`) close their gas plant's water and energy balances at every percentile and return its fuel, and
 hourly grid water no longer goes missing without a word. No model change: `MODEL_VERSION` stays 1.18. The campus's own numbers are
