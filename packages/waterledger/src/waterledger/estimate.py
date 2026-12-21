@@ -178,10 +178,56 @@ def grid_water(g, ba):
     return GridWater(balancing_authority=ba, **{f"{k}{'_peak_day' if t == 'peak_day' else ''}": R(g[k][t]) for k in g for t in ("avg", "peak_day")})
 
 
+class AirMass(BaseModel):
+    """One amount for each species the grid's plants emit: carbon dioxide, nitrogen oxides (as NO2), sulfur dioxide, methane and nitrous oxide."""
+    model_config = ConfigDict(frozen=True)
+    co2: Range
+    nox: Range
+    so2: Range
+    ch4: Range
+    n2o: Range
+
+
+AIR_SPECIES = ("co2", "nox", "so2", "ch4", "n2o")
+
+
+class GridAir(BaseModel):
+    """Air at the power plants of the place's balancing authority for the user's own electricity, hour by hour (design 0029, round 6), the air
+    counterpart of GridWater. Each hour of the user's grid electricity meets the BA's EIA-930 mix in that month and hour at that temperature, at
+    eGRID2023's rates by fuel class. annual_t: metric tons a year; peak_day_kg: kg on the 1-in-10-year highest day at the peak day's load.
+    The marginal figures are the rates of the generation that follows a change in load (Siler-Evans et al. 2012): a statistical slope, which can
+    be negative where the BA's coal falls as its gas rises. The BA's own plants; imports are not counted. Rates are annual, so an hour's rate moves
+    with the mix only, not with a plant's start-ups or part load. A gas plant's own electricity is the stated exception: it is not drawn from the grid."""
+    model_config = ConfigDict(frozen=True)
+    balancing_authority: str
+    annual_t: AirMass
+    peak_day_kg: AirMass
+    marginal_annual_t: AirMass
+    marginal_peak_day_kg: AirMass
+    note: str = "the balancing authority's own generation; imports not counted; eGRID2023 annual rates by fuel class"
+    sources: list[str] = ["eia930", "egrid2023", "silerevans2012"]
+
+    @classmethod
+    def zero(cls, ba):
+        """No grid hours (a supply scenario whose residual isn't the grid): zero air, exactly."""
+        z = AirMass(**{k: Range(p10=0.0, p50=0.0, p90=0.0) for k in AIR_SPECIES})
+        return cls(balancing_authority=ba, annual_t=z, peak_day_kg=z, marginal_annual_t=z, marginal_peak_day_kg=z)
+
+
+def grid_air(g, ba):
+    """A GridAir from lo/mid/hi bands, {species or "marginal_" + species: {"annual_t", "peak_day_kg"}} (scenario.grid_air), or None."""
+    if not g:
+        return None
+    R = Range.from_band
+    mass = lambda pre, stat: AirMass(**{k: R(g[f"{pre}{k}"][stat]) for k in AIR_SPECIES})
+    return GridAir(balancing_authority=ba, annual_t=mass("", "annual_t"), peak_day_kg=mass("", "peak_day_kg"),
+                   marginal_annual_t=mass("marginal_", "annual_t"), marginal_peak_day_kg=mass("marginal_", "peak_day_kg"))
+
+
 class SupplyScenarioEstimate(BaseModel):
     """One power supply scenario at the site (design 0014): what served the campus's hourly electricity, and the water that took. Shares are of
     the year's MWh, hour by hour; annual_matching is the renewables' MWh over the load's. Local water (the gas plant's and the panels' washing)
-    is on the campus's own source or system, MGD on an average day; grid_water is the residual's, at the place's balancing authority. Every plant
+    is on the campus's own source or system, MGD on an average day; grid_water and grid_air are the residual's, at the place's balancing authority. Every plant
     is hypothetical. Land, runoff and construction water are by size, once, apart from annual water (supply.land)."""
     model_config = ConfigDict(frozen=True)
     residual: str
@@ -210,6 +256,7 @@ class SupplyScenarioEstimate(BaseModel):
     gas_served_mw: Range | None = None              # the gas plant's net electricity, MW, on an average hour
     gas_heat_rejected_mw: Range | None = None       # fuel less net electricity: condenser, stack and other losses, and the plant's own use
     grid_water: GridWater | None = None
+    grid_air: GridAir | None = None                 # the residual grid MWh's air, hour by hour (design 0029, round 6); zero where the residual isn't the grid
     land: dict[str, Any] = {}
     weather: dict[str, Any] = {}
     notes: list[str] = []                           # what a reader must know to use the numbers (3.19.0: a calm cell's wind, check 5)
@@ -361,6 +408,7 @@ class Estimate(BaseModel):
     not_covered: dict[str, str] = {}   # what isn't covered yet for this state, in words: labeled, not silently empty
     power_plants: dict[str, PlantWater] = {}    # every power option for the state; site.power says which one the site uses
     grid_water: GridWater | None = None         # the place's balancing authority, hour by hour (model 1.11); None for lake-source cooling and older data
+    grid_air: GridAir | None = None             # the air there, hour by hour (design 0029, round 6; 3.36.0); None for lake-source cooling and for stored runs from before 3.36.0
     weather: str = "region"     # "region": the stored results for the place's weather region or division; "local": the model run at the place (Open-Meteo best match)
     supply: dict[str, SupplyScenarioEstimate] = {}   # power supply scenarios at the place (design 0014), when asked for: site.estimate(supply=...)
     extras: dict[str, Range] = {}   # the type's own measures (design 0010, decision 4): a cell plant's site_kwh_per_kwh, withdrawn_l_per_kwh, consumed_l_per_kwh, blowdown_avg

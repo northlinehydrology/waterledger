@@ -101,6 +101,8 @@ t.more_electricity_pct, t.more_peak_mw, t.extra_grid_water_share   # against tow
 est.equivalents.homes            # the water as homes at the state's own water for a home (.home_gpd: USGS 2015 over ACS 2015 households); also .golf_courses, .evaporated_share, .electricity_homes, .share_of_home_customers
 est.power_plants["state_mix"].consumed   # water at power plants for one power option, MGD; also .withdrawn, .returned; est.site.power names the one in use
 est.grid_water.consumed_peak_day         # the place's balancing authority, hour by hour (model 1.11): average day and peak day, average and marginal mix
+est.grid_air.marginal_annual_t.nox       # the air there (3.36.0; design 0029, round 6): CO2, NOx, SO2, CH4, N2O, t a year and kg on the peak day, average and marginal
+est.supply["pv_wind"].grid_air.annual_t.co2   # a supply scenario's residual grid hours' air; zero where the residual isn't the grid
 est.model_dump_json()            # the whole estimate as JSON
 
 ctx = place.context()            # the public water facts around the place, by category

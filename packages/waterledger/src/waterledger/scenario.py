@@ -125,6 +125,22 @@ def grid_water(D, region, cool, mw, ba):
     return {k: {"avg": band(r[f"grid_{ba}_{k}_avg"], mw / 100), "peak_day": band(r[f"grid_{ba}_{k}_peak_1in10"], mw / 100)} for k in GRID_KINDS}
 
 
+AIR_KINDS = tuple(p + k for p in ("", "marginal_") for k in ("co2", "nox", "so2", "ch4", "n2o"))
+
+
+def grid_air(D, region, cool, mw, ba):
+    """Air at the power plants of balancing authority `ba` for the campus's own hourly electricity (design 0029, round 6), lo/mid/hi at `mw` MW of
+    IT capacity: {species or "marginal_" + species: {"annual_t" (metric tons a year), "peak_day_kg" (kg on the 1-in-10-year peak day)}}. None for
+    lake-source cooling, a BA the cell's run didn't cover, or results run before 3.36.0, which carry no grid air."""
+    if cool == "lake" or not ba:
+        return None
+    r = D["regions"][region]["per_100mw"].get(cool) or {}
+    if f"grid_{ba}_air_co2_annual_t" not in r:
+        return None
+    return {k: {"annual_t": band(r[f"grid_{ba}_air_{k}_annual_t"], mw / 100), "peak_day_kg": band(r[f"grid_{ba}_air_{k}_peak_1in10_kg"], mw / 100)}
+            for k in AIR_KINDS}
+
+
 def _design(per_100mw, cool):
     """A region's or cell's results for a design, or a clear error where the results predate it (the outside air design is model 1.17's)."""
     if cool not in per_100mw:

@@ -24,6 +24,10 @@ hour meets the grid's own hot-hour mix. Imports are not counted (the BA's own pl
 
     plant_water(table, mw, month, hour_utc, temp_c)   gal/h for each hour, average and marginal, consumed and withdrawn
     fit(...), GridTable.save(path), GridTable.load(path)
+
+The same fit carries the grid's air (design 0029): fit_emissions gives an EmissionTable of lb/MWh for CO2, NOx (as NO2), SO2, CH4 and N2O,
+average and marginal, from waterledger_data.grid930.emission_intensity; plant_emissions applies it to a user's hours, and RunAir sums it over
+a run as RunWater does the water (round 6).
 """
 from dataclasses import dataclass, field
 
@@ -190,14 +194,21 @@ def fit_emissions(ba, hour_utc, intensity, generation, temp_c, bins=BINS, pair_o
     return EmissionTable(ba=ba, edges=edges, average=avg, marginal=marginal, years=years)
 
 
+def emission_lookup(table, month, hour_utc_of_day, temp_c):
+    """Average and marginal lb/MWh for hours given by month (0-11), UTC hour of day (0-23) and air temperature: {species: lb/MWh} and
+    {"marginal_" + species: lb/MWh}, the air counterpart of lookup()."""
+    month, hod = np.asarray(month, dtype=int), np.asarray(hour_utc_of_day, dtype=int)
+    b = _bin(table.edges, month, hod, temp_c)
+    out = {k: v[month, hod, b] for k, v in table.average.items()}
+    out.update({f"marginal_{k}": v[month, b] for k, v in table.marginal.items()})
+    return out
+
+
 def plant_emissions(table, mw, month, hour_utc_of_day, temp_c):
     """Emissions at the plants for a user's hourly electricity (MW, each hour one hour long): {species: kg/h} and
     {"marginal_" + species: kg/h}."""
-    b = _bin(table.edges, np.asarray(month, dtype=int), np.asarray(hour_utc_of_day, dtype=int), temp_c)
-    month, hod, mw = np.asarray(month, dtype=int), np.asarray(hour_utc_of_day, dtype=int), np.asarray(mw, dtype=float)
-    out = {k: mw * v[month, hod, b] * LB_KG for k, v in table.average.items()}
-    out.update({f"marginal_{k}": mw * v[month, b] * LB_KG for k, v in table.marginal.items()})
-    return out
+    mw = np.asarray(mw, dtype=float)
+    return {k: mw * v * LB_KG for k, v in emission_lookup(table, month, hour_utc_of_day, temp_c).items()}
 
 
 TOLERANCE = 0.5                # gal/MWh: the fuel factors are kept to two decimals
@@ -235,7 +246,27 @@ def plant_water(table, mw, month, hour_utc_of_day, temp_c):
     return {k: mw * v for k, v in f.items()}
 
 
-class RunWater:
+class _RunGrid:
+    """Daily sums of a user's hourly electricity times a factor per hour, for each BA and kind, shared by RunWater and RunAir."""
+
+    def __init__(self, grid, day_index, ndays, year_starts):
+        self.keys = [(ba, kind) for ba, factors in grid.items() for kind in factors]
+        self.factors = np.vstack([np.asarray(f, dtype=float) for factors in grid.values() for f in factors.values()])   # (BA x kind, hour)
+        self.ndays, self.year_starts = ndays, np.asarray(year_starts)
+        # daily sums by reshape where the hours are whole days in order, which is faster; otherwise by each hour's day
+        whole = len(day_index) == 24 * ndays and np.array_equal(day_index, np.repeat(np.arange(ndays), 24))
+        self._daily = ((lambda x: x.reshape(len(x), ndays, 24).sum(axis=2)) if whole else
+                       (lambda x: np.vstack([np.bincount(day_index, weights=row, minlength=ndays) for row in x])))
+
+    def _days(self, mw, mw_peak):
+        """(the average day's sum, the 1-in-10-year highest day's sum at the peak load) for each BA and kind, in the factors' units x MWh."""
+        day_avg, day_peak = self._daily(self.factors * mw), self._daily(self.factors * mw_peak)
+        avg = day_avg.sum(axis=1) / self.ndays
+        peak = np.quantile(np.maximum.reduceat(day_peak, self.year_starts, axis=1), 0.9, axis=1)
+        return avg, peak
+
+
+class RunWater(_RunGrid):
     """Water at the power plants in a location's Monte Carlo, the one function every water user's runs call (design 0010's standard treatment).
 
     grid: {BA: {kind: gal/MWh for each hour}}, from lookup on each BA's GridTable; day_index, ndays and year_starts as the run's daily statistics
@@ -244,20 +275,29 @@ class RunWater:
     peak day at the peak load, MGD. Hour by hour, plant water = MW x gal/MWh, so a year of it is the year's electricity times its
     generation-weighted factor."""
 
-    def __init__(self, grid, day_index, ndays, year_starts):
-        self.keys = [f"grid_{ba}_{kind}" for ba, factors in grid.items() for kind in factors]
-        self.factors = np.vstack([np.asarray(f, dtype=float) for factors in grid.values() for f in factors.values()])   # (BA x kind, hour)
-        self.ndays, self.year_starts = ndays, np.asarray(year_starts)
-        # daily sums by reshape where the hours are whole days in order, which is faster; otherwise by each hour's day
-        whole = len(day_index) == 24 * ndays and np.array_equal(day_index, np.repeat(np.arange(ndays), 24))
-        self._daily = ((lambda x: x.reshape(len(x), ndays, 24).sum(axis=2)) if whole else
-                       (lambda x: np.vstack([np.bincount(day_index, weights=row, minlength=ndays) for row in x])))
+    def stats(self, mw, mw_peak):
+        avg, peak = self._days(mw, mw_peak)
+        out = {}
+        for i, (ba, kind) in enumerate(self.keys):
+            out[f"grid_{ba}_{kind}_avg"], out[f"grid_{ba}_{kind}_peak_1in10"] = float(avg[i] / 1e6), float(peak[i] / 1e6)
+        return out
+
+
+DAYS_A_YEAR = 365.25
+
+
+class RunAir(_RunGrid):
+    """Air at the power plants in a location's Monte Carlo (design 0029, round 6), RunWater's counterpart, the same for every water user type.
+
+    air: {BA: {kind: lb/MWh for each hour}}, kind a species (SPECIES) or "marginal_" + species, from emission_lookup on each BA's EmissionTable.
+    stats(mw, mw_peak) gives grid_<BA>_air_<kind>_annual_t, metric tons a year (the average day x 365.25), and grid_<BA>_air_<kind>_peak_1in10_kg,
+    kg on the 1-in-10-year highest day at the peak load. Hour by hour, air = MW x lb/MWh x 0.45359237 kg/lb, so a year of it is the year's
+    electricity times its generation-weighted rate."""
 
     def stats(self, mw, mw_peak):
-        day_avg, day_peak = self._daily(self.factors * mw), self._daily(self.factors * mw_peak)
-        avg = day_avg.sum(axis=1) / self.ndays / 1e6
-        peak = np.quantile(np.maximum.reduceat(day_peak, self.year_starts, axis=1), 0.9, axis=1) / 1e6
+        avg, peak = self._days(mw, mw_peak)
         out = {}
-        for i, key in enumerate(self.keys):
-            out[f"{key}_avg"], out[f"{key}_peak_1in10"] = float(avg[i]), float(peak[i])
+        for i, (ba, kind) in enumerate(self.keys):
+            out[f"grid_{ba}_air_{kind}_annual_t"] = float(avg[i] * LB_KG * DAYS_A_YEAR / 1000.0)
+            out[f"grid_{ba}_air_{kind}_peak_1in10_kg"] = float(peak[i] * LB_KG)
         return out

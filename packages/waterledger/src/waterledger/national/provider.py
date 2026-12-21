@@ -343,7 +343,7 @@ def estimate(state, site):
     import datetime
 
     from waterledger import scenario as sc
-    from waterledger.estimate import Estimate, electricity, grid_water, water_use
+    from waterledger.estimate import Estimate, electricity, grid_air, grid_water, water_use
     f, place = site.facility, site.place
     sd = state_data(state)
     d, runs = _cooling(state, place)
@@ -367,7 +367,8 @@ def estimate(state, site):
     power = electricity(sc.electricity(D, d, f.cooling, f.it_mw))
     ba = place_ba(ctx)
     grid = grid_water(sc.grid_water(D, d, f.cooling, f.it_mw, ba), ba)
-    return Estimate(site=resolved, water=water, electricity=power, grid_water=grid, model_version=sd.model_version(), data_date=sd.date or datetime.date.today().isoformat())
+    air = grid_air(sc.grid_air(D, d, f.cooling, f.it_mw, ba), ba)
+    return Estimate(site=resolved, water=water, electricity=power, grid_water=grid, grid_air=air, model_version=sd.model_version(), data_date=sd.date or datetime.date.today().isoformat())
 
 
 SLIVER = 0.1        # a utility whose territory covers less than this share of a place doesn't set its grid when others clearly do [A]

@@ -41,7 +41,7 @@ def draws(n=DRAWS, seed=7, utilization="full", settings=None, chemistry="nmc"):
 
 
 def run_location(times, temps, rhs, n=DRAWS, seed=7, gwh=1.0, utilization="full", designs=None, settings=None, water_temps=None, chemistry="nmc", grid=None,
-                 discharge="sewer"):
+                 discharge="sewer", air=None):
     """Monte Carlo for each design at one location, per `gwh` GWh/yr of cell capacity, for the plant's chemistry (physics.CHEMISTRIES: "nmc" for
     NMC and NCA, "lfp"). `settings` fixes parameters in every run (draws). The lake
     design runs when `water_temps` is given: the lake's daily long-term average surface temperatures by day of year (366, as NOAA GLERL's;
@@ -57,10 +57,11 @@ def run_location(times, temps, rhs, n=DRAWS, seed=7, gwh=1.0, utilization="full"
 
     grid: {balancing authority: {kind: gal/MWh for each hour of `times`}} (waterledger_models.grid.lookup), as data centers take it: each adds the
     plant's water at those power plants, grid_<BA>_<kind>_avg and grid_<BA>_<kind>_peak_1in10 (MGD at `gwh`), from its hourly electricity through
-    grid.RunWater. A cell plant has no load factor, so its peak day is at the run's own output.
+    grid.RunWater. A cell plant has no load factor, so its peak day is at the run's own output. air: the same for the air at those plants
+    (grid.emission_lookup's lb/MWh), grid_<BA>_air_<kind>_annual_t and _peak_1in10_kg through grid.RunAir (design 0029, round 6).
     """
     model = _CellPlantRuns(n, seed, gwh, utilization, settings, chemistry, water_temps, discharge)
-    return runs.run_location(model, times, temps, rhs, designs=designs, grid=grid)
+    return runs.run_location(model, times, temps, rhs, designs=designs, grid=grid, air=air)
 
 
 class _CellPlantRuns:

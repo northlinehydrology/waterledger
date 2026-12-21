@@ -1,12 +1,14 @@
 """Model 1.11's cooling runs: the cooling Monte Carlo on each place's ERA5 cell (design 0004), corrected toward nearby stations by quantile
 mapping (design 0005; shore cells from model 1.8, land cells from 1.9), one result file per cell. From model 1.11 a run also gives the
-campus's water at the power plants of each balancing authority serving the cell's places, hour by hour (design 0008, part 1, step 5). `waterledger era5 run ST --part k/n --workers 10` runs one part by hand.
+campus's water at the power plants of each balancing authority serving the cell's places, hour by hour (design 0008, part 1, step 5), and from
+3.36.0 the air there (design 0029, round 6). `waterledger era5 run ST --part k/n --workers 10` runs one part by hand.
 
     state_cells(ST)         {cell: {"cell": era5.cell's record, "places": [geoid, ...]}} for every place in the state's snapshot
     part(cells, k, n)       the k-th of n parts: the cells in id order, cut into n runs of near-equal size
     anchors(cells)          the stations that can correct these cells, qualified and fitted once (cached)
     cell_bas(ST, cells)     {cell: [balancing authority, ...]}: the BAs of the utilities serving the cell's places (design 0008)
     grid_factors(cid, ...)  each BA's hourly plant water per MWh over the run's hours, fit on the cell's own weather
+    grid_emission_factors(cid, ...)  the same for the plants' air, lb/MWh of CO2, NOx, SO2, CH4 and N2O (design 0029, round 6)
     run_part(ST, k, n)      fetch the part's weather, correct it, run each cell and write CACHE/era5/runs/model<RUN_MODEL>/<cell>.json
 
 A cell's result is written the moment it finishes, so a stopped part resumes where it stopped. With R2 set up (waterledger_data.r2:
@@ -133,24 +135,59 @@ def grid_factors_offset(times, temps, bas, offset_h):
     """grid_factors with the run's times `offset_h` hours from UTC."""
     from waterledger_data import grid930
     from waterledger_models import grid as G
+
+    def fit(ba, common, hours, ia, t):
+        pair_ok = hours["pair_ok"][ia] if "pair_ok" in hours else None      # screened hours (model 1.17)
+        return G.fit(ba, common, hours["consumed"][ia], hours["withdrawn"][ia], hours["generation"][ia], t, pair_ok=pair_ok, bounds=hours.get("bounds"))
+    return _fit_bas(times, temps, bas, offset_h, grid930.intensity, fit, G.lookup, "water")
+
+
+def grid_emission_factors(cid, times, temps, bas):
+    """{BA: {species, "marginal_" + species}} lb/MWh at the BA's power plants for each run hour, for CO2, NOx (as NO2), SO2, CH4 and N2O (design 0029,
+    round 6): grid_factors' air sibling. Each BA's EmissionTable (waterledger_models.grid.fit_emissions) is fit on its EIA-930 hours x eGRID2023's
+    rates by fuel class (waterledger_data.grid930.emission_intensity), paired with the cell's corrected temperature in the same UTC hours, on the
+    same screened hours and hour pairs as the water and with the same fallbacks: a BA with no EIA-930 file or eGRID rates, or under a year of hours
+    in common, is left out with a warning, and a month-hour-bin the fit left empty takes the BA's mean for that kind. The marginal rates are
+    reported as fit, a negative one included (a coal class falling while gas rises)."""
+    return grid_emission_factors_offset(times, temps, bas, round(era5.indexes(cid)[1] / 4 / 15))
+
+
+def grid_emission_factors_at(lon, times, temps, bas):
+    """grid_emission_factors for a run at a point, its times in local solar time at `lon` (as grid_factors_at)."""
+    return grid_emission_factors_offset(times, temps, bas, round(lon / 15))
+
+
+def grid_emission_factors_offset(times, temps, bas, offset_h):
+    """grid_emission_factors with the run's times `offset_h` hours from UTC."""
+    from waterledger_data import grid930
+    from waterledger_models import grid as G
+
+    def fit(ba, common, hours, ia, t):
+        pair_ok = hours["pair_ok"][ia] if "pair_ok" in hours else None
+        return G.fit_emissions(ba, common, {k: hours[k][ia] for k in G.SPECIES}, hours["generation"][ia], t, pair_ok=pair_ok)
+    return _fit_bas(times, temps, bas, offset_h, grid930.emission_intensity, fit, G.emission_lookup, "air")
+
+
+def _fit_bas(times, temps, bas, offset_h, read, fit, lookup, what):
+    """The fit both grid_factors and grid_emission_factors share: each BA's hours from `read`, paired with the run's temperatures in the same UTC
+    hours, fit, and looked up on every run hour, with a BA left out (and a warning) where it has no hours or under a year in common."""
+    from waterledger_models import grid as G
     utc = np.array(times, dtype="datetime64[m]").astype("datetime64[h]") - np.timedelta64(offset_h, "h")
     t = np.asarray(temps, dtype=float)
     month, hod, _ = G.calendar(utc)
     out = {}
     for ba in bas:
         try:
-            hours = grid930.intensity(ba)
+            hours = read(ba)
         except (FileNotFoundError, KeyError) as e:
-            warnings.warn(f"no hourly grid water for {ba}: {e}", stacklevel=2)
+            warnings.warn(f"no hourly grid {what} for {ba}: {e}", stacklevel=3)
             continue
         common, ia, ib = np.intersect1d(hours["hour"].astype("datetime64[h]"), utc, return_indices=True)
         if len(common) < 8760:
-            warnings.warn(f"no hourly grid water for {ba}: {len(common)} hours in common with the run's weather, under a year", stacklevel=2)
+            warnings.warn(f"no hourly grid {what} for {ba}: {len(common)} hours in common with the run's weather, under a year", stacklevel=3)
             continue
-        pair_ok = hours["pair_ok"][ia] if "pair_ok" in hours else None      # screened hours (model 1.17)
-        table = G.fit(ba, common, hours["consumed"][ia], hours["withdrawn"][ia], hours["generation"][ia], t[ib], pair_ok=pair_ok,
-                      bounds=hours.get("bounds"))
-        f = {k: np.asarray(v, dtype=float) for k, v in G.lookup(table, month, hod, t).items()}
+        table = fit(ba, common, hours, ia, t[ib])
+        f = {k: np.asarray(v, dtype=float) for k, v in lookup(table, month, hod, t).items()}
         out[ba] = {k: np.where(np.isfinite(v), v, np.nanmean(v)) for k, v in f.items()}
     return out
 
@@ -300,7 +337,8 @@ def _record(cid, cells, times, temps, note, res, draws):
     return {"cell": cid, "lat": c["lat"], "lon": c["lon"], "land": c["land"], "elev_m": era5.elevation(cid), "model_version": RUN_MODEL,
             "draws": draws, "seed": SEED, "mw": MW, "period": f"{era5.FIRST}-{era5.LAST}", "hours": len(times), "time": "local solar",
             "design_dry_bulb_c": design_dry_bulb(temps), "correction": note, "grid": {"bas": cells[cid].get("bas", []), "design": "0008",
-            "years": "EIA-930 2019 on, with the cell's weather", "note": "each BA's own generation; imports not counted"},
+            "years": "EIA-930 2019 on, with the cell's weather", "note": "each BA's own generation; imports not counted",
+            "air": "0029 round 6: eGRID2023 rates by fuel class on EIA-930's mix"},
             "weather": {"source": meta["request"]["source"], "fetched": meta["fetched"], "sha256": meta["sha256"], "attribution": era5.ATTRIBUTION,
                         "citation": era5.CITATION},
             **by_plant(res)}
@@ -369,7 +407,18 @@ def _stop(pool):
 
 def _grid_kw(cid, cells, times, temps):
     bas = cells[cid].get("bas")
-    return {"grid": grid_factors(cid, times, temps, bas)} if bas else {}
+    return {"grid": grid_factors(cid, times, temps, bas), "air": grid_emission_factors(cid, times, temps, bas)} if bas else {}
+
+
+def _short_of_air(ids):
+    """The done cells whose run has no grid air (run before 3.36.0): the cells `waterledger era5 run --add-grid-air` runs again. Their water and
+    electricity come out the same, the draws and weather being the same; the run adds grid_<BA>_air_* beside them."""
+    out = []
+    for c in ids:
+        path = result_path(c)
+        if os.path.exists(path) and not (json.load(open(path, encoding="utf-8")).get("grid") or {}).get("air"):
+            out.append(c)
+    return out
 
 
 def _short_of_bas(ids, cells):
@@ -389,9 +438,10 @@ def _short_of_bas(ids, cells):
     return out
 
 
-def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run=None, fetch=None):
+def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run=None, fetch=None, add_air=False):
     """Run part k of n of a state's cells, every cooling plant (cooling.run_plants); return {cell: result path}. `run` and `fetch` stand in for cooling.run_plants and
-    era5.fetch in tests; `cells` for state_cells(state).
+    era5.fetch in tests; `cells` for state_cells(state). add_air: also run again the done cells that have no grid air (_short_of_air), so the
+    state's snapshot can carry it; off by default, since it reruns every cell run before 3.36.0.
 
     Ctrl-C stops it cleanly: the cells not started are cancelled and the workers ended (a cell in progress runs again next time),
     uploads under way finish, and uploads not yet started are dropped with a warning; the next start uploads them, since it sends
@@ -416,7 +466,10 @@ def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run
     if short:
         _say(f"{len(short)} done cells lack a balancing authority this state's places need (a neighbor's run); running them again with both: "
              + ", ".join(short[:5]) + ("..." if len(short) > 5 else ""))
-    todo = [c for c in ids if c in short or not os.path.exists(result_path(c))]
+    no_air = [c for c in _short_of_air(ids) if c not in short] if add_air else []
+    if no_air:
+        _say(f"{len(no_air)} done cells have no grid air (run before 3.36.0); running them again to add it")
+    todo = [c for c in ids if c in short or c in no_air or not os.path.exists(result_path(c))]
     missing = [c for c in todo if not era5.raw_path(c)]
     if missing:
         _say(f"fetching {len(missing)} cells from the open copy")

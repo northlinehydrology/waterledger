@@ -1,6 +1,6 @@
 # 0030: What the optimizer's plans need from the packages: river and inland-lake water, reclaimed water, reuse, grid air, dated phases
 
-Status: **proposed Dec 20, 2026; decided the same day (Andrew agreed decisions 1-7 as proposed). Part D built Dec 20 (branch `supply-phases`, as built under Part D).** Every number cites a source or is marked [A]. Regulatory
+Status: **proposed Dec 20, 2026; decided the same day (Andrew agreed decisions 1-7 as proposed). Part D built Dec 20 (3.36.0, as built under Part D). Part E built Dec 20 (3.36.0; now 0029's round 6). A-C not built.** Every number cites a source or is marked [A]. Regulatory
 citations marked [to verify] are read against the rule text before anything is built, as the state rules were (Nov 20).
 
 ## Why
@@ -68,37 +68,8 @@ and settings on pieces every user already shares.
 
 ## Part E (first): grid air in `Site.estimate` and `est.supply`, as 0029's round 6
 
-**What it computes.** For every user, beside `grid_water`, a `grid_air` block: tons a year and kg on the peak day for CO2, NOx (as
-NO2), SO2, CH4 and N2O at the BA's plants. Average and marginal, as grid water has them. `est.supply` gives the same for each
-scenario's residual grid hours, so a share plan's grid air falls with its grid share hour by hour instead of being scaled from the
-year's figure.
-
-| Piece | How | Source |
-|---|---|---|
-| Hourly rates | `national.era5.grid_factors` gains an emissions sibling, `grid_emission_factors(cid, times, temps, bas)`: `fit_emissions` on each BA's `emission_intensity` hours, paired with the cell's temperature in the same UTC hours, the same screening and fallbacks as `grid_factors` | EIA-930 (hourly mix); eGRID2023 (rates by BA and fuel class, with EIA-930's "other" taking eGRID's residual) |
-| A user's grid air | each hour, the user's grid MWh × the hour's rate, average and marginal | as above |
-| Stored runs | the cell runs store the hourly grid air per 100 MW, as they store grid water | |
-
-**How it fits.** Nothing new: `GridEmissionsBmi` already pairs with `GridWaterBmi` in Basin Ledger. This puts the same pair behind
-`Site.estimate`. Every user type with electricity takes it (0010 item 4, grid water for the user's own hourly electricity, gains
-its air). The gas plant's stated exception stands: its own electricity isn't drawn from the grid.
-
-**Balance and tests.**
-- Each hour, grid air = grid MWh × rate, for each species; a year's total is the sum of its hours (a test).
-- A plan with no grid hours has zero grid air; on-site air + grid air at a 50% share sits between the two ends (a test on the
-  optimizer's three share steps).
-- Each BA's average rates, weighted by its 2023 generation, return eGRID's BA total within 5% for the median BA, as round 2 found
-  (`docs/methods/power_air/README.md`). That check becomes a test across every BA with a table.
-- The emission fit uses the same EIA-930 hours as the water fit, so it inherits `wl-supply-fixes`' PJM fix. A test that every BA
-  with a grid water table also has an emission table.
-
-**Version.** New outputs only, no water number moves: a package release, no model version step (0029's rule).
-
-**Cost.** Small: one function beside `grid_factors`, the fields on `Estimate` and `SupplyScenarioEstimate`, tests, and a rerun of
-the stored cells to add the hourly air. About one working session, after `wl-supply-fixes` lands. Northline's optimizer then
-replaces its "Air is on-site only" caveat with a grid NOx and CO2 column.
-
-**Which rate the optimizer ranks on** is decision 2.
+Built Dec 20, 2026 (3.36.0) and moved, as built, into 0029 under "Tier 1 as built: round 6, grid air in the estimate". The
+optimizer ranks on the marginal rate with the average beside it (decision 2).
 
 ---
 

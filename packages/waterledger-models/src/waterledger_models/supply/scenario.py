@@ -5,8 +5,8 @@ A scenario is resources (new PV, new wind, a new gas plant) and a residual rule 
 peak day's, hour by hour (decision 4):
   1. PV and wind serve the load first; what they make above it is surplus, exported, with no water credit (its MWh are reported).
   2. A gas plant serves a firm MW if it has one, otherwise the rest of the load, up to its units available (outages drawn per draw).
-  3. What remains goes by the residual rule: "grid" (the default, decision 5) to the grid, whose water is the runner's grid.RunWater; "gas" or
-     "none" (islanded) to nothing: unserved, reported, never filled.
+  3. What remains goes by the residual rule: "grid" (the default, decision 5) to the grid, whose water and air are the runner's grid.RunWater
+     and grid.RunAir; "gas" or "none" (islanded) to nothing: unserved, reported, never filled.
 The balance closes every hour: load = renewables served + gas + grid + unserved, and generation = served + surplus (tests/test_scenarios.py).
 A scenario's load_multiplier scales the campus's hourly load, for sizing and dispatch alike (design 0030, part D: a phase of a build-out;
 1.0, the default, is today's numbers to the bit). A gas plant on standby (Gas.standby_hours) serves the load only in its standby hours, spread
@@ -16,7 +16,8 @@ Sizing is done once, from the user's central draw (decision 6): size(model, ...)
 MWh, and a gas plant's units, N + k at the place's 0.4% design dry-bulb for the 1-in-10-year highest hour at full capacity.
 
 Results, every name prefixed supply_<scenario>_ (0014, "What each scenario reports"): the gas plant's water roles with the runner's daily
-statistics (gas_withdrawn_avg, ..._peak_1in10, ...); the residual's grid_<BA>_<kind>_avg and _peak_1in10; and per draw share_pv, share_wind,
+statistics (gas_withdrawn_avg, ..._peak_1in10, ...); the residual's grid_<BA>_<kind>_avg and _peak_1in10, and its grid_<BA>_air_<kind>_annual_t
+and _peak_1in10_kg where the runner has air (design 0029, round 6); and per draw share_pv, share_wind,
 share_gas, share_grid, annual_matching, unserved_mwh_annual, unserved_hours_annual, unserved_mw_max, unserved_run_max_hours, surplus_mwh_annual, pv_mwh_annual,
 wind_mwh_annual, pv_cf, wind_cf, gas_fuel_mw_avg (HHV), gas_served_mw_avg, gas_heat_rejected_mw_avg (the fuel's energy that is not net
 electricity: condenser, stack and other losses, and the plant's own use; fuel = served + heat rejected in every draw), gas_capacity_factor, gas_withdrawn_gal_per_mwh, gas_consumed_gal_per_mwh, pv_washing_mgd,

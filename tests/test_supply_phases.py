@@ -22,6 +22,7 @@ _h = np.arange(len(TIMES))
 _sun = np.clip(np.sin(2 * np.pi * (_h % 24 - 6) / 24), 0, None)
 WX = (np.array(TIMES, dtype="datetime64[h]") + np.timedelta64(5, "h"), 900 * _sun, 650 * _sun, 4 + 3 * np.sin(_h / 15.0), 2 + np.cos(_h / 9.0))
 N = 6
+RATES = {s: v for k, v in {"co2": 900.0, "nox": 0.5, "so2": 0.3, "ch4": 0.06, "n2o": 0.01}.items() for s in (k, "marginal_" + k)}   # lb/MWh, stand-ins as in tests/test_place_supply.py
 
 
 @pytest.fixture
@@ -29,6 +30,7 @@ def stand_ins(monkeypatch):
     monkeypatch.setattr(supply, "place_weather", lambda place: ("42.75_-85.50", TIMES, list(T), list(RH), WX, {"applied": False}))
     monkeypatch.setattr(E, "grid_factors", lambda cid, times, temps, bas: {b: {k: np.full(len(times), v) for k, v in
                         {"consumed": 300.0, "withdrawn": 12000.0, "marginal_consumed": 280.0, "marginal_withdrawn": 11000.0}.items()} for b in bas})
+    monkeypatch.setattr(E, "grid_emission_factors", lambda cid, times, temps, bas: {b: {k: np.full(len(times), v) for k, v in RATES.items()} for b in bas})
 
 
 def _est(cooling_design="hybrid", it_mw=100):

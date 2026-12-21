@@ -352,9 +352,10 @@ def test_a_cell_run_for_a_neighbor_runs_again_with_both_states_bas(cache, monkey
     runs it again with both BAs; a cell that has them all is left alone."""
     monkeypatch.setattr(E, "anchors", lambda cells, store=None: [])
     monkeypatch.setattr(E, "grid_factors", lambda cid, times, temps, bas: {b: {"consumed": np.zeros(len(times))} for b in bas})
+    monkeypatch.setattr(E, "grid_emission_factors", lambda cid, times, temps, bas: {b: {"co2": np.zeros(len(times))} for b in bas})
     calls, fetch = [], lambda ids: [_synthetic(c) for c in ids]
 
-    def run(times, temps, rhs, n, seed, mw, grid=None):
+    def run(times, temps, rhs, n, seed, mw, grid=None, air=None):
         calls.append(sorted(grid or {}))
         return {"towers": {"withdrawn_avg": {"p50": float(np.mean(temps))}}}
 
@@ -366,3 +367,29 @@ def test_a_cell_run_for_a_neighbor_runs_again_with_both_states_bas(cache, monkey
     assert json.load(open(out["41.50_-82.00"], encoding="utf-8"))["grid"]["bas"] == ["NYIS", "PJM"]
     E.run_part("PA", 1, 1, workers=1, draws=5, cells=pa, run=run, fetch=fetch)
     assert len(calls) == 3
+
+
+def test_add_grid_air_reruns_only_the_cells_run_without_it(cache, monkeypatch):
+    """Cells run before 3.36.0 have no grid air (design 0029, round 6). `era5 run --add-grid-air` runs them again; without it a done cell is left
+    alone, and a cell already carrying air is never run again."""
+    monkeypatch.setattr(E, "anchors", lambda cells, store=None: [])
+    monkeypatch.setattr(E, "grid_factors", lambda cid, times, temps, bas: {b: {"consumed": np.zeros(len(times))} for b in bas})
+    monkeypatch.setattr(E, "grid_emission_factors", lambda cid, times, temps, bas: {b: {"co2": np.zeros(len(times))} for b in bas})
+    calls, fetch = [], lambda ids: [_synthetic(c) for c in ids]
+
+    def run(times, temps, rhs, n, seed, mw, grid=None, air=None):
+        calls.append(sorted(air or {}))
+        return {"towers": {"withdrawn_avg": {"p50": float(np.mean(temps))}}}
+
+    cells = {c: {**v, "bas": ["PJM"]} for c, v in CELLS.items()}
+    out = E.run_part("OH", 1, 1, workers=1, draws=5, cells=cells, run=run, fetch=fetch)
+    old = next(iter(out.values()))
+    rec = json.load(open(old, encoding="utf-8"))
+    assert rec["grid"]["air"]
+    del rec["grid"]["air"]                                   # as a cell run before 3.36.0
+    json.dump(rec, open(old, "w", encoding="utf-8"))
+    E.run_part("OH", 1, 1, workers=1, draws=5, cells=cells, run=run, fetch=fetch)
+    assert len(calls) == 2
+    E.run_part("OH", 1, 1, workers=1, draws=5, cells=cells, run=run, fetch=fetch, add_air=True)
+    assert calls == [["PJM"], ["PJM"], ["PJM"]]
+    assert json.load(open(old, encoding="utf-8"))["grid"]["air"]

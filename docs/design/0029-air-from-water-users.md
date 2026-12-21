@@ -307,6 +307,83 @@ cooled [A]), every species as the gas plant reports them, and the fire pump's pa
   above 2,237 kW) and Tier 2 rows of 560 kW or less, which take a permit's factors; stack temperature and flow by load (aermod slot
   request). The 100 hours a year of 40 CFR 60.4211(f) is context, never a cap.
 
+### Tier 1 as built: round 6, grid air in the estimate (Dec 20)
+
+Design 0030's Part E, decided by Andrew on Dec 20 and moved here as built. Round 2 built the grid's air as a component
+(`GridEmissionsBmi`), but `Site.estimate` and `est.supply` never called it. So every grid plan in Northline's optimizer
+showed zero air beside on-site gas. This round wires the same fit into the estimate, beside the grid water, for every
+user type with electricity. It is decision 2's plain Water Ledger path.
+
+- **Hourly rates:** `waterledger.national.era5.grid_emission_factors(cid, times, temps, bas)` (with `_at` and `_offset`, as
+  `grid_factors` has them). It gives lb/MWh for each run hour, for CO2, NOx (as NO2), SO2, CH4 and N2O, average and
+  marginal.
+  - Each BA's `EmissionTable` is fit (`waterledger_models.grid.fit_emissions`) on `waterledger_data.grid930.emission_intensity`:
+    EIA-930's hourly mix times eGRID2023's rates by fuel class.
+  - The hours are paired with the cell's corrected temperature in the same UTC hours.
+  - `grid_factors` and `grid_emission_factors` share one fit loop (`_fit_bas`). So the air has the water's screened hours
+    and hour pairs, and its fallbacks. A BA with no EIA-930 file or eGRID rates is left out with a warning, as is one with
+    under a year of hours in common with the weather. A month-hour-bin the fit left empty takes the BA's mean.
+  - It inherits the PJM fix from PR #73, since it reads the same EIA-930 cache.
+- **A user's grid air:** each hour, the user's grid MWh × the hour's rate.
+  - `waterledger_models.grid.RunAir` does this in the shared Monte Carlo runner (`runs.run_location(air=...)`), beside
+    `RunWater`.
+  - It reports metric tons a year (the average day × 365.25) and kg on the 1-in-10-year highest day at the peak day's load.
+  - A supply scenario's residual grid MWh go through the same `RunAir`, under the scenario's prefix. So a share plan's
+    air falls with its grid share hour by hour.
+- **Outputs:** `Estimate.grid_air` and `SupplyScenarioEstimate.grid_air`, a `GridAir`.
+  - It has `annual_t`, `peak_day_kg`, `marginal_annual_t` and `marginal_peak_day_kg`. Each is an `AirMass` with a range
+    for each of `co2`, `nox`, `so2`, `ch4` and `n2o`.
+  - A supply scenario whose residual isn't the grid (`gas`, `none`) has zero grid air, exactly (`GridAir.zero`).
+  - A marginal rate is the fit's statistical slope (Siler-Evans et al. 2012) and can be negative. It is reported as fit.
+- **Same treatment:** data centers get it in stored cell runs and in `est.supply`. Battery cell plants get it in their
+  local run (`grid_emission_factors_at`). The gas plant's own electricity is the stated exception: it is not drawn from
+  the grid. Lake-source cooling has no grid air, as it has no grid water.
+- **Stored runs:** new cell runs store `grid_<BA>_air_<kind>_annual_t` and `_peak_1in10_kg` per 100 MW beside the grid
+  water, and the record's `grid.air` says so.
+  - Runs from before 3.36.0 have none, so `est.grid_air` is None at their places until the cells are run again.
+  - `waterledger era5 run ST --add-grid-air` reruns them. The draws and weather are the same, so the water and
+    electricity come out the same. The new snapshots then carry the air.
+  - Model 1.18's 3,059 cells in 12 states took 28.8 hours on Andrew's Mac (Dec 4-5, `model1.18-run.log`, at the lowest
+    priority). A rerun takes about as long, plus about 2 s a BA a cell for the air fit (PJM at Culpeper's cell, Dec 20).
+  - `est.supply` and battery cell plants fit at the place on every call, so they need no rerun.
+- **Version:** new outputs, no number moves. A package release (3.36.0), no model version step.
+
+**Tests** (`tests/test_grid_air.py`; `tests/test_place_supply.py`; `tests/test_era5.py`):
+- Hourly closure: `RunAir` on varying rates and electricity equals the sum over hours of MWh × lb/MWh × 0.45359237. The
+  BMI stepped through the same hours gives the same kg. In the cell runs, tons a year are the average MW × 8,766 h × the
+  rate, every draw.
+- Grid air leaves every other result of a run unchanged.
+- In `est.supply`, the grid air and grid water close on the same grid MWh at p10, p50 and p90.
+- Zero grid air at zero grid share, both where gas covers every hour with the grid as residual and where the residual
+  isn't the grid. A firm gas plant at about half the load sits between the ends, in proportion to its grid share.
+- Every one of the 62 BAs in the EIA-930 cache with hourly grid water has hourly grid air on the same hours and pairs.
+  AEC, EEI, GLHB, NSB and SIKE have neither.
+- Each of the 53 BAs in `docs/methods/power_air/compare_egrid_2023.csv` was fit on its 2023 hours and applied to its own
+  2023 generation. That gives the file's hourly figure. The median BA is within 5% of eGRID2023's BA rate: 4.46% for CO2
+  and 5.00% for NOx (0.04998).
+- `--add-grid-air` reruns only the cells without air.
+
+**At Culpeper** (Town of Culpeper, VA, PJM; 300 MW IT [A], towers, 100 draws, `est.supply`, Dec 20). The p50, with p10-p90
+for the average mix:
+
+| Plan | Grid share | CO2, t/yr | NOx, t/yr | NOx, marginal t/yr | SO2, t/yr | NOx, kg on the peak day |
+|---|---|---|---|---|---|---|
+| All grid | 1.00 | 688,600 (557,800-820,200) | 277 (224-330) | 345 | 364 | 1,121 |
+| 150 MW combined cycle, firm [A] | 0.33 | 225,100 | 91 (38-144) | 113 | 119 | 548 |
+| All on-site gas, islanded | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- The all-grid plan's CO2 is 688,600 t on PJM's fitted average of about 780 lb/MWh at the cell [A: the fit spans
+  2019-2025, above eGRID2023's 716 for PJM].
+- The grid's NOx for the all-grid plan, 277 t a year (345 marginal), is several times the 58 t a year the optimizer
+  shows for all gas on site (0030, "Why"). The grid plans' air is now in the comparison.
+- The stored estimate at this place has `grid_air` None: Virginia's cells were run before 3.36.0.
+
+
+**Not built here:**
+- On-site gas air in `est.supply`. The scenarios return the gas plant's fuel (`gas_fuel_mw`), which the optimizer turns
+  into on-site air with round 1's factors. So the test of on-site plus grid air between the two ends is left to that.
+- The rerun of the stored cells, and the snapshots after it.
+
 ## Decisions for Andrew
 
 1. **Tier 1: settled Dec 9 (Andrew: "settle now and keep going"), with one change.** Species, factors by technology and
