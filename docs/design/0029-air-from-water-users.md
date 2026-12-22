@@ -130,9 +130,9 @@ The applicant's permit modeling becomes the check on our setup, not a replacemen
 | From | To | Variable |
 |---|---|---|
 | tier 1 emissions (`water_user__nox_emission_mass_flux` etc., kg s-1) | AERMOD sources | `source_pollutant__emission_rate` (g s-1), each hour |
-| the engine or turbine's load | stacks | `source_flue_gas__exit_temperature`, `source_flue_gas__exit_speed`: plume rise follows load |
-| AERMOD receptors at the fence line and in town | operating rules (tier 1b) | `air_pollutant__mass_concentration:<group>`, the hour's value |
-| AERMOD receptors on a grid over the basin | the `air:` link (tier 2) | `land_surface_pollutant__dry_deposition_mass_per_area`, `..._wet_...`, by HRU, summed to the day |
+| the engine or turbine's load | stacks | `source_exit_flue-gas__temperature`, `source_exit_flue-gas_flow__speed`: plume rise follows load |
+| AERMOD receptors at the fence line and in town | operating rules (tier 1b) | `atmosphere_air_pollutant__mass_concentration:<group>`, the hour's value |
+| AERMOD receptors on a grid over the basin | the `air:` link (tier 2) | `land_surface_pollutant__one-hour_time_integral_of_dry_deposition_mass_flux:<group>`, `..._wet_...`, by HRU, summed to the day |
 
 AERMOD steps by the hour and SWAT+ by the day, so the `air:` link sums 24 hours of deposition before it hands a day to
 SWAT+. The control signal runs one hour behind: a rule that reads hour h's NO2 sets hour h+1's dispatch, as an operator
