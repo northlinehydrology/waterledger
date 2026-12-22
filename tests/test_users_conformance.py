@@ -121,7 +121,7 @@ def drive(m, step, n):
     t = n * hours
     setv(TEMP, 12 + 14 * np.sin(2 * np.pi * (t / 24 - 100) / 365.25) + 6 * np.sin(2 * np.pi * (t % 24 - 9) / 24))
     setv(RH, 60 + 20 * np.sin(n / 5.0))
-    setv(RAIN, 3e-5 if n % 7 == 0 else 0.0)
+    setv(RAIN, 3e-8 if n % 7 == 0 else 0.0)                       # m s-1, about 2.6 mm a day
     setv(LAKE_T, 4 + 18 * max(np.sin(2 * np.pi * (t / 24 - 110) / 365.25), 0))
     setv(DEMAND, 250.0)
     w = m.get_value_ptr(frame.WITHDRAWAL)[0] if frame.WITHDRAWAL in m.get_output_var_names() else 0.0

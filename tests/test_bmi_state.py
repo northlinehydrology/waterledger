@@ -45,14 +45,14 @@ def _inputs(cls, step):
         return {TEMP: hot, RH: 45 + 3 * (step % 9), B.LIMIT: 0.05 if step % 4 == 0 else np.inf, B.INTAKE.format("chloride"): 0.03}
     if cls is P.CoolingPondBmi:         # a limit some days, so the pond draws down and refills: its volume, heat and mass carry
         return {TEMP: hot, RH: 45 + 3 * (step % 9), P.WIND: 2 + step % 4, P.SW: 200 + 20 * (step % 5), P.LW: 350.0,
-                P.RAIN: 0.01 if step % 6 == 0 else 0.0, B.LIMIT: 0.05 if 5 <= step < 20 else np.inf, B.INTAKE.format("chloride"): 0.03}
+                P.RAIN: 1e-5 if step % 6 == 0 else 0.0, B.LIMIT: 0.05 if 5 <= step < 20 else np.inf, B.INTAKE.format("chloride"): 0.03}
     if cls is P.TailingsPondBmi:        # a limit some days and the mill slowed on others: the pool, tailings, heat and mass carry
         return {TEMP: hot, RH: 45 + 3 * (step % 9), P.WIND: 2 + step % 4, P.SW: 200 + 20 * (step % 5), P.LW: 350.0,
-                P.RAIN: 0.01 if step % 6 == 0 else 0.0, B.LIMIT: 0.02 if 5 <= step < 20 else np.inf,
+                P.RAIN: 1e-5 if step % 6 == 0 else 0.0, B.LIMIT: 0.02 if 5 <= step < 20 else np.inf,
                 P.SOLIDS: 20.0 if step % 7 == 3 else np.nan, B.INTAKE.format("dissolved_solids"): 0.4}
     if cls is P.WastewaterLagoonBmi:     # a discharge window, a limit some days, a set discharge on one: the cells, heat and mass carry
         return {TEMP: hot - 10, RH: 45 + 3 * (step % 9), P.WIND: 2 + step % 4, P.SW: 200 + 20 * (step % 5), P.LW: 350.0,
-                P.RAIN: 0.01 if step % 6 == 0 else 0.0, P.DISCHARGE_LIMIT: 0.004 if 8 <= step < 11 else np.inf,
+                P.RAIN: 1e-5 if step % 6 == 0 else 0.0, P.DISCHARGE_LIMIT: 0.004 if 8 <= step < 11 else np.inf,
                 P.DISCHARGE_SCHEDULE: 0.01 if step == 20 else np.nan, P.INFLOW: (300 + 40 * (step % 3)) / 86400,
                 P.INFLOW_CONC.format("chloride"): 0.1, P.INFLOW_CONC.format("nitrate"): 0.004}
     if cls is T.ThermalPlantBmi:        # a withdrawal limit some days, so the pond draws down: its volume carries

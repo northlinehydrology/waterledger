@@ -41,11 +41,11 @@ TMAX = "atmosphere_bottom_air__diurnal_max_of_temperature"              # degC  
 TMIN = "atmosphere_bottom_air__diurnal_min_of_temperature"              # degC
 TEMP = "atmosphere_bottom_air__temperature"                             # degC   the day's mean, where max and min aren't given
 RH = "atmosphere_bottom_air_water~vapor__relative_saturation"           # percent
-PRECIP = "atmosphere_water__precipitation_leq-volume_flux"              # mm s-1 (B0: the day's mean rate)
+PRECIP = "atmosphere_water__precipitation_leq-volume_flux"              # m s-1 (B0: the day's mean rate)
 SHORTWAVE = "land_surface_radiation~incoming~shortwave__energy_flux"    # W m-2
 WIND = "atmosphere_bottom_air_flow__reference_height_speed"             # m s-1 at the station's height (gridMET: 10 m)
 ETO = "atmosphere_bottom_air__reference_evapotranspiration_volume_flux"  # m s-1 (S2, Basin Ledger 4aa2bd8)
-WEATHER_INPUTS = {TMAX: "degC", TMIN: "degC", TEMP: "degC", RH: "percent", PRECIP: "mm s-1", SHORTWAVE: "W m-2",
+WEATHER_INPUTS = {TMAX: "degC", TMIN: "degC", TEMP: "degC", RH: "percent", PRECIP: "m s-1", SHORTWAVE: "W m-2",
                   WIND: "m s-1", ETO: "m s-1"}
 
 DAY = 86400.0

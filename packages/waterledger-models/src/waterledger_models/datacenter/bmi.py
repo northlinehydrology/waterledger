@@ -196,6 +196,12 @@ RENAMED = {
     "atmosphere_water__liquid_equivalent_precipitation_rate": "atmosphere_water__precipitation_leq-volume_flux",
     "land_surface_air__pressure": "atmosphere_bottom_air__pressure",
 }
+# An old name whose units differ from its new name's: (the old units, old value per new value). Precipitation was mm s-1;
+# the shared name is m s-1, as in every other wrapper. An old name still reads and sets values in its old units; it has
+# no pointer (get_value_ptr), as its array is in the new units.
+RENAMED_UNITS = {
+    "atmosphere_water__liquid_equivalent_precipitation_rate": ("mm s-1", 1000.0),
+}
 # The methods that take a variable's name; each reads a renamed name as its replacement.
 _NAMED = ("get_var_grid", "get_var_type", "get_var_units", "get_var_itemsize", "get_var_nbytes", "get_var_location",
           "get_var_provenance", "get_value", "get_value_ptr", "get_value_at_indices", "set_value", "set_value_at_indices")
@@ -204,7 +210,25 @@ _NAMED = ("get_var_grid", "get_var_type", "get_var_units", "get_var_itemsize", "
 def _reads_renamed(method):
     @functools.wraps(method)
     def wrapped(self, name, *args, **kwargs):
-        return method(self, self._current_name(name), *args, **kwargs)
+        current = self._current_name(name)
+        if current == name or name not in RENAMED_UNITS:
+            return method(self, current, *args, **kwargs)
+        units, k = RENAMED_UNITS[name]            # an old name in its old units
+        what = method.__name__
+        if what == "get_var_units":
+            return units
+        if what == "get_value_ptr":
+            raise ValueError(f"{name} has no pointer: its values are in {units}, the array in {self._units(current)}; "
+                             f"use {current}")
+        if what in ("get_value", "get_value_at_indices"):
+            dest = method(self, current, *args, **kwargs)
+            dest *= k
+            return dest
+        if what == "set_value":
+            return method(self, current, np.asarray(args[0], dtype=float) / k)
+        if what == "set_value_at_indices":
+            return method(self, current, args[0], np.asarray(args[1], dtype=float) / k)
+        return method(self, current, *args, **kwargs)
     wrapped._reads_renamed = True
     return wrapped
 
@@ -322,6 +346,8 @@ class ScalarPointBmi(Bmi):
         if s["settings"] != state.fingerprint(self._settings()):
             raise ValueError("this state was made by a component initialized differently (configuration or forcing): initialize this one "
                              "the same way first")
+        for k in [k for k in s["values"] if k in RENAMED_UNITS and self._state_name(k) != k]:     # old units to the new
+            s["values"][k] = [(float.fromhex(x) / RENAMED_UNITS[k][1]).hex() for x in s["values"][k]]
         s["values"] = {self._state_name(k): v for k, v in s["values"].items()}       # a state made before 3.37.0's renames
         s["set"] = [self._state_name(k) for k in s["set"]]
         if set(s["values"]) != set(self._values) or set(s["carried"]) != set(self._STATE):

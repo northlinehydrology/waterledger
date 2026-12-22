@@ -207,7 +207,7 @@ class HomeWellsBmi(UserBmi):
         v = self._values
         w = outdoor.Day()
         for attr, name, k in (("tmax", outdoor.TMAX, 1.0), ("tmin", outdoor.TMIN, 1.0), ("tmean", outdoor.TEMP, 1.0),
-                              ("rh", outdoor.RH, 1.0), ("pcp", outdoor.PRECIP, DAY),
+                              ("rh", outdoor.RH, 1.0), ("pcp", outdoor.PRECIP, 1000.0 * DAY),
                               ("srad", outdoor.SHORTWAVE, outdoor.W_M2_TO_MJ_DAY), ("wind", outdoor.WIND, 1.0),
                               ("eto", outdoor.ETO, 1000.0 * DAY)):
             setattr(w, attr, float(v[name][0]) * k)

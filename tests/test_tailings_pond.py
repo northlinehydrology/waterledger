@@ -53,7 +53,7 @@ def _weather(i):
     day = i / 24.0
     return {TEMP: 14 + 9 * math.sin(2 * math.pi * (day - 0.375)) + 6 * math.sin(day / 20), RH: 55 + 20 * math.sin(2 * math.pi * day),
             WIND: 1 + 4 * abs(math.sin(i / 7)), SW: max(0.0, 850 * math.sin(2 * math.pi * (day - 0.25))), LW: 320 + 30 * math.sin(day / 9),
-            RAIN: 0.006 if i % 131 < 6 else 0.0, B.INTAKE.format(SO4): 0.3 + 0.1 * math.sin(i / 50)}
+            RAIN: 6e-6 if i % 131 < 6 else 0.0, B.INTAKE.format(SO4): 0.3 + 0.1 * math.sin(i / 50)}
 
 
 def test_water_heat_and_mass_close_every_step():
@@ -129,7 +129,7 @@ def test_under_a_limit_the_mill_processes_only_what_its_water_allows():
 
 def test_water_above_the_operating_capacity_is_released():
     m = _mine(initial_pool_m3=4.9e6, initial_tailings_m3=4.5e7, catchment_m2=2e7, parameters={"pool_depth_m": 1.5})
-    o = _step(m, **SUMMER, **{RAIN: 0.02})
+    o = _step(m, **SUMMER, **{RAIN: 2e-5})
     assert o[RELEASE] > 0
     assert o[VOL] + o[DEPOSIT] == pytest.approx(5e7, rel=1e-12)
     assert o[FREEBOARD] == 0.0
@@ -137,11 +137,11 @@ def test_water_above_the_operating_capacity_is_released():
 
 def test_zero_discharge_holds_to_the_crest():
     m = _mine(initial_pool_m3=4.9e6, initial_tailings_m3=4.5e7, catchment_m2=2e7, discharge="zero", parameters={"pool_depth_m": 1.5})
-    o = _step(m, **SUMMER, **{RAIN: 0.02})
+    o = _step(m, **SUMMER, **{RAIN: 2e-5})
     assert o[RELEASE] == 0.0
     assert o[FREEBOARD] == pytest.approx(o[VOL] + o[DEPOSIT] - 5e7, rel=1e-12) and o[FREEBOARD] > 0
     for _ in range(40):                                          # storm after storm: above the crest it goes
-        o = _step(m, **SUMMER, **{RAIN: 0.05})
+        o = _step(m, **SUMMER, **{RAIN: 5e-5})
     assert o[RELEASE] > 0
     assert o[VOL] + o[DEPOSIT] == pytest.approx(5.5e7, rel=1e-12)
 
