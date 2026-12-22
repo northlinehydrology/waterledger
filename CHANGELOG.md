@@ -2,7 +2,7 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## 3.37.0 (unreleased; model 1.18)
+## 3.37.0 (Dec 22, 2026; model 1.18)
 
 waterledger-models' BMI weather inputs take the CSDMS Standard Names the BMI wrappers share (swatplus-bmi, hecras-bmi, hechms-bmi,
 epaswmm-bmi, aermod-bmi), one name per quantity, so a framework sets the same variable on every component. Names only: no number
