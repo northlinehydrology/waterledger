@@ -12,7 +12,7 @@ Submodules load on first use, so `import waterledger_data` stays light.
 """
 import importlib
 
-__version__ = "3.36.0"
+__version__ = "3.37.0"
 _SUB = ("climate", "config", "methods", "places", "power", "records", "waters", "wateruse")
 
 
