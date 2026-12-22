@@ -19,7 +19,7 @@ while model.get_current_time() < model.get_end_time():
     temp[0] = 27 + 6 * math.sin(2 * math.pi * (hour % 24 - 9) / 24)      # a hot week
     rh[0] = 55 - 15 * math.sin(2 * math.pi * (hour % 24 - 9) / 24)
     model.set_value("atmosphere_bottom_air__temperature", temp)
-    model.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", rh)
+    model.set_value("atmosphere_bottom_air_water~vapor__relative_saturation", rh)
     model.update()                                                       # the hour just set
     total_m3 += model.get_value("data_center_cooling_water__withdrawal_volume_flux", withdrawn)[0] * model.get_time_step()
 model.finalize()

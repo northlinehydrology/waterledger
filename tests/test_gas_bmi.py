@@ -12,7 +12,7 @@ HOURS = [(24.0, 60.0, 500.0), (33.0, 40.0, 650.0), (5.0, 80.0, 200.0)]   # dry-b
 
 def _step(m, t, rh, demand, lake_t=None):
     m.set_value("atmosphere_bottom_air__temperature", np.array([t]))
-    m.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", np.array([rh]))
+    m.set_value("atmosphere_bottom_air_water~vapor__relative_saturation", np.array([rh]))
     m.set_value("power_plant__electric_power_demand", np.array([demand]))
     if lake_t is not None:
         m.set_value("lake_water_surface__temperature", np.array([lake_t]))

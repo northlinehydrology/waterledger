@@ -350,7 +350,7 @@ class SupplySystemBmi(UserBmi):
         v = self._values
         w = outdoor.Day()
         for attr, name, k in (("tmax", outdoor.TMAX, 1.0), ("tmin", outdoor.TMIN, 1.0), ("tmean", outdoor.TEMP, 1.0),
-                              ("rh", outdoor.RH, 1.0), ("pcp", outdoor.PRECIP, DAY),
+                              ("rh", outdoor.RH, 1.0), ("pcp", outdoor.PRECIP, 1000.0 * DAY),
                               ("srad", outdoor.SHORTWAVE, outdoor.W_M2_TO_MJ_DAY), ("wind", outdoor.WIND, 1.0),
                               ("eto", outdoor.ETO, 1000.0 * DAY)):
             setattr(w, attr, float(v[name][0]) * k)
@@ -551,7 +551,7 @@ def drive_day(m, w):
     w = w or outdoor.Day()
     ins = set(m.get_input_var_names())
     for name, x in ((outdoor.TMAX, w.tmax), (outdoor.TMIN, w.tmin), (outdoor.TEMP, w.tmean), (outdoor.RH, w.rh),
-                    (outdoor.PRECIP, w.pcp / DAY), (outdoor.SHORTWAVE, w.srad / outdoor.W_M2_TO_MJ_DAY),
+                    (outdoor.PRECIP, w.pcp / (1000.0 * DAY)), (outdoor.SHORTWAVE, w.srad / outdoor.W_M2_TO_MJ_DAY),
                     (outdoor.WIND, w.wind), (outdoor.ETO, w.eto / (1000.0 * DAY))):
         if name in ins:                          # a user reads only the weather it declares (a herd: temperatures)
             m.set_value(name, np.array([x], dtype=float))

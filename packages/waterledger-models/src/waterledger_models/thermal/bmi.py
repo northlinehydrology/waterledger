@@ -23,10 +23,10 @@ Variables (all on the one scalar grid point, float64; [A: name] for every name n
     input   power_plant_intake_water__volume_flow_rate                  m3 s-1   the reach's flow at the intake; infinity (default) is not limiting
     input   power_plant_intake_water__temperature                       degC     default the design point's
     input   atmosphere_bottom_air__temperature                          degC     default the design point's
-    input   atmosphere_bottom_air_water_vapor__relative_saturation      percent  (humidity: relative) default the design point's
+    input   atmosphere_bottom_air_water~vapor__relative_saturation      percent  (humidity: relative) default the design point's
     input   atmosphere_bottom_air_water_vapor__mass_fraction            kg kg-1  (humidity: specific)
-    input   land_surface_air__pressure                                  Pa       (humidity: specific; the tower's psychrometrics) default 101325
-    input   atmosphere_bottom_air_flow__speed                           m s-1    once-through and pond: wind over the water
+    input   atmosphere_bottom_air__pressure                             Pa       (humidity: specific; the tower's psychrometrics) default 101325
+    input   atmosphere_bottom_air_flow__reference_height_speed          m s-1    once-through and pond: wind over the water
     input   water_user_water__withdrawal_volume_flux_limit              m3 s-1   infinity (default) is none
     input   water_user_water__consumption_volume_flux_limit             m3 s-1   a cap on what is consumed (evaporation); infinity is none
     input   water_user_return_water__temperature_limit                  degC     a discharge temperature permit (once-through's outfall)
@@ -71,10 +71,10 @@ DISPATCH = "power_plant__electric_power"
 RIVER = "power_plant_intake_water__volume_flow_rate"
 INTAKE_T = "power_plant_intake_water__temperature"
 TEMP = "atmosphere_bottom_air__temperature"
-RH = "atmosphere_bottom_air_water_vapor__relative_saturation"
+RH = "atmosphere_bottom_air_water~vapor__relative_saturation"
 Q = "atmosphere_bottom_air_water_vapor__mass_fraction"
-PRESSURE = "land_surface_air__pressure"
-WIND = "atmosphere_bottom_air_flow__speed"
+PRESSURE = "atmosphere_bottom_air__pressure"
+WIND = "atmosphere_bottom_air_flow__reference_height_speed"
 CONSUMPTION_LIMIT = "water_user_water__consumption_volume_flux_limit"
 PERMIT = "water_user_return_water__temperature_limit"
 INPUTS = {DISPATCH: "MW", RIVER: "m3 s-1", INTAKE_T: "degC", TEMP: "degC", RH: "percent", Q: "kg kg-1", PRESSURE: "Pa", WIND: "m s-1",

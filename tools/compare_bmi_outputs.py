@@ -21,7 +21,7 @@ from waterledger_models.grid.bmi import GridWaterBmi
 
 HOURS = 8760
 TEMP = "atmosphere_bottom_air__temperature"
-RH = "atmosphere_bottom_air_water_vapor__relative_saturation"
+RH = "atmosphere_bottom_air_water~vapor__relative_saturation"
 LIMIT = "water_user_water__withdrawal_volume_flux_limit"
 DRY = "water_user__dry_mode_flag"
 

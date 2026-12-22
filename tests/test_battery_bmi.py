@@ -16,7 +16,7 @@ _W = json.load(open(os.path.join(HERE, "data", "west_michigan_2023_2024.json"), 
 TDB = np.array(_W["temperature_2m"], dtype=float)
 RH = np.array(_W["relative_humidity_2m"], dtype=float)
 _TIMES = np.datetime64(_W["start"][:13]) + np.arange(len(TDB)).astype("timedelta64[h]")
-TEMP, HUM = "atmosphere_bottom_air__temperature", "atmosphere_bottom_air_water_vapor__relative_saturation"
+TEMP, HUM = "atmosphere_bottom_air__temperature", "atmosphere_bottom_air_water~vapor__relative_saturation"
 LAKE_T = "lake_water_surface__temperature"
 
 
@@ -75,7 +75,7 @@ def test_lake_reads_the_lake_and_wind():
     evap = []
     for lake, wind in ((5.0, 3.0), (22.0, 3.0), (22.0, 8.0)):
         m.set_value(LAKE_T, np.array([lake]))
-        m.set_value("atmosphere_bottom_air_flow__speed", np.array([wind]))
+        m.set_value("atmosphere_bottom_air_flow__reference_height_speed", np.array([wind]))
         m.update()
         evap.append(get(m, WATER["consumed"]))
     assert evap[0] != evap[1] != evap[2]

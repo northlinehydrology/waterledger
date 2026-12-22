@@ -59,7 +59,7 @@ Configuration (a YAML or TOML file, or the same keys as a dict):
     end_time: seconds            default: through the record's last period, else a year
 
 Variables (one scalar point, float64, daily step):
-    input   atmosphere_bottom_air__max_of_temperature, __min_of_temperature, __temperature   degC (B0); NaN is not
+    input   atmosphere_bottom_air__diurnal_max_of_temperature, __diurnal_min_of_temperature, __temperature   degC (B0); NaN is not
             given: the mean is (max + min) / 2 where both are given, else the mean input; with no temperature, the
             reference (no temperature term)
     input   water_user_water__withdrawal_volume_flux_limit; water_user_intake_water_<sp>__mass_concentration

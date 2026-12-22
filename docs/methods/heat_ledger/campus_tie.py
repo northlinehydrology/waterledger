@@ -88,8 +88,8 @@ def pond_case(tdb, rh, days=120):
     rows = []
     for i in range(days * 24):
         h = 4000 + i
-        for k, v in {"atmosphere_bottom_air__temperature": tdb[h], "atmosphere_bottom_air_water_vapor__relative_saturation": rh[h],
-                     "atmosphere_bottom_air_flow__speed": 3.0, "land_surface_radiation~incoming~shortwave__energy_flux": max(0.0, 600 * np.sin(np.pi * ((h % 24) - 6) / 12)),
+        for k, v in {"atmosphere_bottom_air__temperature": tdb[h], "atmosphere_bottom_air_water~vapor__relative_saturation": rh[h],
+                     "atmosphere_bottom_air_flow__reference_height_speed": 3.0, "land_surface_radiation~incoming~shortwave__energy_flux": max(0.0, 600 * np.sin(np.pi * ((h % 24) - 6) / 12)),
                      "land_surface_radiation~incoming~longwave__energy_flux": 330.0}.items():
             m.set_value(k, np.array([v]))
         m.update()

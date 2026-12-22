@@ -76,7 +76,7 @@ def test_forced_evaporation_is_booked_once():
     p = m._params
     for t, wind in ((0.5, 2.0), (4.0, 4.5), (12.0, 6.0), (24.0, 8.0)):
         m.set_value(TEMP, np.array([t]))
-        m.set_value("atmosphere_bottom_air_flow__speed", np.array([wind]))
+        m.set_value("atmosphere_bottom_air_flow__reference_height_speed", np.array([wind]))
         m.update()
         o = {k: m.get_value(k, np.empty(1))[0] for k in m.get_output_var_names()}
         w, r, e = o[WITHDRAWN], o[RETURNED], o[EVAP]

@@ -2,6 +2,32 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## 3.37.0 (unreleased; model 1.18)
+
+waterledger-models' BMI weather inputs take the CSDMS Standard Names the BMI wrappers share (swatplus-bmi, hecras-bmi, hechms-bmi,
+epaswmm-bmi, aermod-bmi), one name per quantity, so a framework sets the same variable on every component. Names only: no number
+changes, and `MODEL_VERSION` stays 1.18.
+
+- waterledger-models. **Renamed BMI inputs** (`waterledger_models.datacenter.bmi.RENAMED`), in every component that has them
+  (`CoolingWaterBmi`, `LakeCoolingBmi`, `BatteryCellBmi`, `GasPlantBmi`, `ThermalPlantBmi`, `CoolingPondBmi`, the outdoor-water users):
+  - `atmosphere_bottom_air_flow__speed` -> `atmosphere_bottom_air_flow__reference_height_speed`
+  - `atmosphere_bottom_air__max_of_temperature` -> `atmosphere_bottom_air__diurnal_max_of_temperature`
+  - `atmosphere_bottom_air__min_of_temperature` -> `atmosphere_bottom_air__diurnal_min_of_temperature`
+  - `atmosphere_bottom_air_water_vapor__relative_saturation` -> `atmosphere_bottom_air_water~vapor__relative_saturation`
+  - `atmosphere_water__liquid_equivalent_precipitation_rate` -> `atmosphere_water__precipitation_leq-volume_flux`
+  - `land_surface_air__pressure` -> `atmosphere_bottom_air__pressure`
+- waterledger-models. **Precipitation in m s-1 at the BMI.** `atmosphere_water__precipitation_leq-volume_flux` takes and reports m s-1,
+  as in every other wrapper and Basin Ledger (`CoolingPondBmi`, `TailingsPondBmi`, `WastewaterLagoonBmi`, and the homes, turf and
+  supply-system users); the components convert to their own mm s-1 inside, so no number changes. The deprecated old name keeps mm s-1
+  (`get_var_units` says so, and `get_value` and `set_value` convert); it has no `get_value_ptr`, since its array is in m s-1.
+- Design 0029 uses aermod-bmi's renamed variables (`source_exit_flue-gas__temperature`, `source_exit_flue-gas_flow__speed`,
+  `atmosphere_air_pollutant__mass_concentration:<group>`, `land_surface_pollutant__one-hour_time_integral_of_dry_deposition_mass_flux:<group>`).
+
+**Deprecated** (kept, with a warning, through 3.x): the six old input names. `set_value`, `get_value`, `get_value_ptr`, the `get_var_*`
+functions and `get_var_provenance` read an old name as its new one and raise a `DeprecationWarning`; `set_state` reads a state saved
+under the old names. `get_input_var_names` lists only the new names, so a framework that sets the inputs a component lists must use
+them.
+
 ## 3.36.0 (Dec 20, 2026; model 1.18)
 
 Power supply scenarios (`est.supply`) close their gas plant's water and energy balances at every percentile and return its fuel, and

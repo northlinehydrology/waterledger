@@ -24,13 +24,13 @@ until it is set again; setting it to NaN goes back to the configured heat.
 
 Variables (one scalar grid point, float64):
     input   atmosphere_bottom_air__temperature                          degC     air temperature; rain falls at it [A]
-    input   atmosphere_bottom_air_water_vapor__relative_saturation      percent  (humidity: relative)
+    input   atmosphere_bottom_air_water~vapor__relative_saturation      percent  (humidity: relative)
     input   atmosphere_bottom_air_water_vapor__mass_fraction            kg kg-1  (humidity: specific)
-    input   land_surface_air__pressure                                  Pa       default 101325
-    input   atmosphere_bottom_air_flow__speed                           m s-1    wind at wind_height_m (default 10 m)
+    input   atmosphere_bottom_air__pressure                             Pa       default 101325
+    input   atmosphere_bottom_air_flow__reference_height_speed          m s-1    wind at wind_height_m (default 10 m)
     input   land_surface_radiation~incoming~shortwave__energy_flux      W m-2
     input   land_surface_radiation~incoming~longwave__energy_flux       W m-2
-    input   atmosphere_water__liquid_equivalent_precipitation_rate      mm s-1   rain on the pond
+    input   atmosphere_water__precipitation_leq-volume_flux             m s-1    rain on the pond
     input   water_user__waste_heat_power                                MW       the plant's heat; NaN (the default) is the configured heat
     input   water_user_intake_water__temperature                        degC     the makeup's temperature; NaN (the default) is the air's [A]
     input   water_user_water__withdrawal_volume_flux_limit              m3 s-1   the most makeup this step; infinity (the default) is none
@@ -70,20 +70,21 @@ from waterledger_models import weather
 from waterledger_models.weather import relative_humidity
 
 TEMP = "atmosphere_bottom_air__temperature"
-RH = "atmosphere_bottom_air_water_vapor__relative_saturation"
+RH = "atmosphere_bottom_air_water~vapor__relative_saturation"
 Q = "atmosphere_bottom_air_water_vapor__mass_fraction"
-PRESSURE = "land_surface_air__pressure"
-WIND = "atmosphere_bottom_air_flow__speed"
+PRESSURE = "atmosphere_bottom_air__pressure"
+WIND = "atmosphere_bottom_air_flow__reference_height_speed"
 SW = "land_surface_radiation~incoming~shortwave__energy_flux"
 LW = "land_surface_radiation~incoming~longwave__energy_flux"
-RAIN = "atmosphere_water__liquid_equivalent_precipitation_rate"
+RAIN = "atmosphere_water__precipitation_leq-volume_flux"
+MM_PER_M = 1000.0           # RAIN is m s-1 at the BMI; the pond physics takes mm s-1
 HEAT = "water_user__waste_heat_power"
 MAKEUP_T = "water_user_intake_water__temperature"
 GROUND_MASS = "water_user_ground_return_water_{}__mass_flux"
 STORED_MASS = "water_user_stored_water_{}__mass"
 
 INPUTS = {
-    TEMP: "degC", RH: "percent", Q: "kg kg-1", PRESSURE: "Pa", WIND: "m s-1", SW: "W m-2", LW: "W m-2", RAIN: "mm s-1", HEAT: "MW",
+    TEMP: "degC", RH: "percent", Q: "kg kg-1", PRESSURE: "Pa", WIND: "m s-1", SW: "W m-2", LW: "W m-2", RAIN: "m s-1", HEAT: "MW",
     MAKEUP_T: "degC", LIMIT: "m3 s-1", DRY_MODE: "1",
     **{INTAKE.format(k): "kg m-3" for k in CONSTITUENTS},
 }
@@ -232,7 +233,7 @@ class CoolingPondBmi(ScalarPointBmi):
         makeup_c = float(v[MAKEUP_T][0])
         sw, lw, wind = _surface_weather(self, air, ea)
         w = {"air": air, "ea": ea, "pressure_hpa": pressure / 100.0, "sw": sw, "lw": lw,
-             "u2": physics.wind_at_2m(wind, p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
+             "u2": physics.wind_at_2m(wind, p["wind_height_m"]), "rain": max(float(v[RAIN][0]) * MM_PER_M, 0.0),
              "makeup_c": air if math.isnan(makeup_c) else makeup_c,
              "conc": {k: float(v[INTAKE.format(k)][0]) for k in CONSTITUENTS}}
         s = dict(self._pond)
@@ -274,7 +275,7 @@ SOLIDS = "water_user_tailings__mass_flux"
 LOCKED_MASS = "water_user_tailings_water_{}__mass_flux"
 
 TAILINGS_INPUTS = {
-    TEMP: "degC", RH: "percent", Q: "kg kg-1", PRESSURE: "Pa", WIND: "m s-1", SW: "W m-2", LW: "W m-2", RAIN: "mm s-1",
+    TEMP: "degC", RH: "percent", Q: "kg kg-1", PRESSURE: "Pa", WIND: "m s-1", SW: "W m-2", LW: "W m-2", RAIN: "m s-1",
     SOLIDS: "kg s-1", LIMIT: "m3 s-1", DRY_MODE: "1",
     **{INTAKE.format(k): "kg m-3" for k in CONSTITUENTS},
 }
@@ -445,7 +446,7 @@ class TailingsPondBmi(ScalarPointBmi):
         ea = rh / 100.0 * float(physics._es(air))
         sw, lw, wind = _surface_weather(self, air, ea)
         w = {"air": air, "ea": ea, "pressure_hpa": float(v[PRESSURE][0]) / 100.0, "sw": sw, "lw": lw,
-             "u2": physics.wind_at_2m(wind, p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
+             "u2": physics.wind_at_2m(wind, p["wind_height_m"]), "rain": max(float(v[RAIN][0]) * MM_PER_M, 0.0),
              "conc": {k: float(v[INTAKE.format(k)][0]) for k in CONSTITUENTS}, "release": self._release}
         s = dict(self._pond)
         if s["temperature"] is None:                     # the first step starts at the air's temperature unless one was given
@@ -495,7 +496,7 @@ STREAM_MASS = "water_user_stream_return_water_{}__mass_flux"
 TRANSFORMED_MASS = "water_user_transformed_water_{}__mass_flux"
 
 LAGOON_INPUTS = {
-    TEMP: "degC", RH: "percent", Q: "kg kg-1", PRESSURE: "Pa", WIND: "m s-1", SW: "W m-2", LW: "W m-2", RAIN: "mm s-1",
+    TEMP: "degC", RH: "percent", Q: "kg kg-1", PRESSURE: "Pa", WIND: "m s-1", SW: "W m-2", LW: "W m-2", RAIN: "m s-1",
     INFLOW: "m3 s-1", INFLOW_T: "degC", DISCHARGE_SCHEDULE: "m3 s-1", DISCHARGE_LIMIT: "m3 s-1",
     **{INFLOW_CONC.format(k): "kg m-3" for k in LAGOON_CONSTITUENTS},
 }
@@ -784,7 +785,7 @@ class WastewaterLagoonBmi(ScalarPointBmi):
         else:
             discharge = None
         w = {"air": air, "ea": ea, "pressure_hpa": float(v[PRESSURE][0]) / 100.0, "sw": sw, "lw": lw,
-             "u2": physics.wind_at_2m(wind * p["wind_factor"], p["wind_height_m"]), "rain": max(float(v[RAIN][0]), 0.0),
+             "u2": physics.wind_at_2m(wind * p["wind_factor"], p["wind_height_m"]), "rain": max(float(v[RAIN][0]) * MM_PER_M, 0.0),
              "inflow": inflow, "inflow_c": air if math.isnan(inflow_c) else inflow_c,
              "conc": {k: float(v[INFLOW_CONC.format(k)][0]) for k in LAGOON_CONSTITUENTS}, "loss": self._loss,
              "discharge": discharge, "window": window, "limit": float(v[DISCHARGE_LIMIT][0])}

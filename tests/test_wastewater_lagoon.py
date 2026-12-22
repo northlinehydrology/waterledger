@@ -54,7 +54,7 @@ def _weather(d):
     season = math.sin(2 * math.pi * (doy - 105) / 365)
     return {TEMP: 9 + 13 * season + 4 * math.sin(d / 3.1), RH: 72 + 12 * math.sin(d / 5.3), WIND: 2 + 3 * abs(math.sin(d / 4.0)),
             SW: max(25.0, 180 + 130 * math.sin(2 * math.pi * (doy - 80) / 365) + 50 * math.sin(d / 2.3)), LW: 300 + 40 * season,
-            RAIN: 12.0 / 86400 if d % 4 == 0 else 0.0}
+            RAIN: 12e-3 / 86400 if d % 4 == 0 else 0.0}
 
 
 def _run(m, days, first=0, **inputs):

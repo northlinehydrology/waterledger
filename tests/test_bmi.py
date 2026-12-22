@@ -10,7 +10,7 @@ from waterledger_models.datacenter.bmi import INPUTS, OUTPUTS
 from test_physics_properties import synthetic_weather
 
 TEMP = "atmosphere_bottom_air__temperature"
-RH = "atmosphere_bottom_air_water_vapor__relative_saturation"
+RH = "atmosphere_bottom_air_water~vapor__relative_saturation"
 WITHDRAWN = "data_center_cooling_water__withdrawal_volume_flux"
 CONSUMED = "data_center_cooling_water__consumption_volume_flux"
 RETURNED = "data_center_cooling_water__return_volume_flux"
@@ -162,7 +162,7 @@ def test_specific_humidity_and_pressure(tmp_path):
             rel.set_value(RH, np.array([rh]))
             spec.set_value(TEMP, np.array([t]))
             spec.set_value("atmosphere_bottom_air_water_vapor__mass_fraction", np.array([specific_humidity(t, rh, p)]))
-            spec.set_value("land_surface_air__pressure", np.array([p]))
+            spec.set_value("atmosphere_bottom_air__pressure", np.array([p]))
             rel.update()
             spec.update()
             for name in OUTPUTS:
@@ -198,7 +198,7 @@ import sys; sys.modules["yaml"] = None                               # as if pyy
 import numpy as np
 from waterledger_models.datacenter.bmi import CoolingWaterBmi, LakeCoolingBmi
 m = CoolingWaterBmi(); m.initialize({{"design": "towers", "it_capacity_mw": 50}})
-m.set_value("atmosphere_bottom_air__temperature", np.array([25.0])); m.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", np.array([60.0])); m.update()
+m.set_value("atmosphere_bottom_air__temperature", np.array([25.0])); m.set_value("atmosphere_bottom_air_water~vapor__relative_saturation", np.array([60.0])); m.update()
 assert m.get_value("data_center_cooling_water__withdrawal_volume_flux", np.empty(1))[0] > 0
 try:
     CoolingWaterBmi().initialize({str(write_config(tmp_path, design="towers"))!r})
@@ -225,7 +225,7 @@ def test_condensate_output_in_humid_air(tmp_path):
     m = CoolingWaterBmi()
     m.initialize(write_config(tmp_path, design="dry"))
     m.set_value(TEMP, np.array([32.0]))
-    m.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", np.array([80.0]))
+    m.set_value("atmosphere_bottom_air_water~vapor__relative_saturation", np.array([80.0]))
     m.update()
     w, c, r, n = (m.get_value(k, np.empty(1))[0] for k in (WITHDRAWN, CONSUMED, RETURNED, "data_center_cooling_water__condensate_volume_flux"))
     assert n > 0 and w + n == pytest.approx(c + r, rel=1e-12)
@@ -379,7 +379,7 @@ def test_the_campus_heat_closes_and_ties(design):
     seen = set()
     for t, rh_, limit in ((-15, 70, np.inf), (-2, 90, np.inf), (10, 50, np.inf), (22, 60, np.inf), (35, 30, np.inf), (38, 20, 0.05), (30, 80, 0.02)):
         m.set_value(TEMP, np.array([float(t)]))
-        m.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", np.array([float(rh_)]))
+        m.set_value("atmosphere_bottom_air_water~vapor__relative_saturation", np.array([float(rh_)]))
         m.set_value("water_user_water__withdrawal_volume_flux_limit", np.array([limit]))
         m.update()
         o = {k: m.get_value(k, np.empty(1))[0] for k in m.get_output_var_names()}

@@ -25,8 +25,8 @@ from waterledger_models.users.turf import TurfIrrigationBmi
 
 HOUR, DAY = 3600.0, 86400.0
 TEMP = "atmosphere_bottom_air__temperature"
-RH = "atmosphere_bottom_air_water_vapor__relative_saturation"
-RAIN = "atmosphere_water__liquid_equivalent_precipitation_rate"
+RH = "atmosphere_bottom_air_water~vapor__relative_saturation"
+RAIN = "atmosphere_water__precipitation_leq-volume_flux"
 LAKE_T = "lake_water_surface__temperature"
 DEMAND = "power_plant__electric_power_demand"
 # LakeCoolingBmi reports the data center's names only: its roles, as Basin Ledger maps them (its config's variables)
@@ -121,7 +121,7 @@ def drive(m, step, n):
     t = n * hours
     setv(TEMP, 12 + 14 * np.sin(2 * np.pi * (t / 24 - 100) / 365.25) + 6 * np.sin(2 * np.pi * (t % 24 - 9) / 24))
     setv(RH, 60 + 20 * np.sin(n / 5.0))
-    setv(RAIN, 3e-5 if n % 7 == 0 else 0.0)
+    setv(RAIN, 3e-8 if n % 7 == 0 else 0.0)                       # m s-1, about 2.6 mm a day
     setv(LAKE_T, 4 + 18 * max(np.sin(2 * np.pi * (t / 24 - 110) / 365.25), 0))
     setv(DEMAND, 250.0)
     w = m.get_value_ptr(frame.WITHDRAWAL)[0] if frame.WITHDRAWAL in m.get_output_var_names() else 0.0

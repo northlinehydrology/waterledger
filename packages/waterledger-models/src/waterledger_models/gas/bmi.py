@@ -31,11 +31,11 @@ Configuration (a YAML file, or the same keys as a dict passed to initialize):
 Variables (all on the one scalar grid point, float64):
     input   power_plant__electric_power_demand                         MW       the output asked of the plant this step [A: name]
     input   atmosphere_bottom_air__temperature                         degC
-    input   atmosphere_bottom_air_water_vapor__relative_saturation     percent  (humidity: relative)
+    input   atmosphere_bottom_air_water~vapor__relative_saturation     percent  (humidity: relative)
     input   atmosphere_bottom_air_water_vapor__mass_fraction           kg kg-1  (humidity: specific)
-    input   land_surface_air__pressure                                 Pa       (humidity: specific)
+    input   atmosphere_bottom_air__pressure                            Pa       (humidity: specific)
     input   lake_water_surface__temperature                            degC     the lake design's intake, standing for it [A]
-    input   atmosphere_bottom_air_flow__speed                          m s-1    wind over the lake (lake design)
+    input   atmosphere_bottom_air_flow__reference_height_speed         m s-1    wind over the lake (lake design)
     output  water_user_water__withdrawal_volume_flux                   m3 s-1
     output  water_user_water__gain_volume_flux                         m3 s-1   always 0
     output  water_user_water__consumption_volume_flux                  m3 s-1
@@ -72,11 +72,11 @@ from waterledger_models.weather import relative_humidity
 INPUTS = {
     "power_plant__electric_power_demand": "MW",
     "atmosphere_bottom_air__temperature": "degC",
-    "atmosphere_bottom_air_water_vapor__relative_saturation": "percent",
+    "atmosphere_bottom_air_water~vapor__relative_saturation": "percent",
     "atmosphere_bottom_air_water_vapor__mass_fraction": "kg kg-1",
-    "land_surface_air__pressure": "Pa",
+    "atmosphere_bottom_air__pressure": "Pa",
     "lake_water_surface__temperature": "degC",
-    "atmosphere_bottom_air_flow__speed": "m s-1",
+    "atmosphere_bottom_air_flow__reference_height_speed": "m s-1",
 }
 OUTPUTS = {
     "water_user_water__withdrawal_volume_flux": "m3 s-1",
@@ -157,19 +157,19 @@ class GasPlantBmi(ScalarPointBmi):
         for v in self._values.values():
             v[:] = 0.0
         if "wind_mph" in self._params:
-            self._values["atmosphere_bottom_air_flow__speed"][0] = self._params["wind_mph"] / ot.MPH_PER_MS
+            self._values["atmosphere_bottom_air_flow__reference_height_speed"][0] = self._params["wind_mph"] / ot.MPH_PER_MS
         self._set.clear()
 
     def _compute(self):
         v = self._values
         tdb = v["atmosphere_bottom_air__temperature"].copy()
         if self._humidity == "specific":
-            rh = relative_humidity(tdb, v["atmosphere_bottom_air_water_vapor__mass_fraction"], v["land_surface_air__pressure"])
+            rh = relative_humidity(tdb, v["atmosphere_bottom_air_water_vapor__mass_fraction"], v["atmosphere_bottom_air__pressure"])
         else:
-            rh = v["atmosphere_bottom_air_water_vapor__relative_saturation"].copy()
+            rh = v["atmosphere_bottom_air_water~vapor__relative_saturation"].copy()
         twb = hr.wet_bulb(tdb, rh)
         lake = self._design == "lake"
-        p = {**self._params, "wind_mph": float(v["atmosphere_bottom_air_flow__speed"][0]) * ot.MPH_PER_MS} if lake else self._params
+        p = {**self._params, "wind_mph": float(v["atmosphere_bottom_air_flow__reference_height_speed"][0]) * ot.MPH_PER_MS} if lake else self._params
         h = gp.hourly(v["power_plant__electric_power_demand"].copy(), tdb, twb, rh, self._tech, self._design, p, self._n_units, self._unit_mw,
                       self._inlet, v["lake_water_surface__temperature"].copy() if lake else None, discharge=self._discharge)
         for key, name in WATER.items():                           # the physics gives gallons in the hour: a rate, whatever the step

@@ -43,7 +43,7 @@ def _weather(i):
     day = i / 24.0
     return {TEMP: 18 + 8 * math.sin(2 * math.pi * (day - 0.375)) + 6 * math.sin(day / 20), RH: 60 + 20 * math.sin(2 * math.pi * day),
             WIND: 1 + 3 * abs(math.sin(i / 7)), SW: max(0.0, 800 * math.sin(2 * math.pi * (day - 0.25))), LW: 330 + 30 * math.sin(day / 9),
-            RAIN: 0.004 if i % 97 < 5 else 0.0, B.INTAKE.format(CL): 0.02 + 0.01 * math.sin(i / 50)}
+            RAIN: 4e-6 if i % 97 < 5 else 0.0, B.INTAKE.format(CL): 0.02 + 0.01 * math.sin(i / 50)}
 
 
 def test_water_heat_and_mass_close_every_step():
@@ -161,7 +161,7 @@ def test_ice_is_not_modelled_the_pond_holds_at_zero():
 
 def test_rain_on_a_full_pond_spills():
     m = _pond(initial_volume_share=1.0)
-    o = _step(m, **{**SUMMER, RAIN: 0.02})                          # 72 mm in the hour
+    o = _step(m, **{**SUMMER, RAIN: 2e-5})                          # m s-1: 72 mm in the hour
     assert o[VOL] == pytest.approx(POND["area_m2"] * POND["depth_m"], rel=1e-12)
     assert o["water_user_water__stream_return_volume_flux"] > o[G_] * 0.9
 
