@@ -30,9 +30,9 @@ Configuration (a YAML file, or the same keys as a dict passed to initialize):
 
 Variables (all on the one scalar grid point, float64):
     input   atmosphere_bottom_air__temperature                         degC     air (dry-bulb) temperature
-    input   atmosphere_bottom_air_water_vapor__relative_saturation     percent  relative humidity (humidity: relative)
+    input   atmosphere_bottom_air_water~vapor__relative_saturation     percent  relative humidity (humidity: relative)
     input   atmosphere_bottom_air_water_vapor__mass_fraction           kg kg-1  specific humidity: water vapor over moist air (humidity: specific)
-    input   land_surface_air__pressure                                 Pa       surface pressure (humidity: specific)
+    input   atmosphere_bottom_air__pressure                            Pa       surface pressure (humidity: specific)
     output  data_center_cooling_water__withdrawal_volume_flux          m3 s-1   water taken: cooling makeup (evaporation,
                                                                                 drift, blowdown, loop top-ups) plus staff water
     output  data_center_cooling_water__consumption_volume_flux         m3 s-1   water evaporated or lost: evaporation, drift, loop top-ups,
@@ -86,7 +86,9 @@ converts them to relative humidity each step (waterledger_models.weather.relativ
 not read. Staff water is a constant flow at the configured capacity (it follows the people on site, not the weather or the
 IT load); withdrawal plus condensate always equals consumption plus return.
 """
+import functools
 import json
+import warnings
 
 import numpy as np
 from bmipy import Bmi
@@ -105,9 +107,9 @@ RETURN_MASS = "water_user_return_water_{}__mass_flux"
 UNRETURNED_MASS = "water_user_unreturned_water_{}__mass_flux"
 INPUTS = {
     "atmosphere_bottom_air__temperature": "degC",
-    "atmosphere_bottom_air_water_vapor__relative_saturation": "percent",
+    "atmosphere_bottom_air_water~vapor__relative_saturation": "percent",
     "atmosphere_bottom_air_water_vapor__mass_fraction": "kg kg-1",
-    "land_surface_air__pressure": "Pa",
+    "atmosphere_bottom_air__pressure": "Pa",
     LIMIT: "m3 s-1",
     DRY_MODE: "1",
     **{INTAKE.format(k): "kg m-3" for k in CONSTITUENTS},
@@ -183,6 +185,30 @@ def read_config(config):
         return yaml.safe_load(f) or {}
 
 
+# Names replaced in 3.37.0 by the CSDMS Standard Names the other BMI wrappers share (one name per quantity; Northline's
+# bmi-names round, Dec 21, 2026). The old names still work through 3.x, with a DeprecationWarning, and go in 4.0; the
+# name lists (get_input_var_names, get_output_var_names) carry only the new ones.
+RENAMED = {
+    "atmosphere_bottom_air_flow__speed": "atmosphere_bottom_air_flow__reference_height_speed",
+    "atmosphere_bottom_air__max_of_temperature": "atmosphere_bottom_air__diurnal_max_of_temperature",
+    "atmosphere_bottom_air__min_of_temperature": "atmosphere_bottom_air__diurnal_min_of_temperature",
+    "atmosphere_bottom_air_water_vapor__relative_saturation": "atmosphere_bottom_air_water~vapor__relative_saturation",
+    "atmosphere_water__liquid_equivalent_precipitation_rate": "atmosphere_water__precipitation_leq-volume_flux",
+    "land_surface_air__pressure": "atmosphere_bottom_air__pressure",
+}
+# The methods that take a variable's name; each reads a renamed name as its replacement.
+_NAMED = ("get_var_grid", "get_var_type", "get_var_units", "get_var_itemsize", "get_var_nbytes", "get_var_location",
+          "get_var_provenance", "get_value", "get_value_ptr", "get_value_at_indices", "set_value", "set_value_at_indices")
+
+
+def _reads_renamed(method):
+    @functools.wraps(method)
+    def wrapped(self, name, *args, **kwargs):
+        return method(self, self._current_name(name), *args, **kwargs)
+    wrapped._reads_renamed = True
+    return wrapped
+
+
 class ScalarPointBmi(Bmi):
     """BMI 2.0 plumbing for a component at one point, shared by the components here and public for components built on them (such as a
     NextGen catchment component that steps several campuses). It supplies every BMI function except initialize().
@@ -211,6 +237,25 @@ class ScalarPointBmi(Bmi):
 
     INPUTS: dict = {}
     OUTPUTS: dict = {}
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        for m in _NAMED:
+            f = cls.__dict__.get(m)
+            if f is not None and not getattr(f, "_reads_renamed", False):
+                setattr(cls, m, _reads_renamed(f))
+
+    def _state_name(self, name):
+        new = RENAMED.get(name)
+        return new if new is not None and name not in self._values and new in self._values else name
+
+    def _current_name(self, name):
+        """A name replaced in 3.37.0 (RENAMED) as its new name, with a DeprecationWarning; any other name as it is."""
+        new = RENAMED.get(name)
+        if new is not None and name not in self._values and new in self._values:
+            warnings.warn(f"{name} is deprecated: use {new} (removed in 4.0)", DeprecationWarning, stacklevel=3)
+            return new
+        return name
 
     def __init__(self):
         self._values = {name: np.zeros(1) for name in list(self.INPUTS) + list(self.OUTPUTS)}
@@ -277,6 +322,8 @@ class ScalarPointBmi(Bmi):
         if s["settings"] != state.fingerprint(self._settings()):
             raise ValueError("this state was made by a component initialized differently (configuration or forcing): initialize this one "
                              "the same way first")
+        s["values"] = {self._state_name(k): v for k, v in s["values"].items()}       # a state made before 3.37.0's renames
+        s["set"] = [self._state_name(k) for k in s["set"]]
         if set(s["values"]) != set(self._values) or set(s["carried"]) != set(self._STATE):
             raise ValueError("this state's variables aren't this component's")
         for k, v in s["values"].items():
@@ -446,6 +493,8 @@ class ScalarPointBmi(Bmi):
 
     def get_grid_nodes_per_face(self, grid, nodes_per_face):
         raise NotImplementedError("scalar grid has no faces")
+for _m in _NAMED:
+    setattr(ScalarPointBmi, _m, _reads_renamed(getattr(ScalarPointBmi, _m)))
 _ScalarPointBmi = ScalarPointBmi      # its name through 3.9.0, kept so components built on it keep working
 
 
@@ -524,14 +573,14 @@ class CoolingWaterBmi(ScalarPointBmi):
     def _load_forcing(self):
         i = min(int(self._time // self._dt), len(self._forcing[0]) - 1)
         self._force("atmosphere_bottom_air__temperature", self._forcing[0][i])
-        self._force("atmosphere_bottom_air_water_vapor__relative_saturation", self._forcing[1][i])
+        self._force("atmosphere_bottom_air_water~vapor__relative_saturation", self._forcing[1][i])
 
     def _compute(self):
         tdb = self._values["atmosphere_bottom_air__temperature"]
         if self._humidity == "specific":
-            rh = relative_humidity(tdb, self._values["atmosphere_bottom_air_water_vapor__mass_fraction"], self._values["land_surface_air__pressure"])
+            rh = relative_humidity(tdb, self._values["atmosphere_bottom_air_water_vapor__mass_fraction"], self._values["atmosphere_bottom_air__pressure"])
         else:
-            rh = self._values["atmosphere_bottom_air_water_vapor__relative_saturation"]
+            rh = self._values["atmosphere_bottom_air_water~vapor__relative_saturation"]
         twb = model.wet_bulb(tdb, rh)
         p = self._params
         kwh_per_s = self._mw * 1000.0 * p["utilization"] / 3600.0     # IT energy per second of model time
@@ -596,7 +645,7 @@ class CoolingWaterBmi(ScalarPointBmi):
 
 LAKE_INPUTS = {
     "lake_water_surface__temperature": "degC",
-    "atmosphere_bottom_air_flow__speed": "m s-1",
+    "atmosphere_bottom_air_flow__reference_height_speed": "m s-1",
 }
 LAKE_OUTPUTS = {
     "data_center_cooling_water__withdrawal_volume_flux": "m3 s-1",
@@ -657,7 +706,7 @@ class LakeCoolingBmi(ScalarPointBmi):
         if unknown:
             raise ValueError(f"unknown parameters: {sorted(unknown)}")
         wind = cfg.get("wind_speed")
-        self._values["atmosphere_bottom_air_flow__speed"][0] = float(wind) if wind is not None else self._params["wind_mph"] / lake.MPH_PER_MS
+        self._values["atmosphere_bottom_air_flow__reference_height_speed"][0] = float(wind) if wind is not None else self._params["wind_mph"] / lake.MPH_PER_MS
         self._time = 0.0
         self._forcing = None
         if cfg.get("forcing"):
@@ -678,7 +727,7 @@ class LakeCoolingBmi(ScalarPointBmi):
     def _compute(self):
         p = self._params
         t = self._values["lake_water_surface__temperature"]
-        wind_mph = self._values["atmosphere_bottom_air_flow__speed"] * lake.MPH_PER_MS
+        wind_mph = self._values["atmosphere_bottom_air_flow__reference_height_speed"] * lake.MPH_PER_MS
         q = lake.withdrawal_m3s(self._mw, p["utilization"], p["heat_factor"], p["rise_c"])
         evap = float(lake.forced_evaporation_m3s(self._mw, p["utilization"], p["heat_factor"], t, wind_mph, p["evap_error"])[0])
         heat = self._mw * p["utilization"] * p["heat_factor"]                        # MW: all of the campus's electricity, into the water

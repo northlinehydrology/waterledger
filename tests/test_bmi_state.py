@@ -18,7 +18,7 @@ from test_grid_component import synthetic
 from test_physics_properties import synthetic_weather
 
 TEMP = "atmosphere_bottom_air__temperature"
-RH = "atmosphere_bottom_air_water_vapor__relative_saturation"
+RH = "atmosphere_bottom_air_water~vapor__relative_saturation"
 
 
 def _open_meteo(tmp_path, days=4):
@@ -38,7 +38,7 @@ def _inputs(cls, step):
     """Inputs a framework sets each step, varied so every step differs (none for a component reading its own forcing)."""
     hot = 22 + 14 * np.sin(step / 3.0)
     if cls is LakeCoolingBmi:
-        return {"lake_water_surface__temperature": 4 + 0.5 * step, "atmosphere_bottom_air_flow__speed": 3 + (step % 5)}
+        return {"lake_water_surface__temperature": 4 + 0.5 * step, "atmosphere_bottom_air_flow__reference_height_speed": 3 + (step % 5)}
     if cls is GridWaterBmi:
         return {"water_user__electric_power": 100 + 10 * (step % 7), TEMP: hot}
     if cls is CoolingWaterBmi:          # a limit that binds on hot hours, so heat not removed and the lost hours (a running sum) move

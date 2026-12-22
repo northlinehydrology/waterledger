@@ -25,8 +25,8 @@ from waterledger_models.users.turf import TurfIrrigationBmi
 
 HOUR, DAY = 3600.0, 86400.0
 TEMP = "atmosphere_bottom_air__temperature"
-RH = "atmosphere_bottom_air_water_vapor__relative_saturation"
-RAIN = "atmosphere_water__liquid_equivalent_precipitation_rate"
+RH = "atmosphere_bottom_air_water~vapor__relative_saturation"
+RAIN = "atmosphere_water__precipitation_leq-volume_flux"
 LAKE_T = "lake_water_surface__temperature"
 DEMAND = "power_plant__electric_power_demand"
 # LakeCoolingBmi reports the data center's names only: its roles, as Basin Ledger maps them (its config's variables)

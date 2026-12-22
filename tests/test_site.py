@@ -41,7 +41,7 @@ def test_to_bmi_config_runs(tmp_path):
     m = CoolingWaterBmi()
     m.initialize(str(tmp_path / "site.yaml"))
     m.set_value("atmosphere_bottom_air__temperature", np.array([30.0]))
-    m.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", np.array([60.0]))
+    m.set_value("atmosphere_bottom_air_water~vapor__relative_saturation", np.array([60.0]))
     m.update()
     assert m.get_value("data_center_cooling_water__withdrawal_volume_flux", np.empty(1))[0] > 0
     lake = wl.Site(place=wl.place("Acme township, MI"), facility=wl.DataCenter(it_mw=100, cooling="lake"), source="lake")

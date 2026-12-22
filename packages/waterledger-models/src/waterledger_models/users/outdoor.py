@@ -37,13 +37,13 @@ from dataclasses import dataclass
 import numpy as np
 
 # Names (design 0028 section 3; Basin Ledger's weather names, B0)
-TMAX = "atmosphere_bottom_air__max_of_temperature"                      # degC   (Basin Ledger weather.py's name)
-TMIN = "atmosphere_bottom_air__min_of_temperature"                      # degC
+TMAX = "atmosphere_bottom_air__diurnal_max_of_temperature"              # degC   (Basin Ledger weather.py's name)
+TMIN = "atmosphere_bottom_air__diurnal_min_of_temperature"              # degC
 TEMP = "atmosphere_bottom_air__temperature"                             # degC   the day's mean, where max and min aren't given
-RH = "atmosphere_bottom_air_water_vapor__relative_saturation"           # percent
-PRECIP = "atmosphere_water__liquid_equivalent_precipitation_rate"       # mm s-1 (B0: the day's mean rate)
+RH = "atmosphere_bottom_air_water~vapor__relative_saturation"           # percent
+PRECIP = "atmosphere_water__precipitation_leq-volume_flux"              # mm s-1 (B0: the day's mean rate)
 SHORTWAVE = "land_surface_radiation~incoming~shortwave__energy_flux"    # W m-2
-WIND = "atmosphere_bottom_air_flow__speed"                              # m s-1 at the station's height (gridMET: 10 m)
+WIND = "atmosphere_bottom_air_flow__reference_height_speed"             # m s-1 at the station's height (gridMET: 10 m)
 ETO = "atmosphere_bottom_air__reference_evapotranspiration_volume_flux"  # m s-1 (S2, Basin Ledger 4aa2bd8)
 WEATHER_INPUTS = {TMAX: "degC", TMIN: "degC", TEMP: "degC", RH: "percent", PRECIP: "mm s-1", SHORTWAVE: "W m-2",
                   WIND: "m s-1", ETO: "m s-1"}

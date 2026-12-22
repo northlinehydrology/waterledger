@@ -76,7 +76,7 @@ def _run(cfg, hours=((24.0, 60.0, 500.0), (33.0, 40.0, 650.0), (5.0, 80.0, 200.0
     out = []
     for t, rh, demand in hours:
         m.set_value("atmosphere_bottom_air__temperature", np.array([t]))
-        m.set_value("atmosphere_bottom_air_water_vapor__relative_saturation", np.array([rh]))
+        m.set_value("atmosphere_bottom_air_water~vapor__relative_saturation", np.array([rh]))
         m.set_value("power_plant__electric_power_demand", np.array([demand]))
         m.update()
         out.append({n: m.get_value(n, np.zeros(1))[0] for n in m.get_output_var_names()})

@@ -25,12 +25,12 @@ Configuration (a YAML file, or the same keys as a dict passed to initialize):
 
 Variables (all on the one scalar grid point, float64):
     input   atmosphere_bottom_air__temperature                         degC     air (dry-bulb) temperature
-    input   atmosphere_bottom_air_water_vapor__relative_saturation     percent  relative humidity (humidity: relative)
+    input   atmosphere_bottom_air_water~vapor__relative_saturation     percent  relative humidity (humidity: relative)
     input   atmosphere_bottom_air_water_vapor__mass_fraction           kg kg-1  specific humidity (humidity: specific)
-    input   land_surface_air__pressure                                 Pa       surface pressure (humidity: specific)
+    input   atmosphere_bottom_air__pressure                            Pa       surface pressure (humidity: specific)
     input   lake_water_surface__temperature                            degC     the lake's surface temperature, standing for the intake's [A]
                                                                                 (lake design; not read otherwise)
-    input   atmosphere_bottom_air_flow__speed                          m s-1    wind over the lake, for the forced evaporation (lake design;
+    input   atmosphere_bottom_air_flow__reference_height_speed         m s-1    wind over the lake, for the forced evaporation (lake design;
                                                                                 default the middle of the range)
     output  water_user_water__withdrawal_volume_flux                   m3 s-1   cooling make-up or once-through water, process water and staff water
     output  water_user_water__gain_volume_flux                         m3 s-1   always 0: coil condensate is not counted [A] (physics)
@@ -59,11 +59,11 @@ from waterledger_models.weather import from_open_meteo_json, relative_humidity
 
 INPUTS = {
     "atmosphere_bottom_air__temperature": "degC",
-    "atmosphere_bottom_air_water_vapor__relative_saturation": "percent",
+    "atmosphere_bottom_air_water~vapor__relative_saturation": "percent",
     "atmosphere_bottom_air_water_vapor__mass_fraction": "kg kg-1",
-    "land_surface_air__pressure": "Pa",
+    "atmosphere_bottom_air__pressure": "Pa",
     "lake_water_surface__temperature": "degC",
-    "atmosphere_bottom_air_flow__speed": "m s-1",
+    "atmosphere_bottom_air_flow__reference_height_speed": "m s-1",
 }
 OUTPUTS = {
     "water_user_water__withdrawal_volume_flux": "m3 s-1",
@@ -140,25 +140,25 @@ class BatteryCellBmi(ScalarPointBmi):
             raise ValueError("a hybrid needs the place's design dry-bulb: give a forcing file or set design_db (physics.for_location)")
         for v in self._values.values():
             v[:] = 0.0
-        self._values["atmosphere_bottom_air_flow__speed"][0] = self._params["wind_mph"] / MPH_PER_MS
+        self._values["atmosphere_bottom_air_flow__reference_height_speed"][0] = self._params["wind_mph"] / MPH_PER_MS
         self._set.clear()
 
     def _advance(self):
         if self._forcing is not None:
             i = min(int(self._time // self._dt), len(self._forcing[0]) - 1)
             self._force("atmosphere_bottom_air__temperature", self._forcing[0][i])
-            self._force("atmosphere_bottom_air_water_vapor__relative_saturation", self._forcing[1][i])
+            self._force("atmosphere_bottom_air_water~vapor__relative_saturation", self._forcing[1][i])
 
     def _compute(self):
         v = self._values
         tdb = v["atmosphere_bottom_air__temperature"].copy()
         if self._humidity == "specific":
-            rh = relative_humidity(tdb, v["atmosphere_bottom_air_water_vapor__mass_fraction"], v["land_surface_air__pressure"])
+            rh = relative_humidity(tdb, v["atmosphere_bottom_air_water_vapor__mass_fraction"], v["atmosphere_bottom_air__pressure"])
         else:
-            rh = v["atmosphere_bottom_air_water_vapor__relative_saturation"].copy()
+            rh = v["atmosphere_bottom_air_water~vapor__relative_saturation"].copy()
         twb = hr.wet_bulb(tdb, rh)
         lake = self._design == "lake"
-        p = {**self._params, "wind_mph": float(v["atmosphere_bottom_air_flow__speed"][0]) * MPH_PER_MS} if lake else self._params
+        p = {**self._params, "wind_mph": float(v["atmosphere_bottom_air_flow__reference_height_speed"][0]) * MPH_PER_MS} if lake else self._params
         h = bp.hourly(tdb, twb, rh, self._design, p, v["lake_water_surface__temperature"].copy() if lake else None, self._discharge)
         to_m3s = self._gwh / ot.GAL_M3 / 3600.0          # gallons in the hour per GWh/yr to m3 s-1 for the plant
         for key, name in WATER.items():
