@@ -2,6 +2,15 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+- waterledger. **`waterledger doi ST --date D`** deposits a published state snapshot on Zenodo, so the data has a DOI
+  ([design 0032](docs/design/0032-state-data-dois.md)): one record per state (a concept DOI for all versions, a DOI for each
+  snapshot), one reproducible zip of the snapshot as published, checked against its manifest, under CC BY 4.0. `--dry-run` sends
+  nothing, `--sandbox` deposits on sandbox.zenodo.org, and `--write-r2` sends the state's `dois.json` to data.waterledger.org. A date
+  already deposited is refused. No number changes.
+- Docs: [data licenses](docs/methods/data-licenses.md), each snapshot source's terms and the attribution it asks for.
+
 ## 3.37.0 (Dec 22, 2026; model 1.18)
 
 waterledger-models' BMI weather inputs take the CSDMS Standard Names the BMI wrappers share (swatplus-bmi, hecras-bmi, hechms-bmi,

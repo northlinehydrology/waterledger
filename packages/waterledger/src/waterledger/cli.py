@@ -1,5 +1,5 @@
 """waterledger build-state <ST>: build a state's data. waterledger era5 run <ST> --part k/n: the cooling runs on ERA5 cells. waterledger
-publish <ST> --dir <snapshot root>: upload a checked snapshot to data.waterledger.org. waterledger build <state> [all|estimates|waters|power]: Michigan's site
+publish <ST> --dir <snapshot root>: upload a checked snapshot to data.waterledger.org. waterledger doi <ST> --date <date>: deposit a published snapshot on Zenodo. waterledger build <state> [all|estimates|waters|power]: Michigan's site
 data, part by part (paths from waterledger_data.config); kept for scripts, build-state MI runs the same build. waterledger methods-inputs: what the
 methods scripts' inputs would put on R2 (tools/methods_inputs.toml; uploads only with --upload)."""
 import argparse, os, sys
@@ -104,6 +104,15 @@ def main(argv=None):
     pb.add_argument("--dir", required=True, help="the snapshot root (the --out given to snapshot)")
     pb.add_argument("--date", default=None, help="the snapshot to publish (default the newest under --dir)")
     pb.add_argument("--build", default=None, help="the build report (build-state --out's ST_build.json), published as build.json")
+    dz = sub.add_parser("doi", help="deposit a published snapshot on Zenodo, giving it a DOI (design 0032): run after publish, on Andrew's word")
+    dz.add_argument("state")
+    dz.add_argument("--date", default=None, help="the published snapshot to deposit")
+    dz.add_argument("--sandbox", action="store_true", help="deposit on sandbox.zenodo.org (token: keychain service waterledger-zenodo-sandbox)")
+    dz.add_argument("--dry-run", action="store_true", help="download, check and zip the snapshot and print the metadata; nothing is sent")
+    dz.add_argument("--write-r2", action="store_true", help="also send the state's dois.json to data.waterledger.org (alone: send the one "
+                    "kept here); needs R2: WATERLEDGER_R2=wrangler or the R2_* credentials")
+    dz.add_argument("--work", default=None, help="where the snapshot is downloaded (default under the cache)")
+    dz.add_argument("--out", default=None, help="where the zip is written (default under the cache)")
     mi = sub.add_parser("methods-inputs", help="the methods scripts' inputs for R2 (waterledger_data.methods): list what would go where "
                         "(the default, uploading nothing), --stage a local copy to check the scripts on, or --upload")
     mi.add_argument("--spec", default="tools/methods_inputs.toml", help="the set's spec (default tools/methods_inputs.toml)")
@@ -156,6 +165,10 @@ def main(argv=None):
     if a.cmd == "publish":
         from waterledger.national.publish import publish
         print("published", publish(a.state, a.dir, a.date, a.build))
+        return
+    if a.cmd == "doi":
+        from waterledger.national.doi import deposit
+        deposit(a.state, a.date, sandbox=a.sandbox, dry_run=a.dry_run, write_r2=a.write_r2, work=a.work, out=a.out)
         return
     if a.cmd == "snapshot":                               # every state, Michigan included, on the base with its own layers (design 0011)
         from waterledger.national.snapshot import write

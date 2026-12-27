@@ -309,7 +309,7 @@ ECCC_INVENTORY = "https://collaboration.cmc.ec.gc.ca/cmc/climate/Get_More_Data_P
 ECCC_HOURLY = ("https://api.weather.gc.ca/collections/climate-hourly/items?f=csv&limit=10000&CLIMATE_IDENTIFIER={cid}&LOCAL_YEAR={y}"
                "&properties=UTC_DATE,TEMP,TEMP_FLAG,DEW_POINT_TEMP,DEW_POINT_TEMP_FLAG&sortby=UTC_DATE")
 ECCC_ATTRIBUTION = "Contains information licenced under the Data Server End-use Licence of Environment and Climate Change Canada."
-ECCC_LICENCE = "https://eccc-msc.github.io/open-data/licence/readme_en/"
+ECCC_LICENCE = "https://eccc-msc.github.io/open-data/en/licence/"     # the old readme_en/ address is gone (404, Dec 27, 2026)
 
 
 def eccc_sites(first=1995, last=2024, min_share=0.85):

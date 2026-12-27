@@ -205,6 +205,30 @@ snapshot stop. It still builds and checks a state's other layers on GitHub.
 - **Done when:** `https://data.waterledger.org/ST/latest.json` has `current` equal to the snapshot's date.
 - **Approval:** **Andrew's, every time.** Nothing is published without it.
 
+### 6. Deposit on Zenodo for a DOI
+
+```bash
+uv run waterledger doi ST --date <date> --dry-run      # download, check and zip the published snapshot; print the metadata
+uv run waterledger doi ST --date <date> --sandbox      # the same deposit on sandbox.zenodo.org
+uv run waterledger doi ST --date <date>                # the real deposit
+WATERLEDGER_R2=wrangler uv run waterledger doi ST --write-r2    # send the state's dois.json to data.waterledger.org
+```
+
+Each state has one Zenodo record: its concept DOI cites all versions, and each deposited snapshot is a version with its own DOI
+([design 0032](design/0032-state-data-dois.md)). The deposit is one zip of the snapshot exactly as data.waterledger.org serves it,
+checked file by file against the manifest, under CC BY 4.0 ([data licenses](methods/data-licenses.md)).
+
+- **Needs:** the Zenodo token in the macOS keychain, stored by Andrew: service `waterledger-zenodo` (`waterledger-zenodo-sandbox` for
+  `--sandbox`), or `ZENODO_TOKEN` in the environment. The step never asks for it and never prints it.
+- **Writes:** a Zenodo record or a new version of the state's record, and `dois.json` on this machine
+  (`<cache>/zenodo/zenodo/ST/dois.json`). `--write-r2` sends that file to `data.waterledger.org/ST/dois.json`.
+- **Stops:** before sending anything, when the snapshot isn't published or a file differs from its manifest, when the date is already
+  deposited (in R2's `dois.json`, the copy here or the account's Zenodo depositions), when Zenodo has a record for the state that
+  `dois.json` doesn't know, or when a draft from a failed run is waiting.
+- **Done when:** the step prints the DOI, and `https://data.waterledger.org/ST/dois.json` lists the date after `--write-r2`.
+- **Approval:** **Andrew's, in chat, for every real deposit and every `--write-r2`.** A Zenodo record can't be deleted and its files
+  can't change. The sandbox run comes first.
+
 ## For the runner: steps and their done-tests
 
 | Step | Command | Done when | Stops for |
@@ -215,6 +239,7 @@ snapshot stop. It still builds and checks a state's other layers on GitHub.
 | 3 ERA5 check | `waterledger era5 check ST --out era5-check --workers 10` | exit 0; `era5-check/check.json` has `"verdict": "pass"`, or Andrew accepts a fail (stated on the methods page) | a fail: Andrew decides the method |
 | 4 Snapshot | `waterledger snapshot ST --out snapshot` (format 3, with the cells), then `waterledger check-snapshot ST --dir snapshot` | exit 0; the manifest has `checks` | a coverage or sample failure; the checks by hand |
 | 5 Publish | `waterledger publish ST --dir snapshot --build build-report/ST_build.json`, with `WATERLEDGER_R2=wrangler` | `latest.json`'s `current` is the date | **Andrew's approval** |
+| 6 DOI | `waterledger doi ST --date <date>` after `--dry-run` and `--sandbox`; then `waterledger doi ST --write-r2`, with `WATERLEDGER_R2=wrangler` | the DOI is printed; `dois.json` lists the date | **Andrew's approval in chat** |
 
 ## Optional state layers
 
