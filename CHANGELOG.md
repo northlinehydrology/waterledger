@@ -2,7 +2,7 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## Unreleased
+## 3.38.0 (Dec 27, 2026; model 1.18)
 
 - waterledger. **The gas plant's own air in `est.supply`.** `SupplyScenarioEstimate.gas_air_t`: metric tons a year at the on-site gas
   plant's stacks for each species `waterledger_models.air` reports (CO2, methane, NOx, CO, VOC, PM, SO2, formaldehyde), from the plant's
