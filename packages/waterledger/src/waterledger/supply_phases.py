@@ -36,11 +36,9 @@ def _add(a, b):
 
 
 def _air(gas, fuel, served):
-    """Tons (metric) a year of each species from the gas plant's average fuel and output, MW, at each percentile."""
-    from waterledger_models import air
-    seconds = HOURS_A_YEAR * 3600.0
-    by_q = {q: air.emissions(gas["technology"], getattr(fuel, q), getattr(served, q), combustion=gas.get("nox", "dln")) for q in Q}
-    return {f"gas_{k}_t": Range(**{q: float(by_q[q][k]) * seconds / 1000.0 for q in Q}) for k in air.SPECIES}
+    """Tons (metric) a year of each species from the gas plant's average fuel and output, MW, at each percentile (supply.gas_air_t)."""
+    from waterledger.supply import gas_air_t
+    return {f"gas_{k}_t": v for k, v in gas_air_t(gas, fuel, served).items()}
 
 
 def annual(sse, species):

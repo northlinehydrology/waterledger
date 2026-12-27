@@ -89,6 +89,23 @@ def test_gas_fuel_closes_on_electricity_and_heat(stand_ins):
     assert supply.estimate_supply(_est(), {"a": S.Scenario()}, n=4)["a"].gas_fuel_mw is None
 
 
+def test_gas_air_at_the_stacks(stand_ins):
+    """est.supply returns the gas plant's own air, metric tons a year: a simple cycle off the grid burns the campus's whole load at a simple
+    cycle's heat rate, its CO2 is the fuel's carbon (53.06 kg/MMBtu as CO2, less what CO, VOC and methane carry), and its NOx is the dry
+    low-NOx factor less selective catalytic reduction's 90%, the default on a new turbine. No gas plant, no gas air."""
+    from waterledger_models import air
+    out = supply.estimate_supply(_est(), {"g": S.Scenario(residual="none", gas=S.Gas("ct", "none", unit_mw=50.0))}, n=12)
+    g = out["g"]
+    mmbtu = lambda q: getattr(g.gas_fuel_mw, q) * 3.412142 * 8766.0
+    for q in ("p10", "p50", "p90"):
+        assert 9000 < getattr(g.gas_fuel_mw, q) / getattr(g.gas_served_mw, q) * 3412.14 < 13000, q      # Btu/kWh (HHV), a simple cycle's
+        assert getattr(g.gas_air_t["co2"], q) == pytest.approx(mmbtu(q) * 53.06 / 1000.0, rel=0.01), q
+        assert getattr(g.gas_air_t["nox"], q) == pytest.approx(mmbtu(q) * 0.099 * 0.1 * 0.45359237 / 1000.0, rel=1e-6), q
+    assert set(g.gas_air_t) == set(air.SPECIES)
+    assert g.grid_air is None or g.grid_air.annual_t.co2.p50 == 0.0
+    assert supply.estimate_supply(_est(), {"a": S.Scenario()}, n=4)["a"].gas_air_t is None
+
+
 def test_grid_water_missing_is_said(monkeypatch):
     """A BA grid_factors can't fit is named in a warning, and est.supply's grid residual says it has no grid water rather than showing none."""
     from waterledger_data import grid930

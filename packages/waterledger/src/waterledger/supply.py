@@ -14,6 +14,7 @@ only for types other than data centers. Lake-source cooling has no air weather t
 from waterledger.estimate import GridAir, GridWater, Range, SupplyScenarioEstimate, grid_air
 
 DRAWS = 400
+HOURS_A_YEAR = 8766.0
 
 
 def _r(res, key):
@@ -107,10 +108,21 @@ def estimate_supply(est, scenarios, n=DRAWS, seed=7, storm_years=None):
             gas_returned={k: J(f"gas_{k}_avg") for k in ("to_sewer", "to_source", "to_stream")} if sc.gas else None,
             gas_fuel_mw=R("gas_fuel_mw_avg") if sc.gas else None, gas_served_mw=J("gas_served_mw_avg") if sc.gas else None,
             gas_heat_rejected_mw=J("gas_heat_rejected_mw_avg") if sc.gas else None,
+            gas_air_t=gas_air_t(dict(vars(sc.gas)), R("gas_fuel_mw_avg"), J("gas_served_mw_avg")) if (sc.gas and R("gas_fuel_mw_avg")) else None,
             grid_water=g, grid_air=a, land=_plain(foot), weather={"cell": cid, "correction": bool(note.get("applied")), "draws": n, "wind_100m_mean_ms": round(wind_ms, 2)},
             notes=([LOW_WIND_NOTE.format(ms=wind_ms, low=W.LOW_WIND_MS)] if (sc.wind_mw and calm) else [])
                   + ([NO_GRID_NOTE.format(ba=ba or "no balancing authority")] if (sc.residual == "grid" and g is None) else []))
     return out
+
+
+def gas_air_t(gas, fuel, served):
+    """Metric tons a year of each species at the gas plant's stacks (design 0029, round 1: waterledger_models.air.SPECIES), with the unit's NOx
+    controls (selective catalytic reduction on a new turbine by default, air.default_scr), from its average fuel and net output, MW, at each
+    percentile. gas: the scenario's Gas as a dict."""
+    from waterledger_models import air
+    seconds, Q = HOURS_A_YEAR * 3600.0, ("p10", "p50", "p90")
+    by_q = {q: air.emissions(gas["technology"], getattr(fuel, q), getattr(served, q), combustion=gas.get("nox", "dln")) for q in Q}
+    return {k: Range(**{q: float(by_q[q][k]) * seconds / 1000.0 for q in Q}) for k in air.SPECIES}
 
 
 def _grid_air(res, pre, ba):
