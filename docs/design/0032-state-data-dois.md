@@ -82,17 +82,21 @@ deposit is a deliberate step that a person runs, after the snapshot is published
    - The deposit itself always keeps `dois.json` on this machine. `--write-r2` alone sends that copy later, after checking
      that it only adds to what R2 has.
    - Sandbox records never go to R2; the step refuses `--sandbox --write-r2`.
-8. **License: CC BY 4.0 for the snapshots.** The reasoning, source by source, is in
-   [docs/methods/data-licenses.md](../methods/data-licenses.md). ERA5 (through Open-Meteo's copy) and the CWNS compilation
-   are CC BY 4.0 themselves; the federal sources are public domain; the state agencies' terms are listed there with any
-   that need a decision.
+8. **License: CC BY 4.0 for the snapshots** (proposed). The reasoning, source by source, is in
+   [docs/methods/data-licenses.md](../methods/data-licenses.md). ERA5 through Open-Meteo's copy and the two HydroShare sets
+   are CC BY 4.0 themselves, ECCC's end-use licence asks for attribution only, and the federal sources are public domain.
+   - The files under `inputs/` are copies of agency tables and stay under their sources' terms; the description says so.
+   - The description carries every attribution line the sources ask for.
+   - **Texas is held** (`doi.HOLD`): the PUCT service areas behind its utilities layer state a licence limited to Platts
+     subscribers. The step refuses Texas's real deposit until Andrew decides; its dry run and sandbox run still work.
 
 ## Order
 
 1. License table and this note (Dec 27).
 2. The step, with tests on a stand-in for Zenodo's API (Dec 27).
 3. A dry run on Michigan's 2026-12-26 snapshot (Dec 27), then a sandbox deposit of it once the sandbox token is stored.
-4. On Andrew's word: real deposits of each state's current snapshot, one state at a time, Michigan first; then `--write-r2`.
+4. On Andrew's word: real deposits of each state's current snapshot, one state at a time, Michigan first, Texas after the PUCT
+   decision; then `--write-r2`.
 5. The "cite this" box on waterledger.org's methods pages (northline repo), reading `dois.json`.
 6. The next software release's CITATION.cff and README list the state records.
 
