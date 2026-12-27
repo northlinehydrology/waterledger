@@ -108,11 +108,20 @@ def test_dry_run_checks_zips_and_sends_nothing(tmp_path):
     assert (f"{D.BASE}/WI/2026-12-26/manifest.json", "isIdenticalTo") in rel
     assert {("10.5066/P14Q6AVK", "isDerivedFrom"), ("10.24381/cds.adbb2d47", "isDerivedFrom")} <= rel
     assert "Copernicus Climate Change Service" in meta["description"] and "inputs/wateruse/usgs2015_county_WI.csv" in meta["description"]
+    assert "Open-Meteo.com" in meta["description"] and "except the files under inputs/" in meta["description"]
+    assert "Environment and Climate Change Canada" not in meta["description"]          # WI's corrections use no ECCC station
     z = zipfile.ZipFile(tmp_path / "cache" / "zenodo" / "zips" / "waterledger-wi-2026-12-26.zip")
     web = _snapshot()
     assert sorted(z.namelist()) == sorted(k.replace(f"{D.BASE}/", "") for k in web)
     for name in z.namelist():                       # the files exactly as published
         assert z.read(name) == web[f"{D.BASE}/{name}"]
+
+
+def test_state_layers_and_eccc_are_credited():
+    m = {"layers": [{"sources": ["puct_territory", "twdb_wus"]}], "correction": {"eccc": {"licence": "x"}}, "weather": {"attribution": "Generated using Copernicus"}}
+    lines = D.attribution(m)
+    assert any("Platts" in l for l in lines) and any("Texas Water Development Board" in l for l in lines)
+    assert any("Environment and Climate Change Canada" in l for l in lines) and any("Copernicus" in l for l in lines)
 
 
 def test_the_same_snapshot_gives_the_same_zip(tmp_path):

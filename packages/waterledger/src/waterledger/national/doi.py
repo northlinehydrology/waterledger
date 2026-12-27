@@ -191,13 +191,58 @@ def description(state, date, manifest, base=BASE):
         out.append(f"<li>{html.escape(layer.get('category', ''), quote=False)} ({html.escape(layer.get('mode', ''), quote=False)}): "
                    f"{html.escape(layer.get('note', ''), quote=False)}</li>")
     out.append("</ul>")
+    out.append("<p>Attribution:</p><ul>")
+    for line in attribution(manifest):
+        out.append(f"<li>{html.escape(line, quote=False)}</li>")
+    out.append("</ul>")
+    terms = "Released under CC BY 4.0"
+    if any(r.startswith("inputs/") for r in files):
+        terms += (", except the files under inputs/: they are copies of agency tables, kept as the build read them, and stay under "
+                  "their sources' own terms")
+    out.append(_p(terms + ". Each source's terms and the attribution it asks for are listed in the waterledger repository's "
+                  f"docs/methods/data-licenses.md. The software that built and reads the data is cited separately (doi:{SOFTWARE_DOI})."))
+    return "\n".join(out)
+
+
+# the attribution CC BY sources ask for, and the credit public-domain sources request (docs/methods/data-licenses.md)
+ATTRIBUTION = [
+    "Weather: ERA5 hourly data on single levels (Hersbach et al. 2023, doi:10.24381/cds.adbb2d47), read from Open-Meteo's open-data "
+    "copy (weather data by Open-Meteo.com, CC BY 4.0) and changed: corrected toward station records and run through the cooling model.",
+    "Power plant water: Siddik, Shehabi, Rao and Marston, LBNL Water IMPACT (HydroShare, CC BY 4.0), after Siddik et al. 2024, "
+    "doi:10.1029/2024WR038350.",
+    "Sewer plant design flows: Hodson et al. 2026, Clean Watersheds Needs Surveys (1984-2022), HydroShare, CC BY 4.0, from U.S. EPA CWNS 2022.",
+    "U.S. public domain sources, credited as they ask: U.S. Census Bureau (TIGERweb); U.S. EPA (CWS service areas, SDWIS, ECHO, "
+    "ATTAINS); U.S. Geological Survey (WBD; Sleckman, Ross and Cook 2026, doi:10.5066/P14Q6AVK); NOAA NCEI and NWS (ISD, climate "
+    "divisions, Climate at a Glance, Atlas 14) and NOAA GLERL; U.S. Energy Information Administration (EIA-861); Oak Ridge National "
+    "Laboratory, HIFLD Electric Retail Service Territories (PNNL's copy). Made with Natural Earth.",
+]
+STATE_ATTRIBUTION = {
+    "egle2025": "Michigan EGLE, Water Use Reporting Program, 2025 water use data.",
+    "wellogic": "Michigan EGLE, Wellogic water well records.",
+    "mdnr_trout": "Michigan Department of Natural Resources, Institute for Fisheries Research, National Hydrography Dataset (trout streams).",
+    "mpsc_territory": "State of Michigan (Michigan Public Service Commission), Electric Utility Service Areas.",
+    "attains2026": "Michigan EGLE, 2026 Integrated Report, through U.S. EPA ATTAINS.",
+    "odnr_wwfr": "Ohio Department of Natural Resources, Division of Water Resources, Water Withdrawal Facility Registration.",
+    "twdb_wus": "Texas Water Development Board, Historical Water Use Estimates.",
+    "va_deq_awrr": "Virginia DEQ, Annual Water Resources Report, Appendix 2, Table 21.",
+    "puct_territory": "Public Utility Commission of Texas, certified electric service areas (unofficial GIS layers; original source Platts).",
+}
+
+
+def attribution(manifest):
+    """The attribution lines for a snapshot: the shared sources, the state's own layers, and the Copernicus and ECCC statements."""
+    out = list(ATTRIBUTION)
+    for s in sorted({s for layer in manifest.get("layers") or [] for s in layer.get("sources") or []}):
+        if s in STATE_ATTRIBUTION:
+            out.append(STATE_ATTRIBUTION[s])
     weather = manifest.get("weather") or {}
     if weather.get("attribution"):
-        out.append(_p(weather["attribution"]))
-    out.append(_p("Released under CC BY 4.0. Each source's terms and the attribution it asks for are listed in the waterledger "
-                  "repository's docs/methods/data-licenses.md. The software that built and reads the data is cited separately "
-                  f"(doi:{SOFTWARE_DOI})."))
-    return "\n".join(out)
+        out.append(weather["attribution"])
+    eccc = (manifest.get("correction") or {}).get("eccc")
+    if eccc:
+        out.append("Data source: Environment and Climate Change Canada (hourly station records through MSC GeoMet, under the ECCC "
+                   "Data Servers End-use Licence, https://eccc-msc.github.io/open-data/en/licence/).")
+    return out
 
 
 def metadata(state, date, manifest, base=BASE):
