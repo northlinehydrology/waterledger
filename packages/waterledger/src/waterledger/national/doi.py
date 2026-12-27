@@ -30,6 +30,8 @@ CREATORS = [{"name": "Sommerlot, Andrew", "affiliation": "Northline Hydrology"}]
 KEYWORDS = ["hydrology", "water use", "data centers", "cooling water", "public water systems", "watersheds", "wastewater",
             "electric utilities", "ERA5", "Water Ledger"]
 UA = "waterledger-doi"
+# states whose real deposit waits on a decision about a source's terms (docs/methods/data-licenses.md); dry runs and the sandbox still run
+HOLD = {"TX": "the PUCT service areas behind its utilities layer state a Platts-subscribers-only licence"}
 
 WHAT = {   # what each snapshot file holds, for the record's description
     "places.json": "the state's cities, villages, townships and counties, each linked to its climate region, ERA5 cell, water systems, "
@@ -441,6 +443,9 @@ def deposit(state, date, sandbox=False, dry_run=False, write_r2=False, work=None
         say(json.dumps({"metadata": meta}, indent=2))
         return record
 
+    if st in HOLD and not sandbox:
+        raise SystemExit(f"{st}'s real deposit is held: {HOLD[st]}. The decision is in docs/methods/data-licenses.md; "
+                         "lift the hold in waterledger.national.doi.HOLD once it is made")
     z = zenodo or Zenodo(host, token(sandbox))
     mine = [(d, v) for d in z.depositions() for ok, v in [_ours(d, st)] if ok]
     for d, v in mine:

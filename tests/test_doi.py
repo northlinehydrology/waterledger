@@ -272,3 +272,13 @@ def test_creators_follow_citation_cff():
     authors = re.findall(r"family-names: (.+)\n\s+given-names: (.+)\n\s+affiliation: (.+)", text)
     assert [{"name": f"{f.strip()}, {g.strip()}", "affiliation": a.strip()} for f, g, a in authors] == D.CREATORS
     assert D.SOFTWARE_DOI in text
+
+
+def test_a_held_state_is_refused_before_zenodo_is_asked(monkeypatch, tmp_path):
+    monkeypatch.setitem(D.HOLD, "WI", "a source's terms")
+    zen = FakeZenodo("https://zenodo.org")
+    with pytest.raises(SystemExit, match="held"):
+        _run(tmp_path, _snapshot(), zen, sandbox=False)
+    assert not zen.calls
+    _run(tmp_path, _snapshot(), FakeZenodo(), sandbox=True)                              # the sandbox still runs
+    assert "TX" in D.HOLD
