@@ -326,6 +326,14 @@ first time, resumable):
 | `WATERLEDGER_DATA_DATE` | pin a snapshot date to reproduce an old result |
 | `WATERLEDGER_WORKERS` | cooling runs at once in a local build: one by default, every core under `waterledger build-state` |
 
+**Citing the data.** Each state's data has its own Zenodo record, separate from the software's: the record's concept DOI cites
+every version, and each deposited snapshot has a DOI of its own, listed in `data.waterledger.org/<ST>/dois.json` ([design
+0032](docs/design/0032-state-data-dois.md)). A deposit is one zip of the snapshot exactly as published, under CC BY 4.0; the
+sources' terms and the attribution they ask for are in [docs/methods/data-licenses.md](docs/methods/data-licenses.md). After
+`waterledger publish`, `waterledger doi ST --date <date>` checks the published snapshot against its manifest, zips it and deposits it
+(`--dry-run` to see the metadata and zip, `--sandbox` for sandbox.zenodo.org). It reads the token from the macOS keychain (service
+`waterledger-zenodo`) or `ZENODO_TOKEN`, and sends `dois.json` to R2 only with `--write-r2`.
+
 ### The models directly
 
 ```python
