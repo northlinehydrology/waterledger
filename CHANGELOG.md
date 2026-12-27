@@ -2,6 +2,14 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+- waterledger. **The gas plant's own air in `est.supply`.** `SupplyScenarioEstimate.gas_air_t`: metric tons a year at the on-site gas
+  plant's stacks for each species `waterledger_models.air` reports (CO2, methane, NOx, CO, VOC, PM, SO2, formaldehyde), from the plant's
+  fuel and net output at p10, p50 and p90, with its NOx controls (selective catalytic reduction on a new turbine by default,
+  `air.default_scr`). It is `supply.gas_air_t`, which `supply_phases` now shares, so a phased plan's gas tons are unchanged. `None` without a
+  gas plant. No number changes, and `MODEL_VERSION` stays 1.18.
+
 ## 3.37.0 (Dec 22, 2026; model 1.18)
 
 waterledger-models' BMI weather inputs take the CSDMS Standard Names the BMI wrappers share (swatplus-bmi, hecras-bmi, hechms-bmi,
