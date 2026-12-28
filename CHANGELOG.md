@@ -2,6 +2,12 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+- waterledger-models. **`CoolingWaterBmi` steps a campus at 0 MW.** A campus closed or not open yet, such as a phase of one that grows,
+  stopped the run with a `ZeroDivisionError` from 3.32.0 to 3.38.0. It now takes its base staff water and no cooling water or power,
+  counts no setpoint hours lost, and books the staff water's heat. No number changes for a campus above 0 MW, and `MODEL_VERSION` stays 1.18.
+
 ## 3.38.0 (Dec 27, 2026; model 1.18)
 
 - waterledger. **The gas plant's own air in `est.supply`.** `SupplyScenarioEstimate.gas_air_t`: metric tons a year at the on-site gas
