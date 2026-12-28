@@ -226,8 +226,8 @@ checked file by file against the manifest, under CC BY 4.0 ([data licenses](meth
   deposited (in R2's `dois.json`, the copy here or the account's Zenodo depositions), when Zenodo has a record for the state that
   `dois.json` doesn't know, or when a draft from a failed run is waiting.
 - **Done when:** the step prints the DOI, and `https://data.waterledger.org/ST/dois.json` lists the date after `--write-r2`.
-- **Approval:** **Andrew's, in chat, for every real deposit and every `--write-r2`.** A Zenodo record can't be deleted and its files
-  can't change. The sandbox run comes first.
+- **Approval:** **Andrew's, in chat, for every real deposit and every `--write-r2`.** A Zenodo record can
+  be deleted by its owner only in its first 30 days, and a tombstone page stays. The sandbox run comes first.
 
 ## For the runner: steps and their done-tests
 

@@ -12,8 +12,9 @@ The data has none. A state's snapshot at data.waterledger.org is dated and never
 citation: a journal asks for a persistent identifier, and a URL says nothing about who made the files or under what terms.
 A study that used Michigan's 2026-12-26 snapshot can name the date, and nothing more durable.
 
-Depositing on Zenodo cannot be taken back. A published record cannot be deleted and its files cannot change. So every
-deposit is a deliberate step that a person runs, after the snapshot is published and checked, never a side effect of a build.
+A Zenodo deposit is hard to take back. Its owner can delete a published record for 30 days, and a tombstone page with the
+citation stays. After that Zenodo deletes only for a justified case such as copyright infringement, and only its support can
+change the files ([managing records](https://help.zenodo.org/docs/deposit/manage-records)). So every deposit is a deliberate step that a person runs, after the snapshot is published and checked, never a side effect of a build.
 
 ## Decisions
 
