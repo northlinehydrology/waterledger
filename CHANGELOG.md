@@ -2,7 +2,7 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
-## Unreleased
+## 3.38.1 (Dec 28, 2026; model 1.18)
 
 - waterledger-models. **`CoolingWaterBmi` steps a campus at 0 MW.** A campus closed or not open yet, such as a phase of one that grows,
   stopped the run with a `ZeroDivisionError` from 3.32.0 to 3.38.0. It now takes its base staff water and no cooling water or power,
