@@ -6,7 +6,7 @@ import yaml
 
 from waterledger_models.datacenter import physics as model
 from waterledger_models.datacenter.bmi import CoolingWaterBmi
-from waterledger_models.datacenter.bmi import INPUTS, OUTPUTS
+from waterledger_models.datacenter.bmi import DRY_MODE, INPUTS, LIMIT, OUTPUTS
 from test_physics_properties import synthetic_weather
 
 TEMP = "atmosphere_bottom_air__temperature"
@@ -554,3 +554,39 @@ def test_returns_by_destination_restart_to_the_bit():
 def test_returns_by_destination_refuses_what_it_cant_send(bad):
     with pytest.raises(ValueError, match="returns"):
         CoolingWaterBmi().initialize({"design": "dry", "returns": bad})
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("plant", list(model.PLANTS))
+@pytest.mark.parametrize("design", list(model.DESIGNS))
+def test_a_campus_with_no_load_steps_with_its_staff_water_alone(design, plant):
+    """0 MW: a campus closed or not open yet, a phase of one that grows. No cooling water and no power, whatever the limit or
+    the dry mode; the staff water's heat is all there is, and it balances. It is what a campus shrinking to nothing comes to."""
+    def day(mw, limit=None, dry=0.0):
+        m = CoolingWaterBmi()
+        m.initialize({"design": design, "plant": plant, "it_capacity_mw": mw, "parameters": {"design_db": 33.0}})
+        m.set_value(TEMP, np.array([39.0]))
+        m.set_value(RH, np.array([30.0]))
+        m.set_value(DRY_MODE, np.array([dry]))
+        if limit is not None:
+            m.set_value(LIMIT, np.array([limit]))
+        m.update()
+        return {n: float(m.get_value(n, np.empty(1))[0]) for n in m.get_output_var_names()}
+
+    staff, used, back = (x * 1e6 / 86400.0 / model.GAL_M3 for x in model.staff_water(model.central_staff(), 0.0))
+    none = day(0.0)
+    assert all(np.isfinite(v) for v in none.values())
+    assert (none[WITHDRAWN], none[CONSUMED], none[RETURNED]) == pytest.approx((staff, used, back), rel=1e-12)
+    for name in ("data_center__electric_power", "data_center__unremoved_heat_power", "data_center__setpoint_lost_time",
+                 "data_center_cooling_water__condensate_volume_flux", "water_user__latent_heat_to_water_power"):
+        assert none[name] == 0.0, name
+    warm = none[RETURNED] * 1000.0 * 4186.0 * (none["water_user_return_water__temperature"] - model.INTAKE_C) / 1e6
+    assert none["water_user__sensible_heat_to_water_power"] == pytest.approx(warm, rel=1e-9)
+    assert none["water_user__sensible_heat_to_water_power"] + none["water_user__heat_to_air_power"] == 0.0
+    for limit in (0.0, staff, 1.0):
+        assert day(0.0, limit) == none
+    assert day(0.0, dry=1.0) == none
+    nearly = day(1e-9)
+    for name, v in none.items():
+        if name != "data_center__setpoint_lost_time":     # hours, not a size: a campus of any load can lose its setpoint
+            assert nearly[name] == pytest.approx(v, rel=1e-6, abs=1e-8), name

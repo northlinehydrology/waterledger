@@ -614,7 +614,11 @@ class CoolingWaterBmi(ScalarPointBmi):
         to_m3s = kwh_per_s / GAL_PER_M3
         mgd_to_m3s = 1e6 / 86400.0 / GAL_PER_M3
         sw, sc, sr = (x * mgd_to_m3s for x in model.staff_water(p, self._mw))
-        cap = 0.0 if self._values[DRY_MODE][0] >= 0.5 else (self._values[LIMIT][0] - sw) / to_m3s
+        load = kwh_per_s > 0      # none: a campus closed or not open yet, with its staff water alone (nothing is per IT kWh then)
+        if self._values[DRY_MODE][0] >= 0.5:
+            cap = 0.0
+        else:
+            cap = (self._values[LIMIT][0] - sw) / to_m3s if load else np.inf
         o = model.hourly_limited(tdb, twb, self._design, p, max(cap, 0.0), rh)
         out = self._values
         out["data_center_cooling_water__withdrawal_volume_flux"][0] = o["withdrawn"][0] * to_m3s + sw
@@ -624,7 +628,7 @@ class CoolingWaterBmi(ScalarPointBmi):
         out["atmosphere_bottom_air__wet_bulb_temperature"][0] = twb[0]
         out["data_center__electric_power"][0] = it(o["power"][0])
         out["data_center__unremoved_heat_power"][0] = it(o["unremoved"][0])
-        if o["unremoved"][0] > 0:
+        if o["unremoved"][0] > 0 and load:
             out["data_center__setpoint_lost_time"][0] += self._dt / 3600.0
         # return water: its temperature mixed by flow, and the dissolved mass taken in, split between the return and the rest
         blow, cond = o["blow"][0] * to_m3s, o["condensate"][0] * to_m3s
@@ -651,11 +655,16 @@ class CoolingWaterBmi(ScalarPointBmi):
         # the campus's heat (design 0026): electricity = latent + sensible heat to water + heat to air, the air's including the fans' heat
         # and less what the outside air brought in; latent at L(T); sensible is the whole return's heat above the intake (blowdown, condensate
         # and staff water, Dec 14): the heat the return's flow at its mixed temperature carries to a reach
-        a = model.heat_accounting(o, twb, self._design, p, out["water_user_intake_water__temperature"][0], sr / to_m3s)
+        t_in = out["water_user_intake_water__temperature"][0]
+        a = model.heat_accounting(o, twb, self._design, p, t_in, sr / to_m3s if load else 0.0)
         for name, key in (("water_user__latent_heat_to_water_power", "latent"), ("water_user__sensible_heat_to_water_power", "sensible"),
                           ("water_user__heat_to_air_power", "air"), ("data_center__fan_heat_power", "fans"),
                           ("data_center__outside_air_heat_power", "outside_air")):
             out[name][0] = it(a[key][0])
+        if not load:              # the staff water's heat, from the building's air, as heat_accounting has it with a load
+            staff_heat = sr * GAL_PER_M3 * model.RETURN_KG_GAL * 4186.0 * (model.STAFF_RETURN_C - t_in) / 1e6     # MW
+            out["water_user__sensible_heat_to_water_power"][0] = staff_heat
+            out["water_user__heat_to_air_power"][0] = -staff_heat
         for alias, name in ALIASES.items():
             out[alias][0] = out[name][0]
 
