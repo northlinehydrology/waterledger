@@ -2,7 +2,7 @@
 manifest and zipped as published, the first deposit starts the state's record and the next is a new version of it, a date already
 deposited is refused (from dois.json or from Zenodo itself), the token never appears in what the step says, and dois.json reaches R2
 only with --write-r2."""
-import hashlib, io, json, os, re, zipfile
+import hashlib, json, os, re, zipfile
 
 import pytest
 
