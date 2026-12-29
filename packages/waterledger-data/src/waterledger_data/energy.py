@@ -146,6 +146,30 @@ def ba_fuel_emissions(ba):
     return {r["fuel"]: {k: float(r[f"{k}_lb_mwh"]) for k in EMISSION_SPECIES} for r in rows}
 
 
+# 40 CFR 98 Subpart C, Table C-1: pipeline natural gas, 53.06 kg CO2 per MMBtu (HHV), the factor waterledger_models.gas.upstream and air close on
+GAS_CO2_LB_PER_MMBTU = 53.06 * 2.2046226218
+
+
+GAS_HEAT_RATE_RANGE = (6.0, 15.0)      # MMBtu/MWh (HHV): the best combined cycles to the oldest steam units and peakers [A]
+
+
+def ba_gas_heat_rate(ba):
+    """MMBtu of gas burned (HHV) per MWh of a balancing authority's gas generation: eGRID2023's gas output CO2 rate in the BA (ba_fuel_emissions,
+    BAGCO2RT) over Table C-1's 53.06 kg CO2 per MMBtu, so the fuel closes on the same carbon the grid's air does [A: all of the class's CO2 from
+    pipeline gas; eGRID's CHP adjustment carries into the rate]. ERCOT 7.42, MISO 7.38, SPP 9.20, the U.S. 7.69 MMBtu/MWh. A BA whose rate is outside
+    GAS_HEAT_RATE_RANGE takes the U.S. rate [A]: eGRID gives a zero where it has no gas generation in the BA though EIA-930 may count some (YAD,
+    CPLW, TPWR and others), a negative one where the gas units' net generation is negative (HST), and 26 MMBtu/MWh at SCL. For the gas production
+    water at the grid's gas plants (grid930.gas_fuel_intensity; design 0014, decision 11 as revised Dec 28, 2026). None for a BA not in eGRID."""
+    rates = ba_fuel_emissions(ba)
+    if rates is None:
+        return None
+    us = ba_fuel_emissions("US")["gas"]["co2"] / GAS_CO2_LB_PER_MMBTU
+    if "gas" not in rates:
+        return us
+    hr = rates["gas"]["co2"] / GAS_CO2_LB_PER_MMBTU
+    return hr if GAS_HEAT_RATE_RANGE[0] <= hr <= GAS_HEAT_RATE_RANGE[1] else us
+
+
 def state_power_water(state):
     """Water at power plants per kWh of electricity used in a state, 2024, from plant-reported data (EIA-923 cooling water and
     EIA-860, flagged reports replaced by the factor for the plant's technology and cooling (from Dec 4, 2026 the thermal plant's energy balance
