@@ -13,6 +13,19 @@ Package changes (code). Changes to the numbers are listed by model version on th
   Withdrawal doesn't move outside SD and OK. `MODEL_VERSION` is not bumped yet. The state table reaches a place's context directly
   (`energy.state_power_water`). The hourly grid water is fit in the stored cell runs (`national.era5.grid_factors`), so it moves
   once they're rerun.
+- waterledger-data and waterledger-models. **Natural evaporation only for reservoirs built for cooling, and never as marginal** (design
+  0024, part 3; methods log, Dec 29, 2026). `docs/methods/power_water/pond_reservoirs.csv` records each pond plant's water body, who
+  built it and for what. 8 plants on city, Corps, hydro or natural lakes are charged forced evaporation only. Mountain Creek Lake takes
+  TWDB's 2,710 acres in place of the counted 155. New columns, adding back to the totals: `ba_fuel_water_2024.csv`
+  `consumed_forced_gal_mwh`, `consumed_natural_gal_mwh`, `withdrawn_forced_gal_mwh`, `withdrawn_natural_gal_mwh`;
+  `state_power_water_2024.csv` `consumed_forced_l_per_kwh`, `consumed_natural_l_per_kwh`; `state_fuel_water_2024.csv`
+  `reported_consumed_natural_gal_mwh`. `energy.ba_fuel_water` returns `consumed_forced`, `consumed_natural`, `withdrawn_forced` and
+  `withdrawn_natural` per fuel, `energy.state_power_water` returns `consumed_forced` and `consumed_natural`, and `grid930.intensity`
+  returns `consumed_forced` and `withdrawn_forced`. `grid.fit` takes `consumed_forced` and `withdrawn_forced` and fits the marginal
+  slope on them. `national.era5.grid_factors` passes them, so the averages stay the totals and the marginal leaves natural evaporation
+  out. Pond plants' consumption is 293,798 million gallons (298,349 in the first build, 213,050 before), all U.S. plants' 1,045,434.
+  ERCOT's average consumption factors: coal 696 gal/MWh, gas 196 (213 in the first build), nuclear 778; forced: coal 378, gas 165,
+  nuclear 358. Texas's state consumption is +21% on 3.38.1 (+25% in the first build).
 
 ## 3.38.1 (Dec 28, 2026; model 1.18)
 

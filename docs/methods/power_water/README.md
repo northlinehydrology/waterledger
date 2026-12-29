@@ -52,6 +52,15 @@ Rules, the same for every state:
   flagged `pond basis: <basis>`. Method and checks: [../methods-log.md](../methods-log.md) (Dec 28, 2026). Inputs beyond the above:
   EIA-860 2024's plant, generator and 6_2 Cooling files in `dl/eia860/x/`, and ERA5 2024 for each plant's cell, fetched into
   `era5_pond_2024/` on first use.
+- From Dec 29, 2026 (Andrew) natural evaporation is counted only where the reservoir was built to cool the plant:
+  `pond_reservoirs.csv` gives each pond plant's water body, who built it and for what, its source, and `built_for_cooling`, with
+  [A] on the judgement calls. A plant on a city, water district, Corps, hydro or natural lake is charged its forced evaporation
+  only. Every table keeps the natural part apart, and the parts add back to the total: `pond_basis_2024.csv`
+  (`adjusted_forced_mg`, `adjusted_natural_mg`), states.py's plants (`cons_natural_adj`, and `wd_natural_adj`, the part of the
+  withdrawal floor it lifts), the state table (`consumed_forced_l_per_kwh`, `consumed_natural_l_per_kwh`), the balancing-authority
+  table (`consumed_forced_gal_mwh`, `consumed_natural_gal_mwh`, `withdrawn_forced_gal_mwh`, `withdrawn_natural_gal_mwh`) and the fuel
+  table (`reported_consumed_natural_gal_mwh`). The grid's marginal water uses the forced factors, since a reservoir's natural evaporation
+  doesn't change with the plant's output.
 - A `review` row in `cooling_water_bodies.csv` is a plant flagged for a water body review and not applied: Martin (FL),
   which reports a cooling pond beside its tower.
 - A plant's withdrawal is at least its consumption [A]. A few plants report water consumed with none withdrawn (2024:
