@@ -113,19 +113,31 @@ def ba_fuel_water(ba):
     arrays, January first. A class EIA-930 reports in the BA with no EIA-923 generation there has the table's fallback row
     (the plants EIA-930 counts in the BA, its region, or the U.S.; model 1.17) [A]; a class with no row takes the U.S.
     factor. Hydro, wind and storage are zero, and solar is zero except where the BA has a concentrating solar plant
-    reporting water. None for a BA not in the table (Alaska and Hawaii have none in EIA-930)."""
+    reporting water. None for a BA not in the table (Alaska and Hawaii have none in EIA-930).
+
+    From Dec 29, 2026 each fuel also has "consumed_forced", "consumed_natural", "withdrawn_forced" and "withdrawn_natural": the
+    consumption split into the plants' own (forced) evaporation and cooling reservoirs' natural evaporation (counted only where the
+    reservoir was built to cool the plant; docs/methods/power_water/pond_basis.py), and the part of the withdrawal that natural
+    evaporation lifts. Forced + natural = the total. The natural part doesn't scale with a plant's MWh, so the grid's marginal water
+    uses the forced factors (waterledger_data.grid930.intensity, waterledger_models.grid.fit). A table without the columns reads as all
+    forced."""
     import numpy as np
     rows = list(csv.DictReader(open(BA_FUEL_TABLE, encoding="utf-8")))
     us = {r["fuel"]: r for r in rows if r["ba"] == "US"}
     mine = [r for r in rows if r["ba"] == ba]
     if not mine:
         return None
-    zero = {"consumed_gal_mwh": "0", "withdrawn_gal_mwh": "0", "withdrawn_saline_gal_mwh": "0"}
+    zero = {"consumed_gal_mwh": "0", "withdrawn_gal_mwh": "0", "withdrawn_saline_gal_mwh": "0", "consumed_natural_gal_mwh": "0",
+            "withdrawn_natural_gal_mwh": "0"}
     out = {}
     for fuel in ("coal", "gas", "nuclear", "oil", "hydro", "solar", "wind", "geothermal", "storage", "other", "unknown"):
         by_m = {int(r["month"]): r for r in mine if r["fuel"] == fuel and r["consumed_gal_mwh"] != ""}
         src = [by_m.get(m) or us.get("other" if fuel == "unknown" else fuel) or zero for m in range(1, 13)]
-        out[fuel] = {k: np.array([float(s[f"{k}_gal_mwh"]) for s in src]) for k in ("consumed", "withdrawn", "withdrawn_saline")}
+        f = {k: np.array([float(s[f"{k}_gal_mwh"]) for s in src]) for k in ("consumed", "withdrawn", "withdrawn_saline")}
+        for k in ("consumed", "withdrawn"):
+            f[f"{k}_natural"] = np.array([float(s.get(f"{k}_natural_gal_mwh") or 0) for s in src])
+            f[f"{k}_forced"] = f[k] - f[f"{k}_natural"]
+        out[fuel] = f
     return out
 
 
@@ -151,13 +163,17 @@ def state_power_water(state):
     EIA-860, flagged reports replaced by the factor for the plant's technology and cooling (from Dec 4, 2026 the thermal plant's energy balance
     on the fleet's 2024 heat rates, design 0026; Macknick et al. 2012 medians for cooling reservoirs and biomass, and for every factor before), blended with the main balancing authority by the state's
     net import share, then updated with the 2022 plant reports and Siddik et al. 2024 on the same basis; docs/methods/power_water): {"consumed", "consumed_lo", "consumed_hi", "withdrawn", "withdrawn_lo",
-    "withdrawn_hi" (L/kWh), "withdrawn_fresh", "withdrawn_saline" (L/kWh, adding to "withdrawn"; saline includes brackish), "main_ba", "import_share", "wind_share", "solar_share", "pv_share_of_wind_solar", "year"}, or None."""
+    "withdrawn_hi" (L/kWh), "withdrawn_fresh", "withdrawn_saline" (L/kWh, adding to "withdrawn"; saline includes brackish), "consumed_forced",
+    "consumed_natural" (L/kWh, adding to "consumed": the plants' own evaporation and cooling reservoirs' natural evaporation, counted only
+    where the reservoir was built for the plant; from Dec 29, 2026), "main_ba", "import_share", "wind_share", "solar_share", "pv_share_of_wind_solar", "year"}, or None."""
     num = lambda v: float(v) if v not in ("", None) else None
     for r in csv.DictReader(open(STATE_TABLE, encoding="utf-8")):
         if r["state"] == state and r["consumed_l_per_kwh"]:
             return {"consumed": num(r["consumed_l_per_kwh"]), "consumed_lo": num(r["consumed_lo"]), "consumed_hi": num(r["consumed_hi"]),
                     "withdrawn": num(r["withdrawn_l_per_kwh"]), "withdrawn_lo": num(r["withdrawn_lo"]), "withdrawn_hi": num(r["withdrawn_hi"]),
                     "withdrawn_fresh": num(r["withdrawn_fresh_l_per_kwh"]), "withdrawn_saline": num(r["withdrawn_saline_l_per_kwh"]),
+                    "consumed_forced": num(r.get("consumed_forced_l_per_kwh", r["consumed_l_per_kwh"])),
+                    "consumed_natural": num(r.get("consumed_natural_l_per_kwh", "0")),
                     "main_ba": r["main_ba"], "import_share": num(r["import_share"]), "wind_share": num(r["wind_share"]),
                     "solar_share": num(r["solar_share"]), "pv_share_of_wind_solar": num(r["pv_share_of_wind_solar"]), "year": 2024}
     return None

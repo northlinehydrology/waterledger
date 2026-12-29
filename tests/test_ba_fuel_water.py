@@ -81,3 +81,19 @@ def test_unknown_ba_has_none():
 def test_basis_recorded():
     bases = {r["basis"] for r in csv.DictReader(open(en.BA_FUEL_TABLE, encoding="utf-8"))}
     assert bases <= {"month", "year", "plant", "region", "us", "none", "missing"}
+
+
+def test_forced_plus_natural_is_the_total():
+    """Each factor splits into the plants' own (forced) water and cooling reservoirs' natural evaporation (Dec 29, 2026), adding back exactly;
+    natural evaporation is never negative, and never more than the total."""
+    t = pd.read_csv(en.BA_FUEL_TABLE).dropna(subset=["consumed_gal_mwh"])
+    for k in ("consumed", "withdrawn"):
+        assert ((t[f"{k}_forced_gal_mwh"] + t[f"{k}_natural_gal_mwh"] - t[f"{k}_gal_mwh"]).abs() <= 0.006).all(), k
+        assert (t[f"{k}_natural_gal_mwh"] >= 0).all() and (t[f"{k}_natural_gal_mwh"] <= t[f"{k}_gal_mwh"] + 0.006).all(), k
+    for fuel, d in en.ba_fuel_water("ERCO").items():
+        for k in ("consumed", "withdrawn"):
+            assert np.allclose(d[f"{k}_forced"] + d[f"{k}_natural"], d[k]), (fuel, k)
+    # natural evaporation only at thermal plants on reservoirs; ERCOT's coal and nuclear carry it (Comanche Peak, Martin Lake, STP)
+    assert (t[t.fuel.isin(["hydro", "wind", "solar", "storage"])].consumed_natural_gal_mwh == 0).all()
+    erco = en.ba_fuel_water("ERCO")
+    assert (erco["coal"]["consumed_natural"] > 0).all() and (erco["nuclear"]["consumed_natural"] > 0).all()

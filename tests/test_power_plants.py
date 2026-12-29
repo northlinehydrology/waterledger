@@ -158,3 +158,14 @@ def test_michigan_utilities_carry_a_balancing_authority():
     for n in ("Indiana Michigan Power Company", "City of Niles", "City of Sturgis", "Midwest Energy Cooperative"):
         assert ba(n) == "PJM"
     assert en.grid_water()["MISO"]["consumed_excl_hydro"] == 1.5699
+
+
+def test_state_consumption_splits_into_forced_and_natural():
+    """The state table's consumption is the plants' own evaporation plus cooling reservoirs' natural evaporation (Dec 29, 2026), adding back."""
+    for r in csv.DictReader(open(en.STATE_TABLE, encoding="utf-8")):
+        if not r["consumed_l_per_kwh"]:
+            continue
+        w = en.state_power_water(r["state"])
+        assert w["consumed_forced"] + w["consumed_natural"] == pytest.approx(w["consumed"], abs=0.0011), r["state"]
+        assert 0 <= w["consumed_natural"] <= w["consumed"], r["state"]
+    assert en.state_power_water("TX")["consumed_natural"] > 0
