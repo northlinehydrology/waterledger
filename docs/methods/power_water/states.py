@@ -24,6 +24,12 @@ Method
                      .heat_limit at the plant's own 2024 operating heat rate from EIA-923, or the fleet's where it has none,
                      is combined heat and power, or is outside 0.7-2.5 times the fleet's [A]). Ponds aren't checked: their
                      consumption counts the pond's natural evaporation too (design 0024, Andrew Nov 26)
+  ponds            = from Dec 28, 2026, a pond plant in pond_basis_2024.csv (pond_basis.py, run after a first pass of this script)
+                     takes that table's consumption: its report put on one basis, the plant's forced evaporation plus the
+                     reservoir's natural evaporation over the area counted for it, or the pond balance's where it reported none or
+                     more than its heat and reservoir could evaporate. The 1,500 gal/MWh and zero-consumption flags don't apply to
+                     those plants, a plant whose consumption moves is flagged 'pond basis: <basis>', and its withdrawal is at least
+                     its consumption, the consumption uncut by it [A: a reservoir's evaporation is replaced by its inflow]
   adjusted         = flagged consumption (and flagged recirculating withdrawal) replaced by the factor for the plant's
                      technology and cooling class x cooled gen (factor(), below);
                      withdrawal at least consumption [A] (a plant reporting consumption with no withdrawal took at least
@@ -44,6 +50,7 @@ from waterledger_models.thermal import physics as TP
 H = os.path.dirname(os.path.abspath(__file__))
 D = os.environ.get('WL_POWER_WORK', os.path.join(H, 'work'))
 L_PER_GAL = 3.78541
+POND_BASIS = os.path.join(H, 'pond_basis_2024.csv')
 W, C = 'Water Withdrawal Volume (Million Gallons)', 'Water Consumption Volume (Million Gallons)'
 GEN = ['Net Generation from Steam Turbines (MWh)', 'Net Generation Associated with Single Shaft Combined Cycle Units (MWh)',
        'Net Generation Associated with Combined Cycle Gas Turbines (MWh)']
@@ -69,6 +76,15 @@ MK_RANGE = {
     ('coal', 'dry'): ((2, 2), (2, 2)), ('nuclear', 'dry'): ((2, 2), (2, 2)),
 }
 COOL = {'ON': 'once', 'OC': 'once', 'RC': 'pond', 'RI': 'tower', 'RN': 'tower', 'RF': 'tower', 'DC': 'dry', 'HR': 'tower', 'OT': 'tower'}
+
+
+def pond_basis():
+    """pond_basis.py's table, {plant code: (basis, adjusted consumption, MG)}: empty before it has been written."""
+    if not os.path.exists(POND_BASIS):
+        return {}
+    t = pd.read_csv(POND_BASIS)
+    t = t[t.basis != 'no area']
+    return {int(k): (b, float(a)) for k, b, a in zip(t.plant_code, t.basis, t.adjusted_cons_mg)}
 
 
 def water_bodies():
@@ -204,19 +220,23 @@ def main():
     p['heat_rate'] = p['Plant Code'].map(plant_heat_rates(page1_2024()))
     p['heat_limit'] = [heat_limit(t, c, h) for t, c, h in zip(p.tech, p.cool, p.heat_rate)]
 
+    ponds = pond_basis()
     flags, cons_adj, wd_adj, cons_bu, wd_bu = [], [], [], [], []
     for r in p.itertuples():
         f = []
         mc, mw = factor(r.tech, r.cool)
         g = max(r.gen_basis, 0.0)
+        pb = ponds.get(int(r[2])) if r.cool == 'pond' else None
         if r.cons > r.wd * 1.001 and r.wd > 0:
             f.append('cons>withdrawal')
         if r.cons > 0 and r.wd == 0:
             f.append('no withdrawal, cons reported')
-        if r.c_gpm == r.c_gpm and r.c_gpm > 1500:
+        if r.c_gpm == r.c_gpm and r.c_gpm > 1500 and pb is None:
             f.append('cons>1500gal/MWh')
-        if r.cons == 0 and r.wd > 0 and r.cool in ('once', 'pond'):
+        if r.cons == 0 and r.wd > 0 and r.cool in ('once', 'pond') and pb is None:
             f.append(f'zero cons ({r.cool})')
+        if pb is not None and abs(pb[1] - r.cons) > 1e-6 * max(r.cons, 1.0):
+            f.append(f'pond basis: {pb[0]}')
         if r.wd_gpm == r.wd_gpm and r.cool in ('tower', 'pond') and r.wd_gpm > 25000:
             f.append(f'withdrawal>{25000} gal/MWh ({r.cool})')
         if g == 0 and (r.wd > 0 or r.cons > 0):
@@ -229,7 +249,10 @@ def main():
         bad_w = any(x.startswith('withdrawal>') for x in f)
         ca = mc * g / 1e6 if bad_c else r.cons
         wa = mw * g / 1e6 if bad_w else r.wd
-        ca = min(ca, wa) if wa > 0 else ca
+        if pb is not None:
+            ca = pb[1]
+        elif wa > 0:
+            ca = min(ca, wa)
         cons_adj.append(ca)
         wd_adj.append(max(wa, ca))      # [A] a plant reporting consumption with no withdrawal took at least that much
         cons_bu.append(mc * g / 1e6)
