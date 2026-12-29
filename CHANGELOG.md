@@ -10,7 +10,9 @@ Package changes (code). Changes to the numbers are listed by model version on th
   2024, with natural evaporation counted over the area its average heat needs (2.84 acres per MW [A]). The plant table is
   `docs/methods/power_water/pond_basis_2024.csv`, written by `pond_basis.py`. Pond plants' consumption rises 40% (213 to 298 billion
   gallons in 2024), all U.S. plants' 8.8%. ERCOT's consumption factors: coal 485 to 696 gal/MWh, gas 176 to 214, nuclear 672 to 778.
-  Withdrawal doesn't move outside SD and OK. `MODEL_VERSION` is not bumped yet: the estimates change once the cells are rerun.
+  Withdrawal doesn't move outside SD and OK. `MODEL_VERSION` is not bumped yet. The state table reaches a place's context directly
+  (`energy.state_power_water`). The hourly grid water is fit in the stored cell runs (`national.era5.grid_factors`), so it moves
+  once they're rerun.
 
 ## 3.38.1 (Dec 28, 2026; model 1.18)
 
