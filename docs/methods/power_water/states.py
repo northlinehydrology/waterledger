@@ -29,7 +29,9 @@ Method
                      reservoir's natural evaporation over the area counted for it, or the pond balance's where it reported none or
                      more than its heat and reservoir could evaporate. The 1,500 gal/MWh and zero-consumption flags don't apply to
                      those plants, a plant whose consumption moves is flagged 'pond basis: <basis>', and its withdrawal is at least
-                     its consumption, the consumption uncut by it [A: a reservoir's evaporation is replaced by its inflow]
+                     its consumption, the consumption uncut by it [A: a reservoir's evaporation is replaced by its inflow].
+                     From Dec 29, 2026 the natural part (counted only where the reservoir was built to cool the plant) is kept
+                     apart: cons_natural_adj, and wd_natural_adj, the part of the withdrawal the natural evaporation lifts it by
   adjusted         = flagged consumption (and flagged recirculating withdrawal) replaced by the factor for the plant's
                      technology and cooling class x cooled gen (factor(), below);
                      withdrawal at least consumption [A] (a plant reporting consumption with no withdrawal took at least
@@ -79,12 +81,14 @@ COOL = {'ON': 'once', 'OC': 'once', 'RC': 'pond', 'RI': 'tower', 'RN': 'tower', 
 
 
 def pond_basis():
-    """pond_basis.py's table, {plant code: (basis, adjusted consumption, MG)}: empty before it has been written."""
+    """pond_basis.py's table, {plant code: (basis, adjusted consumption, its natural evaporation part, MG)}: empty before it has been
+    written."""
     if not os.path.exists(POND_BASIS):
         return {}
     t = pd.read_csv(POND_BASIS)
     t = t[t.basis != 'no area']
-    return {int(k): (b, float(a)) for k, b, a in zip(t.plant_code, t.basis, t.adjusted_cons_mg)}
+    nat = t.adjusted_natural_mg if 'adjusted_natural_mg' in t else pd.Series(0.0, index=t.index)
+    return {int(k): (b, float(a), float(n)) for k, b, a, n in zip(t.plant_code, t.basis, t.adjusted_cons_mg, nat)}
 
 
 def water_bodies():
@@ -221,7 +225,7 @@ def main():
     p['heat_limit'] = [heat_limit(t, c, h) for t, c, h in zip(p.tech, p.cool, p.heat_rate)]
 
     ponds = pond_basis()
-    flags, cons_adj, wd_adj, cons_bu, wd_bu = [], [], [], [], []
+    flags, cons_adj, wd_adj, cons_bu, wd_bu, cons_nat, wd_nat = [], [], [], [], [], [], []
     for r in p.itertuples():
         f = []
         mc, mw = factor(r.tech, r.cool)
@@ -249,15 +253,19 @@ def main():
         bad_w = any(x.startswith('withdrawal>') for x in f)
         ca = mc * g / 1e6 if bad_c else r.cons
         wa = mw * g / 1e6 if bad_w else r.wd
+        nat = 0.0
         if pb is not None:
-            ca = pb[1]
+            ca, nat = pb[1], pb[2]
         elif wa > 0:
             ca = min(ca, wa)
         cons_adj.append(ca)
         wd_adj.append(max(wa, ca))      # [A] a plant reporting consumption with no withdrawal took at least that much
+        cons_nat.append(nat)
+        wd_nat.append(max(wa, ca) - max(wa, ca - nat))       # the part of the withdrawal floor that is natural evaporation
         cons_bu.append(mc * g / 1e6)
         wd_bu.append(mw * g / 1e6)
     p['flag'], p['cons_adj'], p['wd_adj'], p['cons_bu'], p['wd_bu'] = flags, cons_adj, wd_adj, cons_bu, wd_bu
+    p['cons_natural_adj'], p['wd_natural_adj'] = cons_nat, wd_nat
     p['saline_share'] = np.where(p.wd > 0, p.wd_saline / p.wd.where(p.wd > 0), 0.0)
     p['wd_saline_adj'] = p.wd_adj * p.saline_share
     p['wd_saline_bu'] = p.wd_bu * p.saline_share
@@ -285,6 +293,7 @@ def main():
             'wd_fresh_l_kwh_rep': round(lk(g.wd_fresh.sum()), 2), 'cons_fresh_l_kwh_rep': round(lk(g.cons_fresh.sum()), 3),
             'wd_saline_l_kwh_adj': round(lk(g.wd_saline_adj.sum()), 3),
             'wd_l_kwh_adj': round(lk(g.wd_adj.sum()), 2), 'cons_l_kwh_adj': round(lk(g.cons_adj.sum()), 3),
+            'cons_natural_l_kwh_adj': round(lk(g.cons_natural_adj.sum()), 3), 'wd_natural_l_kwh_adj': round(lk(g.wd_natural_adj.sum()), 3),
             'wd_l_kwh_macknick_bu': round(lk(g.wd_bu.sum()), 2), 'cons_l_kwh_macknick_bu': round(lk(g.cons_bu.sum()), 3),
             'consumed_frac_adj': round(g.cons_adj.sum() / g.wd_adj.sum(), 4) if g.wd_adj.sum() > 0 else np.nan,
             'n_plants': len(g), 'n_flagged': len(fl),

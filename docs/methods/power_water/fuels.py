@@ -39,6 +39,7 @@ def main():
                      'withdrawn_lo': round(sum(x * r[1][0] for x, r in zip(w, rng)), 1), 'withdrawn_hi': round(sum(x * r[1][1] for x, r in zip(w, rng)), 1),
                      'saline_share': round(sum(x * m[1] * s for x, m, s in zip(w, med, g.saline_share)) / wd, 4) if wd else 0.0,
                      'reported_consumed_gal_mwh': round(g.cons_adj.sum() * 1e6 / g.gen_basis.sum(), 1),
+                     'reported_consumed_natural_gal_mwh': round(g.cons_natural_adj.sum() * 1e6 / g.gen_basis.sum(), 1),
                      'reported_withdrawn_gal_mwh': round(g.wd_adj.sum() * 1e6 / g.gen_basis.sum(), 1)})
     o = pd.DataFrame(rows).sort_values(['state', 'fuel'])
     o.to_csv(TAB, index=False, lineterminator='\n')
