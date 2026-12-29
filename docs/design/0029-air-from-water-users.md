@@ -283,7 +283,10 @@ its upstream as on-site gas does.
 - **Part 2:** gas competition through PyPSA (decision 11's externality): what a campus's on-site gas pushes off the grid when supply
   binds. It starts with what PyPSA-USA's gas sector carries and pypsa-bmi exposes.
 - **Not in part 1:**
-  - Water Ledger's plain grid share (`GridEmissionsBmi`), which has no gas fuel to apply this to yet.
+  - Water Ledger's plain grid share (`GridEmissionsBmi`), which has no gas fuel to apply this to yet. The water side now has its
+    grid gas (Dec 28, 2026; design 0014, decision 11 as revised): `grid.fit_fuel` and `GridGasSupplyBmi` give the gas burned at the
+    BA's plants for a user's electricity, and the same `upstream` factor gives its water. The grid's upstream methane on that gas is
+    still to come.
   - Upstream CO2 (flaring, compressor fuel).
   - Water to process gas and to test pipelines.
 

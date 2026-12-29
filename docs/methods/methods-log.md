@@ -8,6 +8,60 @@ Layer-by-layer notes for the national tier (places, water supply, wastewater, re
 [national-tier-notes.md](national-tier-notes.md); county water use sources are in [water-use-sources.md](water-use-sources.md).
 This log covers decisions that cut across layers, and points there for detail.
 
+## Dec 28, 2026: the water used to produce the gas, on site and on the grid (built, not released)
+
+**Decided** (Andrew, Dec 28: "do both fixes"). Water Ledger left gas production water out on both sides: the grid's power plant water was
+the plants' own (EIA-923, `ba_fuel_water`), and the supply scenarios' gas plant stopped at the fence (design 0014, decision 11). Only Basin
+Ledger's `GasPlantBmi` and `upstream.by_generator` carried it. So a comparison of on-site gas with grid power was even but incomplete. Now the
+gas burned for a user's electricity carries the water used to produce it, wherever it is burned, on one factor.
+
+**What it is.**
+- **The factor.** `waterledger_models.gas.upstream` (design 0029, decision 11): the water to hydraulically fracture new wells per GJ of the oil
+  and gas they produce, Raimi (2020), Table 1, from Kondash et al. (2018) and EIA's new-well production, by play, 2012-2016. Central is 2016,
+  low and high the least and most of 2012-2016 [A]. The default supply is "us" (MethaneAIR's 12 basins together), whose water is the six
+  plays together: 15.3 L/GJ, 16.1 L or 4.27 gal per MMBtu (HHV) [A]. A basin or a mix can be set (`gas_supply`). The intensity is over the
+  year's new-well production, so it overstates the water over a well's life [A: an upper bound]; water to process gas and test pipelines is
+  left out. Treated as consumed [A]: fracturing water mostly stays underground or returns as produced water that is disposed of by injection.
+- **On site.** The gas plant's fuel in `est.supply` (`gas_fuel_mw`, the average hour, MW HHV) x 3.412 MMBtu/MWh x 8,766 h x the factor:
+  `SupplyScenarioEstimate.gas_supply_water`.
+- **On the grid.** Each hour, EIA-930's gas generation in the balancing authority x the BA's gas heat rate, over its net generation
+  (`waterledger_data.grid930.gas_fuel_intensity`), on the same screened hours as the grid's water and air; an hour of negative net gas
+  generation (station service while off) burns none [A]. The heat rate is eGRID2023's gas output CO2 rate in the BA (BAGCO2RT) over 40 CFR
+  98 Table C-1's 53.06 kg CO2 per MMBtu, so the fuel closes on the carbon the grid's air already uses [A: all of the class's CO2 from
+  pipeline gas; eGRID's CHP adjustment carries into the rate]. ERCOT 7.42, MISO 7.38, PJM 7.41, SPP 9.20, the U.S. 7.69 MMBtu/MWh. A BA whose
+  rate is outside 6-15 MMBtu/MWh takes the U.S. rate [A]: eGRID gives zero where it has no gas generation though EIA-930 counts some, a
+  negative rate at HST and 26 MMBtu/MWh at SCL. The hours are fit by month, UTC hour and temperature bin, average and marginal (Theil-Sen),
+  like the water (`grid.fit_fuel`, `grid.FuelTable`), and applied to the user's own hours (`grid.RunFuel`; `GridGasSupplyBmi` steps it).
+  `est.grid_gas_supply_water` and each scenario's `grid_gas_supply_water` give the gas (MMBtu a year) and its water (MG a year, and as an
+  average day), at the central case with the low and high cases beside.
+- **Its own line.** The water is used in the supply basin, not the site's. It is never added to the campus's water, the gas plant's own
+  water or the power plants' water, so no published number moves. There is no peak day: the water is used when the wells are drilled.
+
+**Size, predicted before building and then found.** At a combined cycle's 7,500 Btu/kWh: about 32 gal per MWh of gas generation for the U.S.
+supply, 48 for the Permian, 20 for the Haynesville; ERCOT's grid burns 3.25 MMBtu of gas per MWh of its own generation (2019-2025), so about
+14 gal per MWh of its whole mix, and MISO 2.55 MMBtu, about 11 gal. Found, 300 MW hybrid campus, 40 draws, p50:
+
+| Place | Grid gas, MMBtu a year (average / marginal) | Its water, MG a year (average / marginal) | Grid plants' own water, MGD | On-site combined cycle: gas, its water, the plant's own water |
+|---|---|---|---|---|
+| Taylor, TX (ERCOT), 240 MW average | 6.83 M / 10.87 M | 29.1 (0.080 MGD) / 46.4 | 1.33 consumed | 14.3 M MMBtu, 61.1 MG (0.167 MGD), 1.08 MGD |
+| Gaines Twp., MI (MISO), 229 MW average | 5.12 M / 7.34 M | 21.8 (0.060 MGD) / 31.3 | 1.68 consumed | 13.8 M MMBtu, 59.0 MG (0.162 MGD), 0.99 MGD |
+
+So the gas's own water adds about 4-6% to the grid plants' water on the average mix and 15-17% to an on-site combined cycle's, in
+another basin. The U.S. supply's central case is also its high case (2016 was the six plays' most water per GJ), so the range runs only down.
+
+**Considered.** A BA-to-supply-basin table (ERCOT's gas from the Permian, Eagle Ford and Haynesville, PJM's from Appalachia): not built, since
+no source we have gives a BA's gas by basin; left for Andrew. Counting the water inside the grid's power plant water: no, it is used far away
+and on a different clock. Upstream methane on the grid's gas: the same fuel would carry it (`upstream.factors`'s methane), still to come.
+
+**Short form** (for the methods pages and briefs): "Gas burned for a campus's electricity, at its own gas plant or at the grid's gas plants,
+also used water where it was produced: about 4.3 gallons per MMBtu for hydraulic fracturing (Raimi 2020, the six main plays, 2016), or about
+30 gallons per MWh from a gas plant. It is shown on its own line, in the gas supply basin, and not added to the site's water or the power
+plants'."
+
+**Not yet in the published estimates.** Stored cell runs carry no grid gas, so `est.grid_gas_supply_water` is None at their places until
+`waterledger era5 run ST --add-grid-air` runs them again (same draws and weather, so the water is unchanged) and the snapshots are rebuilt.
+`est.supply` and battery cell plants fit at the place and have it now.
+
 ## Dec 7, 2026: the hours are on the sun's clock (a correction to Nov 1's "local standard time")
 
 **What it is.** Since Nov 1 every hourly record (ERA5 cells, ISD stations, Open-Meteo points) is fetched in UTC and its hours labelled
