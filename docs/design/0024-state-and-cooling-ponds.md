@@ -166,3 +166,16 @@ stored results or the site. Putting it there would follow the standard treatment
 
 A storage pond (no heat: a reservoir between a source and a user, or a tailings pond) should come from the same pieces: the volume, mass
 and makeup rules here without the heat. That is the reason to keep those parts separate from the surface energy balance.
+
+## Part 3: the fleet's pond plants on this basis (Dec 28, 2026; built, not released)
+
+Decision 1 counts all of a pond's evaporation. EIA-923's pond plants don't report that way: many report only their forced evaporation.
+`docs/methods/power_water/pond_basis.py` runs every pond-class plant's reservoir through `ponds.physics.step` for 2024 (ERA5 at the plant,
+the plant's own condenser heat). Each report is read as forced-only or total, and the plant is put on forced plus natural, with natural
+counted over the area its average heat needs (2.84 acres per MW [A]). So a city, Corps, hydro or natural lake isn't charged whole to the
+plant that also cools on it. The power plant tables (`state_power_water_2024.csv`, `ba_fuel_water_2024.csv`) take the result. Method,
+results and open items: `docs/methods/methods-log.md`, Dec 28, 2026. The component itself is unchanged.
+
+Found on the way: the shadow pond's natural evaporation is a median 1.19 times TWDB's gross lake evaporation at 24 Texas reservoirs in
+2024. Brady, Graves and Geyer's function was fit on heated ponds, and a lake function for the shadow pond is an open choice.
+

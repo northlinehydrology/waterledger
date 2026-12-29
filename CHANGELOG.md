@@ -2,6 +2,16 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+- waterledger-data. **Cooling-reservoir plants on one basis** (design 0024, part 3; methods log, Dec 28, 2026).
+  `tables/state_power_water_2024.csv`, `ba_fuel_water_2024.csv` and `state_fuel_water_2024.csv` are rebuilt with every pond plant's
+  consumption put on forced plus natural evaporation: its report read as forced-only or total against the cooling pond balance on ERA5
+  2024, with natural evaporation counted over the area its average heat needs (2.84 acres per MW [A]). The plant table is
+  `docs/methods/power_water/pond_basis_2024.csv`, written by `pond_basis.py`. Pond plants' consumption rises 40% (213 to 298 billion
+  gallons in 2024), all U.S. plants' 8.8%. ERCOT's consumption factors: coal 485 to 696 gal/MWh, gas 176 to 214, nuclear 672 to 778.
+  Withdrawal doesn't move outside SD and OK. `MODEL_VERSION` is not bumped yet: the estimates change once the cells are rerun.
+
 ## 3.38.1 (Dec 28, 2026; model 1.18)
 
 - waterledger-models. **`CoolingWaterBmi` steps a campus at 0 MW.** A campus closed or not open yet, such as a phase of one that grows,
