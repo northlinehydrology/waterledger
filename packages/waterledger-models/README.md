@@ -50,7 +50,9 @@ pip install "waterledger-models[all]"   # with xarray ensembles, BMI components 
   `RunWater`, the plant water in any user's Monte Carlo, which the data center and battery runs both call. The same for the
   plants' air (design 0029): `fit_emissions`, an `EmissionTable` of CO2, NOx, SO2, CH4 and N2O per MWh from EIA-930's mix and
   eGRID's rates, `emission_lookup`, `GridEmissionsBmi`, and `RunAir`, the plants' air in any user's Monte Carlo (`air=` on
-  `runs.run_location`, the data center and battery runs; round 6): metric tons a year and kg on the 1-in-10-year peak day.
+  `runs.run_location`, the data center and battery runs; round 6): metric tons a year and kg on the 1-in-10-year peak day. And the
+  gas burned there (design 0014, decision 11 as revised Dec 28, 2026): `fit_fuel`, a `FuelTable` of MMBtu per MWh, `fuel_lookup`,
+  `GridGasSupplyBmi` and `RunFuel` (`fuel=`), with `gas.upstream.supply_water` for the water used to produce it.
 - `datacenter.lake`: lake-source (once-through) cooling for a campus, on `once_through`.
 - `datacenter.ensemble`: vectorized ensembles as xarray, dask across locations (`[ensemble]`).
 - `datacenter.bmi`: `CoolingWaterBmi` and `LakeCoolingBmi`, CSDMS BMI 2.0 with CSDMS Standard Names (`[bmi]`), on the public

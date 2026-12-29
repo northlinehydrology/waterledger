@@ -23,6 +23,7 @@ Results, {design: {stat: {"p10", "p50", "p90", "central"}}}:
     power_mw_avg, power_mw_peak_1in10 (the highest hour, at full capacity), power_mw_peak_day_1in10 (the peak day's average, at the peak load)
     grid_<BA>_<kind>_avg and _peak_1in10                                                                                 with grid= (grid.RunWater)
     grid_<BA>_air_<kind>_annual_t and _peak_1in10_kg                                                                     with air= (grid.RunAir)
+    grid_<BA>_fuel_<kind>_annual_mmbtu and _peak_1in10_mmbtu                                                             with fuel= (grid.RunFuel)
     whatever `extra` returns                                                                                             with extra=
 
 A Supplied's `joint` names balances whose parts must come from the same draws (a gas plant's withdrawn = consumed + returned; its fuel =
@@ -34,15 +35,15 @@ draw closes in every percentile too. The part's own p10 / p50 / p90 stay the per
 from each draw's hourly electricity (the power supply scenarios, design 0014: what serves it, and the water that takes) without the runner keeping
 every draw's hours, and can pair draws of its own with the type's by index. If `extra` has a setup(times, tdb, twb, rh), it is called once, after
 the model's. It returns {stat: value}, or a Supplied whose hourly water and grid-served MW the runner summarizes as it does the type's own:
-daily statistics under the names given, and water and air at the power plants through the same grid.RunWater and grid.RunAir, under
-"<prefix>_grid_<BA>_<kind>" and "<prefix>_grid_<BA>_air_<kind>".
+daily statistics under the names given, and water, air and gas at the power plants through the same grid.RunWater, grid.RunAir and grid.RunFuel,
+under "<prefix>_grid_<BA>_<kind>", "<prefix>_grid_<BA>_air_<kind>" and "<prefix>_grid_<BA>_fuel_<kind>".
 """
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from waterledger_models.daily import daily_stats, groups
-from waterledger_models.grid import RunAir, RunWater
+from waterledger_models.grid import RunAir, RunFuel, RunWater
 from waterledger_models.heat_rejection import wet_bulb
 
 MONTHLY = ("withdrawn", "consumed")      # the roles that also get months, 90 days and the worst year
@@ -93,9 +94,10 @@ def joint_percentiles(total, parts):
     return out
 
 
-def run_location(model, times, temps, rhs, designs=None, grid=None, extra=None, air=None):
+def run_location(model, times, temps, rhs, designs=None, grid=None, extra=None, air=None, fuel=None):
     """Monte Carlo for each design at one location (module docstring). grid: {BA: {kind: gal/MWh for each hour of `times`}}, as grid.RunWater
-    takes it; air: {BA: {kind: lb/MWh for each hour}}, as grid.RunAir takes it (design 0029, round 6). extra: called as extra(design, p, hours, i)
+    takes it; air: {BA: {kind: lb/MWh for each hour}}, as grid.RunAir takes it (design 0029, round 6); fuel: {BA: {kind: MMBtu/MWh for each hour}},
+    as grid.RunFuel takes it (design 0014, decision 11 as revised Dec 28, 2026). extra: called as extra(design, p, hours, i)
     for every draw; its results join the type's (module docstring)."""
     tdb = np.array(temps, dtype=float)
     rh = np.array(rhs, dtype=float)
@@ -109,6 +111,7 @@ def run_location(model, times, temps, rhs, designs=None, grid=None, extra=None, 
     year_ends = np.r_[np.flatnonzero(hour_years[1:] != hour_years[:-1]) + 1, len(hour_years)]
     plant_water = RunWater(grid, day_index, len(uniq), [g.start for g in by[0]]) if grid else None
     plant_air = RunAir(air, day_index, len(uniq), [g.start for g in by[0]]) if air else None
+    plant_fuel = RunFuel(fuel, day_index, len(uniq), [g.start for g in by[0]]) if fuel else None
     model.setup(times, tdb, twb, rh)
     if extra is not None and hasattr(extra, "setup"):
         extra.setup(times, tdb, twb, rh)
@@ -147,12 +150,15 @@ def run_location(model, times, temps, rhs, designs=None, grid=None, extra=None, 
             if plant_air:                                # and the air there (design 0029, round 6)
                 for k, v in plant_air.stats(h.mw, mw_peak).items():
                     acc.setdefault(k, []).append(v)
+            if plant_fuel:                               # and the gas burned there (design 0014, decision 11 as revised Dec 28, 2026)
+                for k, v in plant_fuel.stats(h.mw, mw_peak).items():
+                    acc.setdefault(k, []).append(v)
             if extra is not None:
                 got = extra(design, p, h, i)
                 if isinstance(got, Supplied):
                     water_stats(acc, got.water, got.peak)
                     joint.update(got.joint)
-                    for plant in (plant_water, plant_air):
+                    for plant in (plant_water, plant_air, plant_fuel):
                         if plant:
                             for prefix, mw in got.grid_mw.items():
                                 for k, v in plant.stats(mw, (got.grid_mw_peak or got.grid_mw)[prefix]).items():

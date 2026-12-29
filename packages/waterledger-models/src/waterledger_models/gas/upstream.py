@@ -94,6 +94,12 @@ def factors(supply="us", case: str = "central") -> dict:
             "water_m3_per_mmbtu": water * MMBTU_GJ / 1000.0}
 
 
+def supply_water(mmbtu, supply="us", case: str = "central"):
+    """m3 of water used to produce `mmbtu` of gas delivered (HHV), from a supply basin or a mix, for one case: the same factor for a campus's own gas
+    plant and the grid's gas plants (design 0014, decision 11 as revised Dec 28, 2026). The water is used in the supply basin, not the user's."""
+    return mmbtu * factors(supply, case)["water_m3_per_mmbtu"]
+
+
 GAS_CARRIERS = ("gas", "CCGT", "OCGT")
 
 
