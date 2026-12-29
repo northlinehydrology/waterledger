@@ -1,5 +1,6 @@
-"""Cooling-reservoir plants' consumption on one basis: the plant's forced evaporation plus the reservoir's natural evaporation, as design
-0024 counts a pond (Andrew, Nov 26, 2026: "Count all"), in every state.
+"""Cooling-reservoir plants' consumption on one basis: the plant's forced evaporation plus, where the reservoir was built to cool the plant,
+its natural evaporation, as design 0024 counts a pond (Andrew, Nov 26, 2026: "Count all"; Dec 29, 2026: natural evaporation only for
+reservoirs built for cooling, and never as marginal), in every state.
 
 Why. EIA-923's pond plants don't report on one basis. Some report only the evaporation their heat adds (Comanche Peak, 326 gal/MWh in 2024),
 others the reservoir's whole evaporation (South Texas Project, 1,031). states.py kept each plant's report and doesn't check ponds against
@@ -15,6 +16,8 @@ Inputs (read-only, in $WL_POWER_WORK as for states.py):
   dl/eia860/x/6_2_EnviroEquip_Y2024.xlsx      Cooling: pond surface area (acres) and volume (acre-feet) by cooling system (EIA-860 2024)
   era5_pond_2024/<cell>.npz    fetched here on first use: ERA5 hourly weather for 2024 at each plant's cell, from Open-Meteo's open copy
                                (waterledger_data.era5's source and cell rule; CC-BY 4.0; era5.CITATION and era5.ATTRIBUTION)
+  pond_reservoirs.csv          beside this script: each reservoir's water body, who built it and for what, and whether it was built to cool the
+                               plant (built_for_cooling), with a source per row and [A] on the judgement calls
 Output: pond_basis_2024.csv beside this script, one row per pond-class plant; states.py reads it.
 
 Method, the same in every state ([A] marks an assumption)
@@ -22,7 +25,7 @@ Method, the same in every state ([A] marks an assumption)
               overrides where the review in cooling_water_bodies.csv found otherwise). Its area is the largest pond area any of its
               plants reports to EIA-860 [A: the same reservoir is listed once per cooling system, so areas aren't summed]; its volume the
               largest volume. A reservoir with no reported area takes the counted area below, and a volume at the median depth of the
-              ponds that report both [A]
+              ponds that report both [A]. A reservoir in AREA takes its area and volume from the source named there instead
   heat        each plant's condenser heat = net x (heat rate x (1 - stack share) / Btu per kWh - 1 / (1 - auxiliary share)), MWh per MWh,
               from thermal.physics' stack and auxiliary shares for its technology and the plant's own 2024 operating heat rate where it is
               within 0.7-2.5 times the fleet's (states.HR_RANGE), else the fleet's (thermal.physics.HEAT_RATE). Net is its cooled
@@ -35,23 +38,29 @@ Method, the same in every state ([A] marks an assumption)
   pond        waterledger_models.ponds.physics.step, hourly, on the reservoir's area and volume with the plants' heat; its shadow pond
               (no plant heat, the same weather and size) gives the natural evaporation. 2024 is run twice and the second pass kept, so
               the pond starts the year warm [A]. Forced = total - natural; both are split among a reservoir's plants by their heat
-  counted     the natural evaporation of the reservoir's area up to the area its plants' heat needs: k acres per MW of their average 2024
+  purpose     natural evaporation is counted only where the reservoir was built to cool the plant (pond_reservoirs.csv, built_for_cooling;
+              Andrew, Dec 29, 2026). A city or water district's supply lake, a Corps lake, a river authority's hydro lake or a natural lake that
+              a plant also cools on would evaporate without the plant, so the plant is charged its forced evaporation only. A lake its owner
+              built for the plant's cooling beside hydro or pumped storage (Lake Norman, Lake Keowee, Monticello) is counted [A]
+  counted     where it is counted, the natural evaporation of the reservoir's area up to the area its plants' heat needs: k acres per MW of their average 2024
               load (cooled generation over the year's hours), k the upper quartile of acres per nameplate MW over the reservoirs whose
               plants ran at a capacity factor of at least 0.5 (operable steam and combined cycle nameplate, EIA-860), the design case
-              [A]. A pond built for a baseload plant counts all of its evaporation (0024); a city or Corps reservoir, a hydro lake or a
-              natural lake that a plant also cools on doesn't, past the area its heat needs, and nor does a pond around a steam plant
-              that rarely runs. Lake Ray Hubbard (22,745 acres; Lake Hubbard ran at a capacity factor of 0.21) and Caddo Lake (26,800
-              acres) are the cases. NAMEPLATE=1 counts by nameplate instead, for comparison
+              [A]. A pond built for a baseload plant counts all of its evaporation (0024); a pond around a steam plant that rarely runs
+              counts only the area its heat needs. NAMEPLATE=1 counts by nameplate instead, for comparison
   basis       reported consumption R against the model's forced F and total F + N (N the natural evaporation of the reservoir's whole
               area, the plant's share, which is what a plant reporting its total would report), on a log scale:
                 x = ln(R / F) / ln((F + N) / F)
-              forced    x <= 0.35: R + the counted natural evaporation
-              total     x >= 0.65: R - N + the counted natural evaporation (R where the whole area is counted)
+              forced    x <= 0.35: forced R, natural the counted natural evaporation
+              total     x >= 0.65: forced R - N, natural the counted (R where the whole area is counted)
               unclear   between: R as reported [A: kept, since it may be either; listed for review]
               close     (F + N) / F < 1.25, too close to tell [A]: R as reported
-              filled    no consumption reported, or R above 1.5 x (F + N) [A]: the model's F + the counted natural evaporation (the
-                        balance, as design 0026 has it for towers, in place of Macknick et al.'s pond medians)
-              idle      no cooled generation in 2024: R as reported
+              filled    no consumption reported, or R above 1.5 x (F + N) [A]: the model's F, natural the counted (the balance, as
+                        design 0026 has it for towers, in place of Macknick et al.'s pond medians)
+              idle      no cooled generation in 2024: R as reported, all forced
+              A report kept as reported (unclear, close) is split as forced up to the model's F and natural for the rest, up to the
+              counted natural evaporation [A], so its natural part is what can't be the plant's heat
+  columns     adjusted_forced_mg + adjusted_natural_mg = adjusted_cons_mg. states.py carries the natural part through, and the grid's
+              marginal water leaves it out (it doesn't scale with MWh)
   tolerance   0.35 and 0.65 [A] split the log distance between the two bases in thirds-ish, so a plant within about a third of either is
               taken as reporting it
 """
@@ -85,6 +94,10 @@ X_FORCED, X_TOTAL, CLOSE, ABOVE = 0.35, 0.65, 1.25, 1.5          # [A] the basis
 NAMEPLATE = os.environ.get('NAMEPLATE') == '1'                     # count by nameplate rather than average load (comparison only)
 # The review in cooling_water_bodies.csv: Thomas C Ferguson's water body is Lake LBJ, not Lake Fayette as EIA-860 names it
 RESERVOIR = {4937: 'lake lbj'}
+PURPOSE = os.path.join(H, 'pond_reservoirs.csv')
+# A reservoir EIA-860 gives no area for, whose area and volume are on record (acres, acre-feet, source): the counted area stood in before,
+# which made Mountain Creek Lake a 155-acre pond
+AREA = {'TX:mountain creek lake': (2710.0, 22840.0, 'TWDB reservoir page, conservation pool')}
 GEN = ['Net Generation from Steam Turbines (MWh)', 'Net Generation Associated with Single Shaft Combined Cycle Units (MWh)',
        'Net Generation Associated with Combined Cycle Gas Turbines (MWh)']
 
@@ -180,20 +193,30 @@ def run_pond(w, month, heat_mw_by_month, area_m2, volume_m3):
     return ev * M3_GAL / 1e6, nat * M3_GAL / 1e6, float(np.mean(temps)), float(np.max(temps))
 
 
+def built_for_cooling():
+    """{reservoir: True where it was built to cool the plant} from pond_reservoirs.csv."""
+    t = pd.read_csv(PURPOSE)
+    return {r: bool(b) for r, b in zip(t.reservoir, t.built_for_cooling)}
+
+
 def classify(r, f, n_full, n_counted, gen):
-    """(basis, adjusted MG) for reported r, modeled forced f and natural n_full (whole area) and n_counted (counted area), all MG."""
+    """(basis, adjusted forced MG, adjusted natural MG) for reported r, modeled forced f and natural n_full (whole area) and n_counted
+    (counted area: 0 where the reservoir wasn't built for cooling), all MG."""
+    def kept(basis):
+        nat = min(n_counted, max(r - f, 0.0))
+        return basis, r - nat, nat
     if gen <= 0:
-        return 'idle', r
+        return 'idle', r, 0.0
     if r <= 0 or r > ABOVE * (f + n_full):
-        return 'filled', f + n_counted
+        return 'filled', f, n_counted
     if f <= 0 or (f + n_full) / f < CLOSE:
-        return 'close', r
+        return kept('close')
     x = math.log(r / f) / math.log((f + n_full) / f)
     if x <= X_FORCED:
-        return 'forced', r + n_counted
+        return 'forced', r, n_counted
     if x >= X_TOTAL:
-        return 'total', max(r - n_full, 0.0) + n_counted
-    return 'unclear', r
+        return 'total', max(r - n_full, 0.0), n_counted
+    return kept('unclear')
 
 
 def main():
@@ -230,6 +253,10 @@ def main():
     pond['cell'] = [era5.cell(la, lo)['id'] for la, lo in zip(pond.Latitude, pond.Longitude)]
     first = pond.groupby('reservoir').cell.first()
     fetch(first.values)
+    cooling = built_for_cooling()
+    missing = sorted(set(pond.reservoir) - set(cooling))
+    if missing:
+        raise SystemExit(f'pond_reservoirs.csv has no row for {missing}: add who built each and for what')
 
     rows = []
     for rid, grp in pond.groupby('reservoir'):
@@ -250,19 +277,24 @@ def main():
         counted_acres = counted_per_mw * (mw_res if NAMEPLATE else load_mw) if (mw_res if NAMEPLATE else load_mw) > 0 else np.nan
         area = grp.area.max()
         reported_area = area == area
-        if not reported_area:
-            area = counted_acres
         vol = grp.vol.max()
-        if not vol == vol or not reported_area:
+        if not reported_area and rid in AREA:
+            area, vol = AREA[rid][0], AREA[rid][1]
+        elif not reported_area:
+            area = counted_acres
+        if not vol == vol or (not reported_area and rid not in AREA):
             vol = area * ACRE_M2 * depth / ACRE_FT_M3
         if not area == area or area <= 0:
             for r in grp.itertuples():
-                rows.append({'plant_code': r[2], 'state': r.State, 'plant': r[3], 'reservoir': rid, 'basis': 'no area', 'adjusted_cons_mg': r.cons})
+                rows.append({'plant_code': r[2], 'state': r.State, 'plant': r[3], 'reservoir': rid, 'basis': 'no area', 'adjusted_forced_mg': r.cons,
+                             'adjusted_natural_mg': 0.0, 'adjusted_cons_mg': r.cons})
             continue
         w, month = weather(first[rid])
         total, natural, t_mean, t_max = run_pond(w, month, heat, area * ACRE_M2, vol * ACRE_FT_M3)
         forced = max(total - natural, 0.0)
         share_counted = min(1.0, counted_acres / area) if counted_acres == counted_acres else 1.0
+        if not cooling[rid]:
+            share_counted = 0.0
         heat_by_plant = {k: q[k] * max(gen, 0.0) for k, gen in zip(grp['Plant Code'], grp.gen_basis)}
         heat_sum = sum(heat_by_plant.values())
         for r in grp.itertuples():
@@ -270,17 +302,21 @@ def main():
             hs = heat_by_plant[k] / heat_sum if heat_sum > 0 else 1.0 / len(grp)
             f, n_full = forced * hs, natural * hs
             n_counted = n_full * share_counted
-            basis, adj = classify(r.cons, f, n_full, n_counted, r.gen_basis)
+            basis, adj_f, adj_n = classify(r.cons, f, n_full, n_counted, r.gen_basis)
+            adj = adj_f + adj_n
             gpm = lambda mg: round(mg * 1e6 / r.gen_basis, 1) if r.gen_basis > 0 else np.nan      # noqa: E731
             rows.append({'plant_code': k, 'state': r.State, 'plant': r[3], 'tech': r.tech, 'reservoir': rid, 'cell': first[rid],
-                         'area_acres': round(area, 1), 'area_reported': bool(reported_area), 'volume_acre_ft': round(vol),
+                         'built_for_cooling': cooling[rid], 'area_acres': round(area, 1),
+                         'area_reported': bool(reported_area), 'area_source': 'EIA-860' if reported_area else AREA.get(rid, (0, 0, 'counted'))[2], 'volume_acre_ft': round(vol),
                          'nameplate_mw': round(r.mw, 1), 'counted_acres': round(area * share_counted * hs, 1),
                          'gen_mwh': round(r.gen_basis), 'heat_rate': round(hrs[k]), 'condenser_mwh_per_mwh': round(q[k], 3),
                          'pond_mean_c': round(t_mean, 1), 'pond_max_c': round(t_max, 1),
                          'natural_in_yr': round(natural / (area * ACRE_M2) * 1e6 / M3_GAL / 0.0254, 1),
                          'reported_cons_mg': round(r.cons, 1), 'forced_mg': round(f, 1), 'natural_mg': round(n_full, 1),
                          'natural_counted_mg': round(n_counted, 1), 'reported_gal_mwh': gpm(r.cons), 'forced_gal_mwh': gpm(f),
-                         'total_gal_mwh': gpm(f + n_full), 'basis': basis, 'adjusted_cons_mg': round(adj, 1), 'adjusted_gal_mwh': gpm(adj)})
+                         'total_gal_mwh': gpm(f + n_full), 'basis': basis, 'adjusted_forced_mg': round(adj_f, 1),
+                         'adjusted_natural_mg': round(round(adj, 1) - round(adj_f, 1), 1), 'adjusted_cons_mg': round(adj, 1),
+                         'adjusted_forced_gal_mwh': gpm(adj_f), 'adjusted_natural_gal_mwh': gpm(adj_n), 'adjusted_gal_mwh': gpm(adj)})
         print(f'{rid}: {len(grp)} plant(s), {area:.0f} ac, natural {rows[-1]["natural_in_yr"]} in/yr, forced {forced:.0f} MG, '
               f'natural {natural:.0f} MG ({share_counted:.2f} counted)', flush=True)
     out = pd.DataFrame(rows).sort_values(['state', 'plant_code'])
