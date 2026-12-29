@@ -144,3 +144,28 @@ def test_theil_sen():
     y[::10] += 1e6                                                   # a tenth of the points wild
     assert grid.theil_sen(y, x) == pytest.approx(3.0)
     assert np.isnan(grid.theil_sen(y, np.ones(100)))
+
+
+def test_marginal_leaves_out_natural_evaporation():
+    """A load-following plant on a cooling reservoir: 200 gal/MWh of its own evaporation and 300 of the reservoir's natural evaporation, which
+    doesn't change with its output (Dec 29, 2026). The average is the total; the marginal slope, fit on the forced intensity, is 200, where fit
+    on the total it would be 500."""
+    rng = np.random.default_rng(1)
+    hour = np.arange(H0, H0 + 3 * 8760)
+    month, hod, _ = grid.calendar(hour)
+    temp = 10 + 12 * np.sin(2 * np.pi * (month - 3) / 12) + rng.normal(0, 3, hour.size)
+    base = np.full(hour.size, 1000.0)
+    pond = 400 + 40 * np.clip(temp - 10, 0, None) + rng.normal(0, 20, hour.size)
+    g = base + pond
+    forced = (base * 100 + pond * 200) / g
+    total = (base * 100 + pond * 500) / g
+    w = total + 100
+    tab = grid.fit("TEST", hour, total, w, g, temp, consumed_forced=forced, withdrawn_forced=forced + 100)
+    both = grid.fit("TEST", hour, total, w, g, temp)
+    alone = grid.fit("TEST", hour, forced, forced + 100, g, temp)
+    f = grid.lookup(tab, month, hod, temp)
+    assert np.sum(f["consumed"] * g) == pytest.approx(np.sum(total * g), rel=1e-9)        # the average closes on the total
+    assert np.allclose(tab.consumed, both.consumed) and np.allclose(tab.marginal_consumed, alone.marginal_consumed)
+    assert np.nanmedian(tab.marginal_consumed) == pytest.approx(200, abs=5)
+    assert np.nanmedian(both.marginal_consumed) == pytest.approx(500, abs=5)
+    assert np.allclose(tab.marginal_withdrawn, alone.marginal_withdrawn)

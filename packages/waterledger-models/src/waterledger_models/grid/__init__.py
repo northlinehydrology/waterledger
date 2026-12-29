@@ -14,7 +14,10 @@ UTC hour, the hours are split into temperature bins (quintiles by default), and 
               can be wrong without carrying it off (model 1.17; before, an ordinary least-squares slope, which single-hour
               spikes in EIA-930 carried to 2,500-3,000 gal/MWh in AZPS). Only pairs of hours the caller marks as pairable
               are used (`pair_ok`: waterledger_data.grid930.intensity screens spikes, dropouts and gaps). Where a bin has
-              too few hour pairs or no spread in generation, the month's average stands in.
+              too few hour pairs or no spread in generation, the month's average stands in. From Dec 29, 2026 the slope is
+              fit on the forced intensity where the caller gives one (`consumed_forced`, `withdrawn_forced`: the plant water
+              without cooling reservoirs' natural evaporation, which doesn't change with output), and the month's forced
+              average stands in for it; the average stays the total, forced plus natural.
 A factor outside the range of the BA's fuel factors for its month (`bounds`) is reported, never changed: fit() warns and
 lists it in the table's meta["outside"]. An average can't leave the range unless a class's generation is negative (pumped
 hydro, batteries); a marginal slope can if, as the BA's generation rises, a water-free class falls while a thermal class
@@ -144,18 +147,31 @@ def _fit(hour_utc, series, generation, temp_c, bins=BINS, pair_ok=None):
     return edges, avg, marginal, tuple(int(y) for y in np.unique(year[ok]))
 
 
-def fit(ba, hour_utc, consumed, withdrawn, generation, temp_c, bins=BINS, pair_ok=None, bounds=None):
+def fit(ba, hour_utc, consumed, withdrawn, generation, temp_c, bins=BINS, pair_ok=None, bounds=None, consumed_forced=None,
+        withdrawn_forced=None):
     """A GridTable from a BA's hourly intensity (gal/MWh), generation (MW) and the user's air temperature (degC) on the
     same UTC hours. Hours with any of them missing are left out. `pair_ok` (bool per hour), where given, marks the hours that
-    may be differenced with the hour before; `bounds` ({"consumed": (lo, hi), "withdrawn": (lo, hi)}, 12 monthly values each),
-    the range of the BA's fuel factors, against which every factor is checked (module docstring)."""
-    edges, avg, marginal, years = _fit(hour_utc, {"consumed": consumed, "withdrawn": withdrawn}, generation, temp_c, bins, pair_ok)
-    outside = check(avg, marginal, bounds) if bounds else []
+    may be differenced with the hour before; `bounds` ({"consumed": (lo, hi), "withdrawn": (lo, hi)}, 12 monthly values each,
+    and "consumed_forced", "withdrawn_forced" where given), the range of the BA's fuel factors, against which every factor is
+    checked (module docstring). `consumed_forced` and `withdrawn_forced`, where given, are the intensity without cooling
+    reservoirs' natural evaporation (waterledger_data.grid930.intensity): the marginal slopes are fit on them, the averages on
+    the totals, so the marginal never carries natural evaporation."""
+    series = {"consumed": consumed, "withdrawn": withdrawn}
+    for k, x in (("consumed_forced", consumed_forced), ("withdrawn_forced", withdrawn_forced)):
+        if x is not None:
+            series[k] = x
+    edges, avg, marginal, years = _fit(hour_utc, series, generation, temp_c, bins, pair_ok)
+    used = {k: f"{k}_forced" if f"{k}_forced" in marginal else k for k in ("consumed", "withdrawn")}     # the series each slope is fit on
+    mc, mw = marginal[used["consumed"]], marginal[used["withdrawn"]]
+    outside = []
+    if bounds:
+        b = {k: bounds[k] for k in ("consumed", "withdrawn") if k in bounds}
+        outside = check({k: avg[k] for k in b}, {k: marginal[used[k]] for k in b}, b,
+                        {k: bounds.get(used[k], bounds[k]) for k in b})
     if outside:
         warnings.warn(f"{ba}: {len(outside)} grid factors outside the range of its fuel factors, e.g. {outside[0]}", stacklevel=2)
     return GridTable(ba=ba, edges=edges, consumed=avg["consumed"], withdrawn=avg["withdrawn"],
-                     marginal_consumed=marginal["consumed"], marginal_withdrawn=marginal["withdrawn"], years=years,
-                     meta={"outside": outside})
+                     marginal_consumed=mc, marginal_withdrawn=mw, years=years, meta={"outside": outside})
 
 
 SPECIES = ("co2", "nox", "so2", "ch4", "n2o")
@@ -214,19 +230,21 @@ def plant_emissions(table, mw, month, hour_utc_of_day, temp_c):
 TOLERANCE = 0.5                # gal/MWh: the fuel factors are kept to two decimals
 
 
-def check(avg, marginal, bounds):
+def check(avg, marginal, bounds, marginal_bounds=None):
     """Factors outside the BA's fuel-factor range for their month: [(kind, month 1-12, where, value, lo, hi)], where is
-    ("hour", h, bin) for an average and ("bin", bin) for a marginal."""
+    ("hour", h, bin) for an average and ("bin", bin) for a marginal. A marginal is checked against `marginal_bounds` where given
+    (the forced factors' range, for a slope fit on the forced intensity), else `bounds`."""
     out = []
     for k, (lo, hi) in bounds.items():
+        mlo, mhi = (np.asarray(x, dtype=float) for x in (marginal_bounds or {}).get(k, (lo, hi)))
         lo, hi = np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)
         for m in range(12):
             a = avg[k][m]
             for h, i in zip(*np.nonzero(np.isfinite(a) & ((a < lo[m] - TOLERANCE) | (a > hi[m] + TOLERANCE)))):
                 out.append((k, m + 1, ("hour", int(h), int(i)), round(float(a[h, i]), 1), round(float(lo[m]), 1), round(float(hi[m]), 1)))
             r = marginal[k][m]
-            for i in np.flatnonzero(np.isfinite(r) & ((r < lo[m] - TOLERANCE) | (r > hi[m] + TOLERANCE))):
-                out.append((f"marginal_{k}", m + 1, ("bin", int(i)), round(float(r[i]), 1), round(float(lo[m]), 1), round(float(hi[m]), 1)))
+            for i in np.flatnonzero(np.isfinite(r) & ((r < mlo[m] - TOLERANCE) | (r > mhi[m] + TOLERANCE))):
+                out.append((f"marginal_{k}", m + 1, ("bin", int(i)), round(float(r[i]), 1), round(float(mlo[m]), 1), round(float(mhi[m]), 1)))
     return out
 
 

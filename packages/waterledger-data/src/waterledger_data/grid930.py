@@ -254,7 +254,12 @@ def intensity(ba, factors=None):
     is an hour screen() leaves out (a spike, a dropout or a gap); a class not reported in an hour is 0 MW. "pair_ok" marks the
     hours that may be differenced with the hour before (model 1.17), "screened" counts the screened hours by class, and "bounds"
     gives {"consumed": (lo, hi), "withdrawn": (lo, hi)}, 12 monthly values each: the lowest and highest factor among the classes
-    with generation in the BA in that month, which the BA's average and marginal factors are checked against."""
+    with generation in the BA in that month, which the BA's average and marginal factors are checked against.
+
+    "consumed_forced" and "withdrawn_forced" (from Dec 29, 2026) are the same hours on the forced factors alone, without cooling
+    reservoirs' natural evaporation (energy.ba_fuel_water); the grid's marginal water is fit on them, since a reservoir's natural
+    evaporation doesn't change with the plant's output. Factors without them (a caller's own) take the totals, and "bounds" has their
+    range too."""
     from waterledger_data import energy
     f = factors or energy.ba_fuel_water(ba)
     if f is None:
@@ -262,12 +267,13 @@ def intensity(ba, factors=None):
     d = hourly(ba)
     month = (d["hour"].astype("datetime64[h]").astype("datetime64[M]").astype(int) % 12)
     gen, ok, out = _own_hours(d)
-    for k in ("consumed", "withdrawn", "withdrawn_saline"):
+    f = {fuel: {**x, **{f"{k}_forced": x.get(f"{k}_forced", x[k]) for k in ("consumed", "withdrawn")}} for fuel, x in f.items()}
+    for k in ("consumed", "withdrawn", "withdrawn_saline", "consumed_forced", "withdrawn_forced"):
         water = sum(np.nan_to_num(d[fuel]) * f[fuel][k][month] for fuel in FUELS)
         out[k] = np.where(ok, water / np.where(ok, gen, 1.0), np.nan)
     runs = [[fuel for fuel in FUELS if np.any(np.nan_to_num(d[fuel][ok & (month == m)]) > 0)] for m in range(12)]
     out["bounds"] = {}
-    for k in ("consumed", "withdrawn"):
+    for k in ("consumed", "withdrawn", "consumed_forced", "withdrawn_forced"):
         v = [[f[fuel][k][m] for fuel in runs[m]] or [np.nan] for m in range(12)]
         out["bounds"][k] = (np.array([min(x) for x in v]), np.array([max(x) for x in v]))
     return out
