@@ -6,12 +6,15 @@ Supply needs the campus's own hours, so it runs at the place every time and is n
 wind (waterledger_data.era5.supply); the campus's Monte Carlo runs there through the shared runner with the scenarios as its extra
 (waterledger_models.supply.scenario); the residual's grid water uses the place's balancing authority, fit on the cell's own hours as the cell
 runs fit it (national.era5.grid_factors), and its grid air the same BA's emission rates on the same hours (national.era5.grid_emission_factors;
-design 0029, round 6); renewables' land and runoff use the place's rain and the site's land before.
+design 0029, round 6). The gas burned for the campus, at its own gas plant and at the grid's gas plants (national.era5.grid_fuel_factors), carries the
+water used to produce it, in the supply basin, one factor for both (gas_supply_water and grid_gas_supply_water; design 0014, decision 11 as revised
+Dec 28, 2026); renewables' land and runoff use the place's rain and the site's land before.
 
 Supply reads only the facility's hourly electricity, so it is the same for every water user type; it waits on design 0010's facility contract
 only for types other than data centers. Lake-source cooling has no air weather to run, as with weather="local".
 """
-from waterledger.estimate import GridAir, GridWater, Range, SupplyScenarioEstimate, grid_air
+from waterledger.estimate import (GridAir, GridGasSupplyWater, GridWater, Range, SupplyScenarioEstimate, gas_supply_water, grid_air,
+                                  grid_gas_supply_water)
 
 DRAWS = 400
 HOURS_A_YEAR = 8766.0
@@ -73,11 +76,12 @@ def estimate_supply(est, scenarios, n=DRAWS, seed=7, storm_years=None):
     ba = est.grid_water.balancing_authority if est.grid_water else place_ba(site.place.context())    # a cell run before 3.18.0 may lack it
     grid = E.grid_factors(cid, times, t, [ba]) if ba else {}
     air = E.grid_emission_factors(cid, times, t, [ba]) if ba else {}
+    fuel = E.grid_fuel_factors(cid, times, t, [ba]) if ba else {}
     model = lambda: cooling._CoolingRuns(n, seed, f.it_mw, cooling.HOUR_BLOCK, f.plant, True)
     lat, lon = site.place.lat, site.place.lon
     sized = S.size(model(), times, t, rh, scenarios, f.cooling, wx, lat, lon)
     res = runs.run_location(model(), times, t, rh, designs=(f.cooling,), grid=grid or None, extra=S.Supply(sized, wx, lat, lon, n),
-                            air=air or None)[f.cooling]
+                            air=air or None, fuel=fuel or None)[f.cooling]
     ctx = site.place.context()
     rain = ctx.climate.rain_in if ctx.climate else None
     storm = ctx.climate.design_storms_in.get(str(storm_years)) if (storm_years and ctx.climate) else None
@@ -97,6 +101,7 @@ def estimate_supply(est, scenarios, n=DRAWS, seed=7, storm_years=None):
                           marginal_consumed_peak_day=R(f"grid_{ba}_marginal_consumed_peak_1in10"),
                           marginal_withdrawn_peak_day=R(f"grid_{ba}_marginal_withdrawn_peak_1in10"))
         a = _grid_air(res, pre, ba) if sc.residual == "grid" else (GridAir.zero(ba) if ba else None)
+        gg = _grid_gas(res, pre, ba) if sc.residual == "grid" else (GridGasSupplyWater.zero(ba) if ba else None)
         foot = land.footprint(sc, rain, storm, site.land_before or "farm", site.place.state) if rain and (sc.pv_mw or sc.wind_mw) else {}
         out[name] = SupplyScenarioEstimate(
             residual=sc.residual, pv_mw=sc.pv_mw, wind_mw=sc.wind_mw, gas=dict(vars(sc.gas)) if sc.gas else None,
@@ -109,7 +114,8 @@ def estimate_supply(est, scenarios, n=DRAWS, seed=7, storm_years=None):
             gas_fuel_mw=R("gas_fuel_mw_avg") if sc.gas else None, gas_served_mw=J("gas_served_mw_avg") if sc.gas else None,
             gas_heat_rejected_mw=J("gas_heat_rejected_mw_avg") if sc.gas else None,
             gas_air_t=gas_air_t(dict(vars(sc.gas)), R("gas_fuel_mw_avg"), J("gas_served_mw_avg")) if (sc.gas and R("gas_fuel_mw_avg")) else None,
-            grid_water=g, grid_air=a, land=_plain(foot), weather={"cell": cid, "correction": bool(note.get("applied")), "draws": n, "wind_100m_mean_ms": round(wind_ms, 2)},
+            gas_supply_water=gas_supply_water(_annual_mmbtu(R("gas_fuel_mw_avg"))) if (sc.gas and R("gas_fuel_mw_avg")) else None,
+            grid_water=g, grid_air=a, grid_gas_supply_water=gg, land=_plain(foot), weather={"cell": cid, "correction": bool(note.get("applied")), "draws": n, "wind_100m_mean_ms": round(wind_ms, 2)},
             notes=([LOW_WIND_NOTE.format(ms=wind_ms, low=W.LOW_WIND_MS)] if (sc.wind_mw and calm) else [])
                   + ([NO_GRID_NOTE.format(ba=ba or "no balancing authority")] if (sc.residual == "grid" and g is None) else []))
     return out
@@ -133,6 +139,20 @@ def _grid_air(res, pre, ba):
     b = lambda k: {"lo": res[k]["p10"], "mid": res[k]["p50"], "hi": res[k]["p90"]}
     return grid_air({k: {"annual_t": b(f"{pre}grid_{ba}_air_{k}_annual_t"), "peak_day_kg": b(f"{pre}grid_{ba}_air_{k}_peak_1in10_kg")}
                      for k in AIR_KINDS}, ba)
+
+
+def _annual_mmbtu(fuel_mw):
+    """MMBtu a year (HHV) from a gas plant's fuel on an average hour, MW (HHV), at each percentile."""
+    from waterledger_models.gas.upstream import MMBTU_PER_MWH
+    return Range(**{q: getattr(fuel_mw, q) * MMBTU_PER_MWH * HOURS_A_YEAR for q in ("p10", "p50", "p90")})
+
+
+def _grid_gas(res, pre, ba):
+    """The residual's GridGasSupplyWater from a supply run's results under prefix `pre`, or None where the BA's gas wasn't fit."""
+    if not ba or f"{pre}grid_{ba}_fuel_gas_annual_mmbtu" not in res:
+        return None
+    b = lambda k: {"lo": res[k]["p10"], "mid": res[k]["p50"], "hi": res[k]["p90"]}
+    return grid_gas_supply_water({k: {"annual_mmbtu": b(f"{pre}grid_{ba}_fuel_{k}_annual_mmbtu")} for k in ("gas", "marginal_gas")}, ba)
 
 
 def _plain(x):

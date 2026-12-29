@@ -353,9 +353,10 @@ def test_a_cell_run_for_a_neighbor_runs_again_with_both_states_bas(cache, monkey
     monkeypatch.setattr(E, "anchors", lambda cells, store=None: [])
     monkeypatch.setattr(E, "grid_factors", lambda cid, times, temps, bas: {b: {"consumed": np.zeros(len(times))} for b in bas})
     monkeypatch.setattr(E, "grid_emission_factors", lambda cid, times, temps, bas: {b: {"co2": np.zeros(len(times))} for b in bas})
+    monkeypatch.setattr(E, "grid_fuel_factors", lambda cid, times, temps, bas: {b: {"gas": np.zeros(len(times))} for b in bas})
     calls, fetch = [], lambda ids: [_synthetic(c) for c in ids]
 
-    def run(times, temps, rhs, n, seed, mw, grid=None, air=None):
+    def run(times, temps, rhs, n, seed, mw, grid=None, air=None, fuel=None):
         calls.append(sorted(grid or {}))
         return {"towers": {"withdrawn_avg": {"p50": float(np.mean(temps))}}}
 
@@ -375,9 +376,10 @@ def test_add_grid_air_reruns_only_the_cells_run_without_it(cache, monkeypatch):
     monkeypatch.setattr(E, "anchors", lambda cells, store=None: [])
     monkeypatch.setattr(E, "grid_factors", lambda cid, times, temps, bas: {b: {"consumed": np.zeros(len(times))} for b in bas})
     monkeypatch.setattr(E, "grid_emission_factors", lambda cid, times, temps, bas: {b: {"co2": np.zeros(len(times))} for b in bas})
+    monkeypatch.setattr(E, "grid_fuel_factors", lambda cid, times, temps, bas: {b: {"gas": np.zeros(len(times))} for b in bas})
     calls, fetch = [], lambda ids: [_synthetic(c) for c in ids]
 
-    def run(times, temps, rhs, n, seed, mw, grid=None, air=None):
+    def run(times, temps, rhs, n, seed, mw, grid=None, air=None, fuel=None):
         calls.append(sorted(air or {}))
         return {"towers": {"withdrawn_avg": {"p50": float(np.mean(temps))}}}
 
@@ -393,3 +395,9 @@ def test_add_grid_air_reruns_only_the_cells_run_without_it(cache, monkeypatch):
     E.run_part("OH", 1, 1, workers=1, draws=5, cells=cells, run=run, fetch=fetch, add_air=True)
     assert calls == [["PJM"], ["PJM"], ["PJM"]]
     assert json.load(open(old, encoding="utf-8"))["grid"]["air"]
+    rec = json.load(open(old, encoding="utf-8"))
+    assert rec["grid"]["fuel"]
+    del rec["grid"]["fuel"]                                  # as a cell run with grid air but before the grid gas (Dec 28, 2026)
+    json.dump(rec, open(old, "w", encoding="utf-8"))
+    E.run_part("OH", 1, 1, workers=1, draws=5, cells=cells, run=run, fetch=fetch, add_air=True)
+    assert len(calls) == 4 and json.load(open(old, encoding="utf-8"))["grid"]["fuel"]

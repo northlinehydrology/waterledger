@@ -9,7 +9,9 @@ own load is today's est.supply to the bit (tests/test_supply_phases.py).
 What each segment's year carries (UNITS): the water of the supply (the gas plant's and the panels' on the campus's own source or system,
 `local_`; the grid's at the place's balancing authority on its average and marginal mix, `grid_`), the gas plant's fuel and net electricity,
 unserved MWh, and the gas plant's stack emissions by species (waterledger_models.air on its fuel, at its technology's default controls and
-its NOx combustion setting). Emissions are linear in fuel (or, for fuel cells, in output), so each percentile's tons are the fuel's percentile
+its NOx combustion setting), and the water used to produce the gas burned, at the gas plant and at the grid's plants (`gas_supply_water_mg`,
+`grid_gas_supply_water_mg` and `grid_marginal_gas_supply_water_mg`: in the supply basin, not the site's; design 0014, decision 11 as revised Dec 28,
+2026). Emissions are linear in fuel (or, for fuel cells, in output), so each percentile's tons are the fuel's percentile
 draw's. Air at the grid's plants is not in a segment's year yet: it joins with design 0030, part E.
 """
 from waterledger.estimate import PhasedSupplyEstimate, Range, SupplyPhase, SupplySegment, SupplyYear
@@ -20,7 +22,9 @@ MMBTU_PER_MWH = 3.412142
 UNITS = {"local_withdrawn_mg": "million gallons", "local_consumed_mg": "million gallons",
          "grid_withdrawn_mg": "million gallons", "grid_consumed_mg": "million gallons",
          "grid_marginal_withdrawn_mg": "million gallons", "grid_marginal_consumed_mg": "million gallons",
-         "gas_fuel_mmbtu": "MMBtu (HHV)", "gas_served_mwh": "MWh", "unserved_mwh": "MWh"}
+         "gas_fuel_mmbtu": "MMBtu (HHV)", "gas_served_mwh": "MWh", "unserved_mwh": "MWh",
+         "gas_supply_water_mg": "million gallons", "grid_gas_supply_water_mg": "million gallons",
+         "grid_marginal_gas_supply_water_mg": "million gallons"}
 GRID_KEYS = {"grid_withdrawn_mg": "withdrawn", "grid_consumed_mg": "consumed", "grid_marginal_withdrawn_mg": "marginal_withdrawn",
              "grid_marginal_consumed_mg": "marginal_consumed"}
 ZERO = Range(p10=0.0, p50=0.0, p90=0.0)
@@ -62,6 +66,15 @@ def annual(sse, species):
     else:
         out["gas_fuel_mmbtu"] = out["gas_served_mwh"] = ZERO
         out.update({f"gas_{k}_t": ZERO for k in species})
+    out["gas_supply_water_mg"] = sse.gas_supply_water.consumed_annual_mg if sse.gas_supply_water is not None else ZERO
+    gg = sse.grid_gas_supply_water
+    for key, part in (("grid_gas_supply_water_mg", "average"), ("grid_marginal_gas_supply_water_mg", "marginal")):
+        if gg is not None:
+            out[key] = getattr(gg, part).consumed_annual_mg
+        elif sse.residual == "grid":
+            unknown.add(key)
+        else:
+            out[key] = ZERO
     out["unserved_mwh"] = sse.unserved_mwh_annual
     return out, unknown
 

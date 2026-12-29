@@ -9,6 +9,7 @@ campus's water at the power plants of each balancing authority serving the cell'
     cell_bas(ST, cells)     {cell: [balancing authority, ...]}: the BAs of the utilities serving the cell's places (design 0008)
     grid_factors(cid, ...)  each BA's hourly plant water per MWh over the run's hours, fit on the cell's own weather
     grid_emission_factors(cid, ...)  the same for the plants' air, lb/MWh of CO2, NOx, SO2, CH4 and N2O (design 0029, round 6)
+    grid_fuel_factors(cid, ...)      the same for the gas burned there, MMBtu/MWh (design 0014, decision 11 as revised Dec 28, 2026)
     run_part(ST, k, n)      fetch the part's weather, correct it, run each cell and write CACHE/era5/runs/model<RUN_MODEL>/<cell>.json
 
 A cell's result is written the moment it finishes, so a stopped part resumes where it stopped. With R2 set up (waterledger_data.r2:
@@ -166,6 +167,30 @@ def grid_emission_factors_offset(times, temps, bas, offset_h):
         pair_ok = hours["pair_ok"][ia] if "pair_ok" in hours else None
         return G.fit_emissions(ba, common, {k: hours[k][ia] for k in G.SPECIES}, hours["generation"][ia], t, pair_ok=pair_ok)
     return _fit_bas(times, temps, bas, offset_h, grid930.emission_intensity, fit, G.emission_lookup, "air")
+
+
+def grid_fuel_factors(cid, times, temps, bas):
+    """{BA: {"gas", "marginal_gas"}} MMBtu of gas burned (HHV) per MWh at the BA's power plants for each run hour (design 0014, decision 11 as revised
+    Dec 28, 2026): grid_factors' gas sibling, for the water used to produce that gas (waterledger_models.gas.upstream). Each BA's FuelTable
+    (waterledger_models.grid.fit_fuel) is fit on its EIA-930 gas generation x its gas heat rate (waterledger_data.grid930.gas_fuel_intensity), paired
+    with the cell's corrected temperature in the same UTC hours, on the same screened hours, hour pairs and fallbacks as the water and the air."""
+    return grid_fuel_factors_offset(times, temps, bas, round(era5.indexes(cid)[1] / 4 / 15))
+
+
+def grid_fuel_factors_at(lon, times, temps, bas):
+    """grid_fuel_factors for a run at a point, its times in local solar time at `lon` (as grid_factors_at)."""
+    return grid_fuel_factors_offset(times, temps, bas, round(lon / 15))
+
+
+def grid_fuel_factors_offset(times, temps, bas, offset_h):
+    """grid_fuel_factors with the run's times `offset_h` hours from UTC."""
+    from waterledger_data import grid930
+    from waterledger_models import grid as G
+
+    def fit(ba, common, hours, ia, t):
+        pair_ok = hours["pair_ok"][ia] if "pair_ok" in hours else None
+        return G.fit_fuel(ba, common, {k: hours[k][ia] for k in G.FUEL_KINDS}, hours["generation"][ia], t, pair_ok=pair_ok)
+    return _fit_bas(times, temps, bas, offset_h, grid930.gas_fuel_intensity, fit, G.fuel_lookup, "gas")
 
 
 def _fit_bas(times, temps, bas, offset_h, read, fit, lookup, what):
@@ -338,7 +363,8 @@ def _record(cid, cells, times, temps, note, res, draws):
             "draws": draws, "seed": SEED, "mw": MW, "period": f"{era5.FIRST}-{era5.LAST}", "hours": len(times), "time": "local solar",
             "design_dry_bulb_c": design_dry_bulb(temps), "correction": note, "grid": {"bas": cells[cid].get("bas", []), "design": "0008",
             "years": "EIA-930 2019 on, with the cell's weather", "note": "each BA's own generation; imports not counted",
-            "air": "0029 round 6: eGRID2023 rates by fuel class on EIA-930's mix"},
+            "air": "0029 round 6: eGRID2023 rates by fuel class on EIA-930's mix",
+            "fuel": "0014 decision 11 (Dec 28, 2026): gas burned, EIA-930's gas generation x eGRID2023's gas heat rate"},
             "weather": {"source": meta["request"]["source"], "fetched": meta["fetched"], "sha256": meta["sha256"], "attribution": era5.ATTRIBUTION,
                         "citation": era5.CITATION},
             **by_plant(res)}
@@ -407,17 +433,21 @@ def _stop(pool):
 
 def _grid_kw(cid, cells, times, temps):
     bas = cells[cid].get("bas")
-    return {"grid": grid_factors(cid, times, temps, bas), "air": grid_emission_factors(cid, times, temps, bas)} if bas else {}
+    return {"grid": grid_factors(cid, times, temps, bas), "air": grid_emission_factors(cid, times, temps, bas),
+            "fuel": grid_fuel_factors(cid, times, temps, bas)} if bas else {}
 
 
 def _short_of_air(ids):
-    """The done cells whose run has no grid air (run before 3.36.0): the cells `waterledger era5 run --add-grid-air` runs again. Their water and
-    electricity come out the same, the draws and weather being the same; the run adds grid_<BA>_air_* beside them."""
+    """The done cells whose run has no grid air (run before 3.36.0) or no grid gas (run before the gas production water, Dec 28, 2026): the cells
+    `waterledger era5 run --add-grid-air` runs again. Their water and electricity come out the same, the draws and weather being the same; the run
+    adds grid_<BA>_air_* and grid_<BA>_fuel_* beside them."""
     out = []
     for c in ids:
         path = result_path(c)
-        if os.path.exists(path) and not (json.load(open(path, encoding="utf-8")).get("grid") or {}).get("air"):
-            out.append(c)
+        if os.path.exists(path):
+            g = json.load(open(path, encoding="utf-8")).get("grid") or {}
+            if not (g.get("air") and g.get("fuel")):
+                out.append(c)
     return out
 
 
@@ -440,8 +470,8 @@ def _short_of_bas(ids, cells):
 
 def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run=None, fetch=None, add_air=False):
     """Run part k of n of a state's cells, every cooling plant (cooling.run_plants); return {cell: result path}. `run` and `fetch` stand in for cooling.run_plants and
-    era5.fetch in tests; `cells` for state_cells(state). add_air: also run again the done cells that have no grid air (_short_of_air), so the
-    state's snapshot can carry it; off by default, since it reruns every cell run before 3.36.0.
+    era5.fetch in tests; `cells` for state_cells(state). add_air: also run again the done cells that have no grid air or no grid gas
+    (_short_of_air), so the state's snapshot can carry them; off by default, since it reruns every cell run before 3.36.0, and before the grid gas.
 
     Ctrl-C stops it cleanly: the cells not started are cancelled and the workers ended (a cell in progress runs again next time),
     uploads under way finish, and uploads not yet started are dropped with a warning; the next start uploads them, since it sends
@@ -468,7 +498,7 @@ def run_part(state, k=1, n=1, workers=6, draws=None, store=None, cells=None, run
              + ", ".join(short[:5]) + ("..." if len(short) > 5 else ""))
     no_air = [c for c in _short_of_air(ids) if c not in short] if add_air else []
     if no_air:
-        _say(f"{len(no_air)} done cells have no grid air (run before 3.36.0); running them again to add it")
+        _say(f"{len(no_air)} done cells have no grid air or no grid gas; running them again to add them")
     todo = [c for c in ids if c in short or c in no_air or not os.path.exists(result_path(c))]
     missing = [c for c in todo if not era5.raw_path(c)]
     if missing:

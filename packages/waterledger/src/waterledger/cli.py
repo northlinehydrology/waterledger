@@ -130,7 +130,8 @@ def main(argv=None):
     e5.add_argument("--snapshot", default=None, help="the snapshot date whose places to use (default the latest)")
     e5.add_argument("--no-r2", action="store_true", help="leave R2 off even if it is set up")
     e5.add_argument("--add-grid-air", action="store_true", help="run: also run again the done cells with no grid air (run before 3.36.0; "
-                                                                 "design 0029, round 6); their water comes out the same")
+                                                                 "design 0029, round 6) or no grid gas (design 0014, decision 11, Dec 28, 2026); "
+                                                                 "their water comes out the same")
     e5.add_argument("--json", action="store_true", help="cells: print the parts and what is done as JSON (complete: true when every cell has a result)")
     e5.add_argument("--places", type=int, default=12, help="check: places to run through the cooling model (default 12)")
     e5.add_argument("--weather-only", action="store_true", help="check: the weather part only (the check then can't pass)")

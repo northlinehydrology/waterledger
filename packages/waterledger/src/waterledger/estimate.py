@@ -224,6 +224,73 @@ def grid_air(g, ba):
                    marginal_annual_t=mass("marginal_", "annual_t"), marginal_peak_day_kg=mass("marginal_", "peak_day_kg"))
 
 
+GAS_SUPPLY = "us"           # the basin the gas comes from, grid and on-site alike [A]: MethaneAIR's 12 basins together, whose water is Raimi 2020's six plays
+GAL_PER_M3 = 264.17205235814845
+DAYS_A_YEAR = 365.25
+
+
+class GasSupplyWater(BaseModel):
+    """Water used to produce the gas burned for a user's electricity (design 0014, decision 11 as revised Dec 28, 2026), in the supply basin: the water
+    to hydraulically fracture new wells per unit of the oil and gas they produce (waterledger_models.gas.upstream: Raimi 2020, Table 1, from Kondash et
+    al. 2018), times the gas burned. It is its own line, used far from the site: never in the campus's water, the gas plant's own water or the power
+    plants' water. fuel_mmbtu_annual: gas burned a year, MMBtu (HHV). consumed_annual_mg: million gallons a year at the central case (2016's
+    intensity); consumed: the same as an average day, MGD. low_case_annual_mg and high_case_annual_mg: the least and most of 2012-2016's intensities
+    [A]. No peak day: the water is used when the wells are drilled, not hour by hour with the burning. Water to process gas and test pipelines is left
+    out, and the intensity is over new wells' production in the year, so it overstates the water over a well's life [A]."""
+    model_config = ConfigDict(frozen=True)
+    supply: str | dict[str, float] = GAS_SUPPLY
+    fuel_mmbtu_annual: Range
+    consumed_annual_mg: Range
+    consumed: Range
+    low_case_annual_mg: Range
+    high_case_annual_mg: Range
+    note: str = "in the gas supply basin, not the site's; hydraulic fracturing water only"
+    sources: list[str] = ["raimi2020", "kondash2018"]
+
+
+def gas_supply_water(fuel, supply=GAS_SUPPLY):
+    """A GasSupplyWater from gas burned a year, MMBtu (a Range, or a lo/mid/hi band), or None. The same factor for a campus's own gas plant and the
+    grid's gas plants (waterledger_models.gas.upstream.supply_water)."""
+    if fuel is None:
+        return None
+    from waterledger_models.gas import upstream
+    f = fuel if isinstance(fuel, Range) else Range.from_band(fuel)
+    mg = lambda case: Range(**{q: upstream.supply_water(getattr(f, q), supply, case) * GAL_PER_M3 / 1e6 for q in ("p10", "p50", "p90")})
+    central = mg("central")
+    return GasSupplyWater(supply=supply, fuel_mmbtu_annual=f, consumed_annual_mg=central,
+                          consumed=Range(**{q: getattr(central, q) / DAYS_A_YEAR for q in ("p10", "p50", "p90")}),
+                          low_case_annual_mg=mg("low"), high_case_annual_mg=mg("high"))
+
+
+class GridGasSupplyWater(BaseModel):
+    """The gas burned at the place's balancing authority's plants for the user's own grid electricity, hourly, and the water used to produce it
+    (design 0014, decision 11 as revised Dec 28, 2026), GridWater's gas counterpart. Each hour of the user's grid electricity meets the BA's EIA-930
+    gas share in that month and hour at that temperature, at the BA's gas heat rate (eGRID2023's gas CO2 rate over 40 CFR 98 Table C-1's carbon).
+    average: on the average mix; marginal: the gas of the generation that follows a change in load (Siler-Evans et al. 2012), which can be below the
+    average where coal or imports follow load. The BA's own plants; imports are not counted. A gas plant's own electricity is the stated exception: it
+    is not drawn from the grid."""
+    model_config = ConfigDict(frozen=True)
+    balancing_authority: str
+    average: GasSupplyWater
+    marginal: GasSupplyWater
+    note: str = "the balancing authority's own generation; imports not counted; eGRID2023's gas heat rate on EIA-930's gas generation"
+    sources: list[str] = ["eia930", "egrid2023", "cfr98_c1", "silerevans2012", "raimi2020", "kondash2018"]
+
+    @classmethod
+    def zero(cls, ba, supply=GAS_SUPPLY):
+        """No grid hours (a supply scenario whose residual isn't the grid): no gas and no water, exactly."""
+        z = gas_supply_water(Range(p10=0.0, p50=0.0, p90=0.0), supply)
+        return cls(balancing_authority=ba, average=z, marginal=z)
+
+
+def grid_gas_supply_water(g, ba, supply=GAS_SUPPLY):
+    """A GridGasSupplyWater from lo/mid/hi bands, {"gas" | "marginal_gas": {"annual_mmbtu", ...}} (scenario.grid_gas_fuel), or None."""
+    if not g:
+        return None
+    return GridGasSupplyWater(balancing_authority=ba, average=gas_supply_water(g["gas"]["annual_mmbtu"], supply),
+                              marginal=gas_supply_water(g["marginal_gas"]["annual_mmbtu"], supply))
+
+
 class SupplyScenarioEstimate(BaseModel):
     """One power supply scenario at the site (design 0014): what served the campus's hourly electricity, and the water that took. Shares are of
     the year's MWh, counted hourly; annual_matching is the renewables' MWh over the load's. Local water (the gas plant's and the panels' washing)
@@ -259,6 +326,8 @@ class SupplyScenarioEstimate(BaseModel):
                                                     # controls (supply.gas_air_t, design 0029 round 1); None before 3.38.0 or without a gas plant
     grid_water: GridWater | None = None
     grid_air: GridAir | None = None                 # the residual grid MWh's air, hourly (design 0029, round 6); zero where the residual isn't the grid
+    gas_supply_water: GasSupplyWater | None = None  # the on-site gas plant's gas production water, in the supply basin; None without a gas plant
+    grid_gas_supply_water: GridGasSupplyWater | None = None   # the residual grid MWh's gas and its production water; zero where the residual isn't the grid
     land: dict[str, Any] = {}
     weather: dict[str, Any] = {}
     notes: list[str] = []                           # what a reader must know to use the numbers (3.19.0: a calm cell's wind, check 5)
@@ -411,6 +480,8 @@ class Estimate(BaseModel):
     power_plants: dict[str, PlantWater] = {}    # every power option for the state; site.power says which one the site uses
     grid_water: GridWater | None = None         # the place's balancing authority, hourly (model 1.11); None for lake-source cooling and older data
     grid_air: GridAir | None = None             # the air there, hourly (design 0029, round 6; 3.36.0); None for lake-source cooling and for stored runs from before 3.36.0
+    grid_gas_supply_water: GridGasSupplyWater | None = None   # the gas burned there and the water to produce it, in the supply basin (design 0014,
+                                                # decision 11 as revised Dec 28, 2026); None for lake-source cooling and for stored runs from before it
     weather: str = "region"     # "region": the stored results for the place's weather region or division; "local": the model run at the place (Open-Meteo best match)
     supply: dict[str, SupplyScenarioEstimate] = {}   # power supply scenarios at the place (design 0014), when asked for: site.estimate(supply=...)
     extras: dict[str, Range] = {}   # the type's own measures (design 0010, decision 4): a cell plant's site_kwh_per_kwh, withdrawn_l_per_kwh, consumed_l_per_kwh, blowdown_avg

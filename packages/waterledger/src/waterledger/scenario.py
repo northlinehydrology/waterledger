@@ -141,6 +141,22 @@ def grid_air(D, region, cool, mw, ba):
             for k in AIR_KINDS}
 
 
+FUEL_KINDS = ("gas", "marginal_gas")
+
+
+def grid_gas_fuel(D, region, cool, mw, ba):
+    """Gas burned at the power plants of balancing authority `ba` for the campus's own hourly electricity (design 0014, decision 11 as revised Dec 28,
+    2026), lo/mid/hi at `mw` MW of IT capacity: {"gas" | "marginal_gas": {"annual_mmbtu", "peak_day_mmbtu"}}. None for lake-source cooling, a BA the
+    cell's run didn't cover, or results run before it, which carry no grid gas."""
+    if cool == "lake" or not ba:
+        return None
+    r = D["regions"][region]["per_100mw"].get(cool) or {}
+    if f"grid_{ba}_fuel_gas_annual_mmbtu" not in r:
+        return None
+    return {k: {"annual_mmbtu": band(r[f"grid_{ba}_fuel_{k}_annual_mmbtu"], mw / 100),
+                "peak_day_mmbtu": band(r[f"grid_{ba}_fuel_{k}_peak_1in10_mmbtu"], mw / 100)} for k in FUEL_KINDS}
+
+
 def _design(per_100mw, cool):
     """A region's or cell's results for a design, or a clear error where the results predate it (the outside air design is model 1.17's)."""
     if cool not in per_100mw:
