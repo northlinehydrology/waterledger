@@ -117,3 +117,31 @@ name = "Missouri"
 example = "Kansas City city, MO"
 attains = "MDNR"
 agency = "Missouri DNR"
+
+[KY]
+name = "Kentucky"
+example = "Louisville/Jefferson County metro government (balance), KY"
+attains = "21KY"
+agency = "Kentucky Division of Water"
+places = "cities"
+
+[OK]
+name = "Oklahoma"
+example = "Oklahoma City city, OK"
+attains = "OKDEQ"
+agency = "Oklahoma DEQ"
+places = "cities and towns"
+
+[SC]
+name = "South Carolina"
+example = "Columbia city, SC"
+attains = "21SC60WQ"
+agency = "South Carolina DES"
+places = "cities and towns"
+
+[UT]
+name = "Utah"
+example = "Salt Lake City city, UT"
+attains = "UTAHDWQ"
+agency = "Utah DWQ"
+places = "cities and towns"
