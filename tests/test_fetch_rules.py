@@ -60,7 +60,9 @@ def test_every_paged_download_honors_the_cut_off_flag():
 
 def test_a_short_echo_download_raises(monkeypatch, tmp_path):
     monkeypatch.setattr(wastewater, "RAW", str(tmp_path))
-    answers = iter([{"Results": {"QueryID": "1", "QueryRows": "3"}}, {"Results": {"Facilities": [{"a": 1}]}}, {"Results": {"Facilities": []}}])
+    monkeypatch.setattr(waters.time, "sleep", lambda s: None)
+    empty = [{"Results": {"Facilities": []}}] * (1 + len(waters.EMPTY_PAGE_WAITS))
+    answers = iter([{"Results": {"QueryID": "1", "QueryRows": "3"}}, {"Results": {"Facilities": [{"a": 1}]}}] + empty)
     monkeypatch.setattr(wastewater, "_get", lambda *a, **k: next(answers))
     with pytest.raises(RuntimeError, match="1 of 3"):
         wastewater._echo("OH")
@@ -73,3 +75,14 @@ def test_michigans_echo_download_reads_every_page(monkeypatch):
         return {"Results": {"QueryID": "1", "QueryRows": "3"}} if "get_facilities" in url else {"Results": {"Facilities": pages.get(params["pageno"], [])}}
     monkeypatch.setattr(waters, "_get", get)
     assert len(waters.echo_rows("MI")) == 3
+
+
+def test_an_empty_echo_page_is_asked_for_again(monkeypatch):
+    """ECHO sent an empty page partway through Texas's and Ohio's plants (Dec 17 and 18, 2026). The page is asked for again before the download fails."""
+    pages = {1: [[{"a": 1}, {"a": 2}]], 2: [[], [], [{"a": 3}]]}
+    sleeps = []
+
+    def get(url, params, *a, **k):
+        return {"Results": {"QueryID": "1", "QueryRows": "3"}} if "get_facilities" in url else {"Results": {"Facilities": pages[params["pageno"]].pop(0)}}
+    monkeypatch.setattr(waters.time, "sleep", sleeps.append)
+    assert len(waters.echo_rows("MI", get)) == 3 and sleeps == list(waters.EMPTY_PAGE_WAITS[:2])

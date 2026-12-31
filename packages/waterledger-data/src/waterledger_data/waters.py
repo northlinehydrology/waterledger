@@ -7,7 +7,7 @@ Sources (all public):
   NOAA NCEI          county annual precipitation, 1991-2020 mean (Climate at a Glance, nClimGrid)
   EPA ECHO           Michigan sewer plants (POTWs): location, receiving water, combined sewer flag, last year's average flow
 """
-import collections, functools, glob, json, os, re, time, urllib.parse, urllib.request
+import collections, functools, glob, json, os, re, time, urllib.error, urllib.parse, urllib.request
 
 from waterledger_data.config import CACHE
 from waterledger_data.fetching import save
@@ -41,17 +41,45 @@ LABELS = {
 ORDER = ["sed", "nut", "temp", "salt", "do", "bio", "flow", "ecoli", "oil", "metal", "fish"]
 
 
-def _get(url, params, timeout=180, tries=6, wait=15):
-    """One answer from a public service. A busy service or a dropped connection is asked again; a build shouldn't stop for either."""
+def _echo_error(d):
+    """ECHO's own error message, which it sends with HTTP 200 inside Results ("QueryID 937 not found in ECHO."), or None."""
+    r = d.get("Results") if isinstance(d, dict) else None
+    e = r.get("Error") if isinstance(r, dict) else None
+    if not e:
+        return None
+    return (e.get("ErrorMessage") if isinstance(e, dict) else None) or str(e)
+
+
+def _get(url, params, timeout=180, tries=8, wait=15):
+    """One answer from a public service. A busy service (a 429 or 5xx, or an error in a 200 answer) or a dropped connection is asked again;
+    a build shouldn't stop for either. Waits double up to 5 minutes (about 18 in all). A Retry-After that asks for longer is honored. ECHO
+    turned nightly runs away with 429s for more than 4 minutes at a time in Dec 2026. Any other 4xx won't change, so it fails at once."""
     from waterledger_data.places import checked
     for i in range(tries):
+        pause = min(wait * 2 ** i, 300)
         try:
             with urllib.request.urlopen(url + "?" + urllib.parse.urlencode(params), timeout=timeout) as r:
-                return checked(json.load(r), params)
+                d = checked(json.load(r), params)
+            err = _echo_error(d)
+            if err:
+                raise RuntimeError(f"ECHO: {err}")
+            return d
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code != 429 or i == tries - 1:
+                raise
+            pause = _retry_after(e, pause)
         except Exception:
             if i == tries - 1:
                 raise
-            time.sleep(wait * (i + 1))
+        time.sleep(pause)
+
+
+def _retry_after(e, pause):
+    """The longer of `pause` and the wait an HTTP error's Retry-After asks for (in seconds), at most 5 minutes."""
+    try:
+        return min(max(pause, float(e.headers.get("Retry-After"))), 300)
+    except (AttributeError, TypeError, ValueError):
+        return pause
 
 
 def _paged(url, where, fields="*", page=2000):
@@ -66,15 +94,27 @@ def _paged(url, where, fields="*", page=2000):
         off += len(feats)
 
 
+EMPTY_PAGE_WAITS = (30, 60, 120)      # seconds. ECHO sent an empty page partway through Texas's and Ohio's plants on Dec 17 and 18, 2026.
+
+
 def echo_rows(state, get=None):
-    """A state's sewer plants from EPA ECHO, every page, or an error if ECHO gives fewer than it counted."""
+    """A state's sewer plants from EPA ECHO, every page, or an error if ECHO gives fewer than it counted. A page that comes back empty before
+    the count is reached is asked for again after each of EMPTY_PAGE_WAITS."""
     get = get or _get
     q = get(f"{ECHO}.get_facilities", {"output": "JSON", "p_st": state, "p_pcomp": "POT", "responseset": 1000})["Results"]
     rows, page = [], 1
+
+    def ask():
+        return get(f"{ECHO}.get_qid", {"output": "JSON", "qid": q["QueryID"], "pageno": page, "responseset": 1000, "qcolumns": ECHO_COLS})["Results"]
     while len(rows) < int(q["QueryRows"]):
-        r = get(f"{ECHO}.get_qid", {"output": "JSON", "qid": q["QueryID"], "pageno": page, "responseset": 1000, "qcolumns": ECHO_COLS})["Results"]
+        r = ask()
+        for w in EMPTY_PAGE_WAITS:
+            if r.get("Facilities"):
+                break
+            time.sleep(w)
+            r = ask()
         if not r.get("Facilities"):
-            raise RuntimeError(f"ECHO gave {len(rows)} of {q['QueryRows']} sewer plants in {state}")
+            raise RuntimeError(f"ECHO gave {len(rows)} of {q['QueryRows']} sewer plants in {state}: page {page} came back empty ({r.get('Message')!r})")
         rows += r["Facilities"]
         page += 1
     return rows

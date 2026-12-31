@@ -1,4 +1,4 @@
-"""A busy service or a dropped connection is asked again, and "no such record" is not."""
+"""A busy service or a dropped connection is asked again. "No such record" and a bad request are not."""
 import http.client as hc, io, json, urllib.error
 
 import pytest
@@ -30,8 +30,42 @@ def test_echo_asks_again_after_a_timeout(monkeypatch):
 
 
 def test_echo_gives_up_in_the_end(monkeypatch):
-    service(monkeypatch, waters, [TimeoutError()] * 6)
+    service(monkeypatch, waters, [TimeoutError()] * 8)
     with pytest.raises(TimeoutError):
+        waters._get("https://x", {})
+
+
+def test_echo_rides_out_a_long_busy_spell(monkeypatch):
+    """ECHO turned nightly runs away with 429s for more than 4 minutes at a time (Dec 2026). Waits double up to 5 minutes (about 18 in all)."""
+    calls, sleeps = service(monkeypatch, waters, [http(429)] * 7), []
+    monkeypatch.setattr(waters.time, "sleep", sleeps.append)
+    assert waters._get("https://x", {})["ok"] == 1 and len(calls) == 8
+    assert sleeps == [15, 30, 60, 120, 240, 300, 300]
+
+
+def test_echo_waits_as_long_as_retry_after_asks(monkeypatch):
+    sleeps = []
+    service(monkeypatch, waters, [urllib.error.HTTPError("u", 429, "m", {"Retry-After": "120"}, None), http(503)])
+    monkeypatch.setattr(waters.time, "sleep", sleeps.append)
+    assert waters._get("https://x", {})["ok"] == 1 and sleeps == [120, 30]
+
+
+def test_echo_takes_a_bad_request_as_the_answer(monkeypatch):
+    calls = service(monkeypatch, waters, [http(400)])
+    with pytest.raises(urllib.error.HTTPError):
+        waters._get("https://x", {})
+    assert len(calls) == 1
+
+
+def test_an_echo_error_in_a_200_answer_is_asked_again(monkeypatch):
+    """ECHO reports its own errors with HTTP 200 inside Results. Read as an answer, a lost query ID would look like an empty page."""
+    lost = {"Results": {"Error": {"ErrorMessage": "QueryID 937 not found in ECHO."}}}
+    bodies = [lost, {"Results": {"Facilities": [1]}}]
+    monkeypatch.setattr(waters.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps(bodies.pop(0)).encode()))
+    monkeypatch.setattr(waters.time, "sleep", lambda s: None)
+    assert waters._get("https://x", {}) == {"Results": {"Facilities": [1]}}
+    monkeypatch.setattr(waters.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps(lost).encode()))
+    with pytest.raises(RuntimeError, match="QueryID 937 not found"):
         waters._get("https://x", {})
 
 
