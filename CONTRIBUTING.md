@@ -30,9 +30,10 @@ standards that apply to environmental models used in public decisions. We follow
    that stands in for a facility's own data is marked **[A]** in the code comment and the methods.
 2. **Public data only.** Nothing from a private engagement, a confidential filing or a non-public utility record goes into
    the packages or the published snapshots.
-3. **Numbers change deliberately.** Any change to model results fails the golden test until `MODEL_VERSION` is raised, the
-   change is listed in the methods changelog with its reason, and the reproduction test is updated. Code-only changes
-   leave `MODEL_VERSION` alone.
+3. **Numbers change deliberately.** Any change to model results fails the golden test until `MODEL_VERSION` is raised and the
+   change is listed in the methods changelog with its reason. The nightly reproduction test checks the package against
+   Michigan's published snapshot for its model and fails until that snapshot is published. Code-only changes leave
+   `MODEL_VERSION` alone.
 4. **Tests.** New behavior comes with tests. Tests that reach the network are marked `live`; tests that need a state's
    data are marked with that state (`state_oh` and so on).
 5. **Changelog.** User-visible changes get a line in [CHANGELOG.md](CHANGELOG.md). Breaking changes are labeled and go in

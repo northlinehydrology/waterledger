@@ -82,7 +82,7 @@ jobs:
         if: steps.grid930.outputs.cache-hit != 'true'
         run: uv run python -c "from waterledger_data import grid930; print(len(grid930.build()), 'balancing authorities')"
       - run: uv run pytest -m live -v
-      - name: Reproduce Water Ledger's published estimates (30 years of weather, one Open-Meteo request)
+      - name: Reproduce Water Ledger's published estimates (West Michigan's ERA5 cell and its stations, 1995-2024)
         run: WATERLEDGER_FETCH=1 uv run pytest -v tests/test_reproduction.py
   report:
     needs: [locked, latest, packages, sources]
