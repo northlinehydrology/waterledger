@@ -16,6 +16,12 @@ SERVES_SHARE = 0.05             # [A] a system on 5% or more of a place is taken
 SYS_POP = 3300                  # [A] a "sizable" public water system serves more than this many people (EPA's medium size and up)
 
 
+def _count(v):
+    """A SDWIS count as an int, 0 where it is missing: None, or NaN where pandas read a column with a gap as floats (two of
+    Iowa's rural water districts report no connections, Dec 31, 2026). Comparisons read 0 as no count."""
+    return 0 if v is None or v != v else int(v)
+
+
 def water_systems(state):
     """A state's community water systems as a GeoDataFrame: pwsid, name, population, connections, geometry (WGS84)."""
     path = os.path.join(RAW, f"{state}_systems.json")
@@ -56,8 +62,8 @@ def systems_by_place(state, places):
     pairs["share"] = shapely.area(inter) / shapely.area(geom_p.loc[pairs.geoid].values)
     out = {}
     for r in pairs[pairs.share >= MIN_SHARE].sort_values(["share", "population", "pwsid"], ascending=False).itertuples():
-        out.setdefault(r.geoid, []).append({"pwsid": r.pwsid, "name": r.name, "population": int(r.population or 0),
-                                            "connections": int(r.connections or 0), "share": round(float(r.share), 3)})
+        out.setdefault(r.geoid, []).append({"pwsid": r.pwsid, "name": r.name, "population": _count(r.population),
+                                            "connections": _count(r.connections), "share": round(float(r.share), 3)})
     os.makedirs(RAW, exist_ok=True)
     json.dump(out, open(path, "w", encoding="utf-8"))
     return out
@@ -74,7 +80,7 @@ def nearest_sizable(state, points):
         return {}
     pts = gpd.GeoDataFrame({"geoid": points.geoid.values}, geometry=gpd.points_from_xy(points.lon, points.lat), crs=4326).to_crs(ALBERS)
     hit = gpd.sjoin_nearest(pts, sy, how="left", distance_col="m").sort_values(["geoid", "population", "pwsid"], ascending=[True, False, True]).drop_duplicates("geoid")
-    return {r.geoid: ({"pwsid": r.pwsid, "name": r.name, "population": int(r.population), "connections": int(r.connections or 0)}, round(float(r.m) / 1000, 1)) for r in hit.itertuples()}
+    return {r.geoid: ({"pwsid": r.pwsid, "name": r.name, "population": _count(r.population), "connections": _count(r.connections)}, round(float(r.m) / 1000, 1)) for r in hit.itertuples()}
 
 
 ENVIROFACTS = "https://data.epa.gov/efservice"
