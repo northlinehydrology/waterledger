@@ -26,12 +26,15 @@ def test_usgs_covers_every_county(usgs):
     assert sum(1 for f in usgs if f.startswith("39")) == 88 and sum(1 for f in usgs if f.startswith("48")) == 254
 
 
+# ODNR's service keeps taking late reports for past years. Hayden Heights Park's 2024 well (public, 4.48 MG) is one. The methods note's values
+# were read Oct 29, 2026. The nightly first saw the well on Dec 13. So the live totals are held to the note within 0.1% (63 MG of
+# Franklin's public total). test_wateruse.py::test_ohio_totals_by_county_and_use holds the arithmetic exactly.
 def test_ohio_franklin_2024():
     o = wu.ohio(2024)
     sv = o["counties"]["39049"]["source_values"]
-    assert round(sv["Public"]["total"]) == 63017 and round(sum(v["total"] for v in sv.values())) == 92441
-    assert round(sv["Mineral Extraction"]["total"]) == 28094
-    assert o["counties"]["39049"]["mgd"]["public_supply"] == pytest.approx(172.18, abs=0.01)
+    assert sv["Public"]["total"] == pytest.approx(63017, rel=1e-3) and sum(v["total"] for v in sv.values()) == pytest.approx(92441, rel=1e-3)
+    assert sv["Mineral Extraction"]["total"] == pytest.approx(28094, rel=1e-3)
+    assert o["counties"]["39049"]["mgd"]["public_supply"] == pytest.approx(172.18, rel=1e-3)
     assert len(o["counties"]) == 88 and wu.ohio()["basis"]["year"] >= 2024
 
 
