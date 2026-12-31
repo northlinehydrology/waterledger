@@ -10,8 +10,10 @@ pytestmark = pytest.mark.live
 UA = {"User-Agent": "waterledger-nightly (+https://github.com/northlinehydrology/waterledger)"}
 
 
-def get(url, params=None, nbytes=None, tries=3):
-    """A 5xx or a timeout is tried again after a pause (federal ArcGIS servers have slow minutes); a 4xx or a wrong answer fails at once."""
+def get(url, params=None, nbytes=None, tries=6):
+    """A 5xx, a 429 or a timeout is tried again after a pause. Pauses double from 30 s up to 5 minutes (about 12 in all). A longer
+    Retry-After is honored. Federal ArcGIS servers have slow minutes. ECHO answered 429 for minutes at a time in Dec 2026. Any other 4xx
+    or a wrong answer fails at once."""
     q = url + ("?" + urllib.parse.urlencode(params) if params else "")
     for i in range(tries):
         try:
@@ -19,9 +21,11 @@ def get(url, params=None, nbytes=None, tries=3):
                 assert r.status == 200, q
                 return r.read(nbytes) if nbytes else r.read()
         except (urllib.error.HTTPError, TimeoutError, urllib.error.URLError) as e:
-            if i == tries - 1 or (isinstance(e, urllib.error.HTTPError) and e.code < 500):
+            code = e.code if isinstance(e, urllib.error.HTTPError) else None
+            if i == tries - 1 or (code is not None and code < 500 and code != 429):
                 raise
-            time.sleep(30 * (i + 1))
+            pause = min(30 * 2 ** i, 300)
+            time.sleep(waters._retry_after(e, pause) if code else pause)
 
 
 def arcgis_count(url, where="1=1"):
