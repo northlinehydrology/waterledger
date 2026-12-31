@@ -39,12 +39,17 @@ def _paged(url, where, fields, order, page=2000, geometry=False):
 
 
 def organization(state):
-    """The state's ATTAINS organization id and reporting cycle, e.g. ('21OHIO', 2024)."""
+    """The state's ATTAINS organization id and reporting cycle, e.g. ('21OHIO', 2024). Read from the assessment areas first, then
+    the lines, the points and the control table: a state with no area units of its own has none there (South Carolina has no
+    area units; Oklahoma's areas are the Cherokee Nation's, Dec 30, 2026)."""
     def fetch():
-        d = _get(f"{ATTAINS}/2/query", {"where": f"state='{state}' AND orgtype='State'", "outFields": "organizationid,reportingcycle",
-                                        "returnDistinctValues": "true", "returnGeometry": "false", "f": "json"}, post=True)
-        a = d["features"][0]["attributes"]
-        return [a["organizationid"], a["reportingcycle"]]
+        for layer in (2, 1, 0, 5):
+            d = _get(f"{ATTAINS}/{layer}/query", {"where": f"state='{state}' AND orgtype='State'", "outFields": "organizationid,reportingcycle",
+                                                  "returnDistinctValues": "true", "returnGeometry": "false", "f": "json"}, post=True)
+            if d.get("features"):
+                a = d["features"][0]["attributes"]
+                return [a["organizationid"], a["reportingcycle"]]
+        raise LookupError(f"ATTAINS has no state organization for {state}")
     return tuple(_cached(f"{state}_org.json", fetch))
 
 
