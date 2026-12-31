@@ -126,6 +126,7 @@ def test_pjm_grid_factors_at_culpeper():
     """Copper Ridge's cell (Town of Culpeper, VA; lat 38.465, lon -77.988): PJM's hourly grid factors fit on the cell's own weather."""
     from waterledger_data import era5
     c = era5.cell(38.465, -77.988)
+    era5.fetch([c["id"]])                                                   # a fresh cache (GitHub's nightly) doesn't have it
     stations = E.anchors({c["id"]: {"cell": {k: c[k] for k in ("id", "lat", "lon", "land")}}})
     times, t, _, _ = E.weather(c["id"], stations)
     f = E.grid_factors(c["id"], times, t, ["PJM"])["PJM"]

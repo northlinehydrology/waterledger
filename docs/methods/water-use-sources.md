@@ -42,7 +42,9 @@ delivered to homes 27.08).
 | Caveats | County is the facility's location, not the water's source; mineral extraction is mostly quarry dewatering (show separately); return flows reported inconsistently (don't derive consumption); public-system customers don't register; no domestic wells |
 
 Test values, Franklin County 2024: total 92,441 MG (252.6 Mgal/d; surface 58,575, ground 33,866); public 63,017 MG
-(172.2 Mgal/d); mineral extraction 28,094 MG. Public 2023 60,242 MG, 2022 60,518 MG.
+(172.2 Mgal/d); mineral extraction 28,094 MG. Public 2023 60,242 MG, 2022 60,518 MG. These are ODNR's values as read Oct 29,
+2026. ODNR keeps taking late reports for past years: by Dec 30, 2026 Franklin's 2024 public total was 63,021 MG (Hayden Heights
+Park's well, 4.48 MG) and 2023's was 60,247 MG. The nightly holds the live values to these within 0.1%.
 
 ## Texas: TWDB Water Use Survey
 

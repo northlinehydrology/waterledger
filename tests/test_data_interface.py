@@ -77,5 +77,6 @@ def test_an_error_from_a_map_service_is_not_an_empty_answer(monkeypatch):
 
     from waterledger_data import waters
     monkeypatch.setattr(waters.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(js.dumps({"error": {"code": 500, "message": "busy"}}).encode()))
+    monkeypatch.setattr(waters.time, "sleep", lambda s: None)              # it is asked again, as a busy service is, before it fails
     with pytest.raises(RuntimeError, match="busy"):
         waters._get("https://example.test/query", {"f": "json"})
