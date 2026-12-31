@@ -28,6 +28,9 @@ hour meets the grid's own hot-hour mix. Imports are not counted (the BA's own pl
 The same fit carries the grid's air (design 0029): fit_emissions gives an EmissionTable of lb/MWh for CO2, NOx (as NO2), SO2, CH4 and N2O,
 average and marginal, from waterledger_data.grid930.emission_intensity; plant_emissions applies it to a user's hours, and RunAir sums it over
 a run as RunWater does the water (round 6).
+
+And the grid's gas (design 0014, decision 11 as revised Dec 28, 2026): fit_fuel gives a FuelTable of MMBtu of gas burned per MWh, average and marginal,
+from waterledger_data.grid930.gas_fuel_intensity; RunFuel sums it over a run, and waterledger_models.gas.upstream gives the water used to produce it.
 """
 from dataclasses import dataclass, field
 
@@ -211,6 +214,27 @@ def plant_emissions(table, mw, month, hour_utc_of_day, temp_c):
     return {k: mw * v * LB_KG for k, v in emission_lookup(table, month, hour_utc_of_day, temp_c).items()}
 
 
+FUEL_KINDS = ("gas",)
+
+
+@dataclass(frozen=True)
+class FuelTable(EmissionTable):
+    """Gas burned at a BA's plants per MWh of its generation, fit like a GridTable (design 0014, decision 11 as revised Dec 28, 2026): average["gas"]
+    (12, 24, bins) and marginal["gas"] (12, bins), MMBtu (HHV) per MWh, from waterledger_data.grid930.gas_fuel_intensity (EIA-930's gas generation x the
+    BA's gas heat rate). waterledger_models.gas.upstream turns the fuel into the water used to produce it, in the supply basin."""
+    note: str = "the BA's own generation; imports not counted; eGRID2023's gas heat rate on EIA-930's gas generation"
+
+
+def fit_fuel(ba, hour_utc, intensity, generation, temp_c, bins=BINS, pair_ok=None):
+    """A FuelTable from a BA's hourly gas burned per MWh ({"gas": MMBtu/MWh}), generation (MW) and the user's air temperature (degC), as fit() does for
+    water. A marginal slope may be negative (gas falling as a water-free class rises); it is reported, never changed."""
+    edges, avg, marginal, years = _fit(hour_utc, intensity, generation, temp_c, bins, pair_ok)
+    return FuelTable(ba=ba, edges=edges, average=avg, marginal=marginal, years=years)
+
+
+fuel_lookup = emission_lookup      # MMBtu/MWh for hours given by month, UTC hour of day and air temperature: {"gas", "marginal_gas"}
+
+
 TOLERANCE = 0.5                # gal/MWh: the fuel factors are kept to two decimals
 
 
@@ -300,4 +324,22 @@ class RunAir(_RunGrid):
         for i, (ba, kind) in enumerate(self.keys):
             out[f"grid_{ba}_air_{kind}_annual_t"] = float(avg[i] * LB_KG * DAYS_A_YEAR / 1000.0)
             out[f"grid_{ba}_air_{kind}_peak_1in10_kg"] = float(peak[i] * LB_KG)
+        return out
+
+
+class RunFuel(_RunGrid):
+    """Gas burned at the power plants in a location's Monte Carlo (design 0014, decision 11 as revised Dec 28, 2026), RunWater's counterpart, the same
+    for every water user type.
+
+    fuel: {BA: {kind: MMBtu/MWh for each hour}}, kind "gas" or "marginal_gas", from fuel_lookup on each BA's FuelTable. stats(mw, mw_peak) gives
+    grid_<BA>_fuel_<kind>_annual_mmbtu, MMBtu a year (the average day x 365.25), and grid_<BA>_fuel_<kind>_peak_1in10_mmbtu, MMBtu on the 1-in-10-year
+    highest day at the peak load. Hour by hour, fuel = MW x MMBtu/MWh, so a year of it is the year's electricity times its generation-weighted rate.
+    gas.upstream.supply_water turns it into the water used to produce the gas."""
+
+    def stats(self, mw, mw_peak):
+        avg, peak = self._days(mw, mw_peak)
+        out = {}
+        for i, (ba, kind) in enumerate(self.keys):
+            out[f"grid_{ba}_fuel_{kind}_annual_mmbtu"] = float(avg[i] * DAYS_A_YEAR)
+            out[f"grid_{ba}_fuel_{kind}_peak_1in10_mmbtu"] = float(peak[i])
         return out

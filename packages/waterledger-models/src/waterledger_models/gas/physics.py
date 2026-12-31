@@ -25,8 +25,8 @@ the water the plant draws from), "stream" (a permitted discharge to another surf
 demineralizer's reject are evaporated, so they count as consumed). default_discharge gives the agreed default by technology, design and supply:
 a combined cycle on wet cooling drawing surface water returns to its source (41 of 49 such plants since 2005, EIA-860 in aggregate); on wells or a
 utility's water it follows the place's sewer rule (15 of 35; 10 discharge to a stream and 10 nothing, as settings); everything else, small or
-near-zero flows, to the sewer [A]. A lake-cooled plant's once-through water always returns to the lake. Gas used to make the fuel, and water upstream of the plant, are outside the boundary
-(design 0014, decision 11). Ranges and sources: RANGES and SOURCES below; the evidence is in docs/research/power-supply-water.md.
+near-zero flows, to the sewer [A]. A lake-cooled plant's once-through water always returns to the lake. Gas used to make the fuel, and water upstream of the plant, are outside this module
+(design 0014, decision 11): gas.upstream gives the water used to produce the plant's gas, reported apart (revised Dec 28, 2026). Ranges and sources: RANGES and SOURCES below; the evidence is in docs/research/power-supply-water.md.
 
 Fuel cells are solid oxide units on pipeline gas, as data centers buy them (design 0019, decided Nov 16, 2026): the heat rate from EIA-923's gas
 fuel cell plants by age, 2022-2024, in aggregate (about 6,650 at one to three years to 7,400 at six to eight; Bloom's Energy Server 6.5 data

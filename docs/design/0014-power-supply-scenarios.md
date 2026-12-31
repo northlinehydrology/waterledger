@@ -268,7 +268,8 @@ become public API in the release that carries them, under the 3.x rules (0010, d
 - On-site diesel generators for outages and testing: 0008, part 4.
 - Which plants the region builds or keeps for the load: 0008, part 2 (PyPSA-USA).
 - Air emissions: as 0008, decision 3, run hours and fuel only.
-- Upstream fuel water (gas production), outside the boundary (research note, §1d).
+- Upstream fuel water (gas production), outside the boundary (research note, §1d). Revised Dec 28, 2026: now in, as its own line
+  (decision 11 below).
 - Nuclear, geothermal and hydrogen supply: the same contract would take them as further technologies or types.
 - How scenarios show on waterledger.org: 0013.
 
@@ -330,6 +331,23 @@ become public API in the release that carries them, under the 3.x rules (0010, d
     counts as consumed.
 11. **Construction water is a one-time total**, reported apart from annual water; upstream fuel water is not added.
     Agreed: construction is always separate.
+    **Revised Dec 28, 2026 (Andrew: "do both fixes", on the finding that Water Ledger left gas production water out on both sides):
+    the gas burned for a user's electricity carries the water used to produce it, on site and on the grid alike.** Construction
+    stays one-time and separate. The gas production water is:
+    - one factor for both sides, `waterledger_models.gas.upstream` (Raimi 2020, Table 1, from Kondash et al. 2018; design 0029,
+      decision 11), by supply basin, low, central and high [A]; the default supply is "us", MethaneAIR's 12 basins together, whose
+      water is the six plays together (15.3 L/GJ in 2016, central) [A];
+    - on site, the gas plant's fuel (`est.supply`'s `gas_supply_water`, from `gas_fuel_mw`), as `GasPlantBmi` already reported it;
+    - on the grid, the gas burned at the balancing authority's plants for the user's own hours: EIA-930's gas generation x the BA's
+      gas heat rate (eGRID2023's gas CO2 rate over 40 CFR 98 Table C-1's carbon) [A], fit by month, hour and temperature like the
+      grid's water and air, average and marginal (`grid.fit_fuel`, `grid.RunFuel`, `GridGasSupplyBmi`; `est.grid_gas_supply_water`
+      and each scenario's `grid_gas_supply_water`);
+    - its own line, used in the supply basin, never added to the campus's water, the gas plant's own water or the power plants'
+      water, so no number already published moves. No peak day: the water is used when wells are drilled, not hour by hour.
+    Size, checked before building: about 32 gal per MWh of gas generation at 7,500 Btu/kWh (Permian 48, Haynesville 20), about 14
+    gal per MWh of ERCOT's whole mix. At Taylor, Texas (300 MW, hybrid, 40 draws) the grid's gas carries 29 MG a year (0.08 MGD;
+    the grid plants' own water is 1.33 MGD), 46 MG on the marginal mix, and an on-site combined cycle's gas 61 MG a year beside its
+    own 1.08 MGD. Methods log, Dec 28, 2026.
 
 ## Land, runoff and construction for renewables (from decision 2's note; research in the research note §9)
 

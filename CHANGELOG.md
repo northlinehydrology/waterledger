@@ -2,6 +2,29 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## Unreleased
+
+### The water used to produce the gas, on site and on the grid (design 0014, decision 11 as revised Dec 28, 2026)
+
+New outputs; no number already published moves, and `MODEL_VERSION` stays 1.18.
+
+- waterledger. **`est.grid_gas_supply_water`, and each supply scenario's `grid_gas_supply_water` and `gas_supply_water`**: the gas burned for
+  the user's electricity (MMBtu a year, HHV), at the grid's gas plants and at an on-site gas plant, and the water used to produce it in the
+  supply basin (MG a year and as an average day, central case with low and high beside), on one factor (`waterledger_models.gas.upstream`:
+  Raimi 2020, Table 1, from Kondash et al. 2018; supply "us" [A]). Its own line: never in the campus's, the gas plant's or the power plants'
+  water. A supply scenario whose residual isn't the grid has zero grid gas. Phased plans (`est.supply_phases`) carry `gas_supply_water_mg`,
+  `grid_gas_supply_water_mg` and `grid_marginal_gas_supply_water_mg` by year.
+- waterledger-data. `grid930.gas_fuel_intensity`: EIA-930's gas generation x the BA's gas heat rate, per MWh of its own generation, on the grid
+  water's hours and screen; an hour of negative net gas generation burns none [A]. `energy.ba_gas_heat_rate`: eGRID2023's gas CO2 rate over
+  40 CFR 98 Table C-1's 53.06 kg CO2/MMBtu (ERCOT 7.42, MISO 7.38, the U.S. 7.69 MMBtu/MWh), the U.S. rate outside 6-15 MMBtu/MWh [A].
+- waterledger-models. `grid.fit_fuel`, `FuelTable`, `fuel_lookup`, `RunFuel` and `GridGasSupplyBmi`; `fuel=` on `runs.run_location` and
+  the data center and battery cell runs; `gas.upstream.supply_water`.
+- waterledger. **Stored cell runs carry no grid gas**, so `est.grid_gas_supply_water` is None at their places until
+  `waterledger era5 run ST --add-grid-air` (which now also reruns cells without grid gas) runs them again, with the same draws and weather, and
+  the snapshots are rebuilt. `est.supply` and battery cell plants fit at the place and have it now.
+- Size, 300 MW hybrid campus, p50: Taylor, TX (ERCOT) 29 MG a year on the grid's average mix (the plants' own water is 1.33 MGD) and 46 on
+  the marginal one; Gaines Township, MI (MISO) 22 and 31; an on-site combined cycle about 60 MG a year beside its own 1.0-1.1 MGD.
+
 ## 3.38.1 (Dec 28, 2026; model 1.18)
 
 - waterledger-models. **`CoolingWaterBmi` steps a campus at 0 MW.** A campus closed or not open yet, such as a phase of one that grows,

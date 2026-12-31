@@ -288,3 +288,21 @@ def emission_intensity(ba, rates=None):
         mass = sum(np.nan_to_num(d[fuel]) * f[fuel][k] for fuel in FUELS)
         out[k] = np.where(ok, mass / np.where(ok, gen, 1.0), np.nan)
     return out
+
+
+def gas_fuel_intensity(ba, heat_rate=None):
+    """Gas burned at a balancing authority's plants per MWh of its own generation, hour by hour (design 0014, decision 11 as revised Dec 28, 2026: the
+    gas production water of the grid's electricity): {"hour", "gas" (MMBtu HHV per MWh), "generation" (MW), "pair_ok", "screened"}. Each hour is
+    EIA-930's gas generation x the BA's gas heat rate (energy.ba_gas_heat_rate: eGRID2023's gas CO2 rate over Table C-1's carbon) [A: an annual heat
+    rate, so the hour's fuel moves with the mix only, not with part load or start-ups], over net generation; an hour whose gas net generation is
+negative (the units' station service while they are off) burns no gas [A]. The same hours and screen as
+    intensity(): imports are not counted, and a screened or empty hour is NaN. waterledger_models.gas.upstream turns the fuel into water."""
+    from waterledger_data import energy
+    hr = heat_rate if heat_rate is not None else energy.ba_gas_heat_rate(ba)
+    if hr is None:
+        raise KeyError(f"no gas heat rate for {ba!r}")
+    d = hourly(ba)
+    gen, ok, out = _own_hours(d)
+    burned = np.maximum(np.nan_to_num(d["gas"]), 0.0)     # an hour of negative net gas generation (station service while off) burns none [A]
+    out["gas"] = np.where(ok, burned * hr / np.where(ok, gen, 1.0), np.nan)
+    return out

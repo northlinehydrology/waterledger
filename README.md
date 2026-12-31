@@ -251,7 +251,9 @@ center or place number, so it skips the snapshots and reads model 1.11's (`water
   plants of a balancing authority (EIA-930 generation by fuel from 2019, with the BA's 2024 plant water per MWh by fuel and
   month), binned by month, hour and the temperature at the user, on the average mix and the marginal one.
   `GridEmissionsBmi` does the same for the plants' air (CO2, NOx, SO2, CH4, N2O, from eGRID2023's rates by fuel), so on-site
-  generation is compared with a grid that carries its own emissions (design 0029).
+  generation is compared with a grid that carries its own emissions (design 0029). `GridGasSupplyBmi` gives the gas burned
+  at the plants for the user (EIA-930's gas generation at eGRID2023's gas heat rate) and the water used to produce it in the
+  supply basin, with the same factor as a campus's own gas plant (design 0014, decision 11 as revised Dec 28, 2026).
 - **In the cell runs**, for each BA serving the cell's places, so `est.grid_water` gives the place's BA's water for the
   campus's own electricity on the average day and the 1-in-10-year peak day. The table is fit on 2019-2024, the years the
   grid's hours and the cells' weather share, so it runs about 10-16% above 2024's plant water per MWh (methods log,
