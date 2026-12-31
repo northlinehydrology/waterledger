@@ -23,7 +23,8 @@ def _count(v):
 
 
 def water_systems(state):
-    """A state's community water systems as a GeoDataFrame: pwsid, name, population, connections, geometry (WGS84)."""
+    """A state's community water systems as a GeoDataFrame: pwsid, name, population, connections (ints, 0 where SDWIS has no
+    count), geometry (WGS84)."""
     path = os.path.join(RAW, f"{state}_systems.json")
     if not os.path.exists(path):
         out, offset = [], 0
@@ -39,8 +40,8 @@ def water_systems(state):
         os.makedirs(RAW, exist_ok=True)
         json.dump(out, open(path, "w", encoding="utf-8"))
     from waterledger_data.census import _polygon
-    rows = [{"pwsid": f["a"]["PWSID"], "name": f["a"]["PWS_Name"], "population": f["a"]["Population_Served_Count"],
-             "connections": f["a"]["Service_Connections_Count"], "geometry": _polygon(f["rings"])} for f in json.load(open(path, encoding="utf-8"))]
+    rows = [{"pwsid": f["a"]["PWSID"], "name": f["a"]["PWS_Name"], "population": _count(f["a"]["Population_Served_Count"]),
+             "connections": _count(f["a"]["Service_Connections_Count"]), "geometry": _polygon(f["rings"])} for f in json.load(open(path, encoding="utf-8"))]
     g = gpd.GeoDataFrame(rows, geometry="geometry", crs=4326)
     return g[g.geometry.notna() & ~g.geometry.is_empty].reset_index(drop=True)
 
