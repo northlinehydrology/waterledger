@@ -110,6 +110,23 @@ def _base_kind(a):
     return base, name[len(base):].strip() if name.startswith(base) else name
 
 
+def _county_by_overlap(g, counties):
+    """A place whose internal point falls in no county (a gap between the generalized county outlines along a shared line, as
+    at Queen Anne town, Maryland, on the Queen Anne's-Talbot line, Dec 31, 2026) takes the county it overlaps most, or else
+    the nearest. Every other place keeps the county at its internal point."""
+    miss = g.county.isna() & (g.level != "county")
+    if not miss.any() or not len(counties):
+        return
+    cs = counties.to_crs(5070)
+    for i in g.index[miss]:
+        geom = gpd.GeoSeries([g.at[i, "geometry"]], crs=4326).to_crs(5070).iloc[0]
+        if geom is None or geom.is_empty:
+            continue
+        overlap = cs.geometry.intersection(geom).area
+        j = overlap.idxmax() if overlap.max() > 0 else cs.geometry.distance(geom).idxmin()
+        g.at[i, "county"], g.at[i, "county_fips"] = cs.at[j, "county"], cs.at[j, "county_fips"]
+
+
 def places(state_fips):
     """A state's places (by its PLACE_RULES entry where it has one) as a GeoDataFrame: geoid, name (as Census writes it), base, kind, level (place, township or county),
     county and county_fips (for places and townships, the county holding the internal point), lat, lon, geometry (WGS84)."""
@@ -133,6 +150,7 @@ def places(state_fips):
     hit = gpd.sjoin(pts, counties, how="left", predicate="within").drop_duplicates("geoid").set_index("geoid")
     g["county"] = g.geoid.map(hit["county"])
     g["county_fips"] = g.geoid.map(hit["county_fips"])
+    _county_by_overlap(g, counties)
     is_county = g.level == "county"
     g.loc[is_county, "county"] = g.loc[is_county, "base"]
     g.loc[is_county, "county_fips"] = g.loc[is_county, "geoid"]
