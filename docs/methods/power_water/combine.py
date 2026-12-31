@@ -11,7 +11,9 @@ For each state and water type (L/kWh):
 
 Run states.py, ba_compare.py and imports.py first; reconcile.py only when its r values need rebuilding (they compare Siddik et al. with raw reports, so
 the cooling class doesn't move them). Inputs in $WL_POWER_WORK as there, plus dl2023/, out/ba_compare_2024.csv, out/states_2024.csv, dl/eia860/x/2___Plant_Y2024.xlsx,
-dl/api/facility_gen_2024.json. Output: state_power_water_combined_2024.csv beside this script, and the package's state table.
+dl/api/facility_gen_2024.json. Output: state_power_water_combined_2024.csv beside this script, and the package's state table. From Dec 29, 2026 the table's consumption splits
+into consumed_forced_l_per_kwh and consumed_natural_l_per_kwh (cooling reservoirs' natural evaporation, counted only where the reservoir was
+built for the plant), by the natural share of E1 (the state's plants and its main BA's, weighted by the import share), adding back to consumed.
 """
 import json, os
 import numpy as np
@@ -149,6 +151,11 @@ def main():
             sid_v = st[sid].get(r.state, np.nan)
             lo_s, hi_s = mu * np.exp(-1.96 * sp), mu * np.exp(1.96 * sp)
             env = [x for x in (lo_s, hi_s, e1, e2, bu_v) if x == x]
+            if k == 'c':        # the natural evaporation share of the plant-based consumption (cooling reservoirs built for the plant; Dec 29, 2026)
+                nat_s = st['cons_natural_l_kwh_adj'].get(r.state, np.nan) if 'cons_natural_l_kwh_adj' in st else np.nan
+                nat_s = 0.0 if not nat_s == nat_s else nat_s
+                nat_b = bc.loc[r.main_ba, 'cons_natural_adj_l_kwh'] if has_b and r.main_ba in bc.index and 'cons_natural_adj_l_kwh' in bc else nat_s
+                row['natural_share'] = float(np.clip(wt(nat_s, nat_b) / e1, 0, 1))
             if k == 'w':        # saline share of the plant-based withdrawal; reported saline plants stay saline, fill plants are towers on fresh water
                 sal_s = st['wd_saline_l_kwh_adj'].get(r.state, np.nan)
                 sal_s = 0.0 if not sal_s == sal_s else sal_s
@@ -171,6 +178,9 @@ def main():
         tab[f'{nm}_lo'], tab[f'{nm}_hi'] = tab.state.map(x[f'{nm}_lo']), tab.state.map(x[f'{nm}_hi'])
     tab['withdrawn_saline_l_per_kwh'] = (tab.withdrawn_l_per_kwh * tab.state.map(x.saline_share)).round(3)
     tab['withdrawn_fresh_l_per_kwh'] = (tab.withdrawn_l_per_kwh - tab.withdrawn_saline_l_per_kwh).round(3)
+    # consumed splits into the plants' forced evaporation and cooling reservoirs' natural evaporation, by the plant-based share, and adds back
+    tab['consumed_natural_l_per_kwh'] = (tab.consumed_l_per_kwh * tab.state.map(x.natural_share)).round(3)
+    tab['consumed_forced_l_per_kwh'] = (tab.consumed_l_per_kwh - tab.consumed_natural_l_per_kwh).round(3)
     tab.to_csv(TAB, index=False)
     pd.set_option('display.width', 250, 'display.max_columns', 40)
     for nm in ['consumed', 'withdrawn']:

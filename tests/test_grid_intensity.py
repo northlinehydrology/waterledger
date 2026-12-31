@@ -134,3 +134,14 @@ def test_every_reported_thermal_class_has_its_own_factor(cache):
                 assert (ba, fuel) in rows, (ba, fuel)
                 basis = set(t[(t.ba == ba) & (t.fuel == fuel)].basis)
                 assert "us" not in basis or (ba, fuel) in us_ok, (ba, fuel, basis)
+
+
+def test_forced_intensity_leaves_out_natural_evaporation(cache):
+    """The hours on the forced factors (Dec 29, 2026) are the totals less cooling reservoirs' natural evaporation: never above the total, below
+    it where ERCOT's pond plants run, and equal to it on factors that carry no natural part."""
+    x = g.intensity("ERCO")
+    ok = ~np.isnan(x["consumed"])
+    assert (x["consumed_forced"][ok] <= x["consumed"][ok] + 1e-9).all() and (x["consumed_forced"][ok] < x["consumed"][ok] - 1).mean() > 0.99
+    f = {fuel: {k: v for k, v in d.items() if k in ("consumed", "withdrawn", "withdrawn_saline")} for fuel, d in en.ba_fuel_water("ERCO").items()}
+    y = g.intensity("ERCO", f)
+    assert np.allclose(y["consumed_forced"][ok], y["consumed"][ok])

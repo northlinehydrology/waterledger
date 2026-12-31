@@ -138,7 +138,9 @@ def grid_factors_offset(times, temps, bas, offset_h):
 
     def fit(ba, common, hours, ia, t):
         pair_ok = hours["pair_ok"][ia] if "pair_ok" in hours else None      # screened hours (model 1.17)
-        return G.fit(ba, common, hours["consumed"][ia], hours["withdrawn"][ia], hours["generation"][ia], t, pair_ok=pair_ok, bounds=hours.get("bounds"))
+        forced = {f"{k}_forced": hours[f"{k}_forced"][ia] for k in ("consumed", "withdrawn") if f"{k}_forced" in hours}   # marginal without natural evaporation
+        return G.fit(ba, common, hours["consumed"][ia], hours["withdrawn"][ia], hours["generation"][ia], t, pair_ok=pair_ok, bounds=hours.get("bounds"),
+                     **forced)
     return _fit_bas(times, temps, bas, offset_h, grid930.intensity, fit, G.lookup, "water")
 
 

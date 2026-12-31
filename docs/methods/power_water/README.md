@@ -14,7 +14,8 @@ Inputs, in a work folder (`$WL_POWER_WORK`, default `./work`, not committed):
 | `dl/sep/sep_<ST>.xlsx` | EIA State Electricity Profiles, Table 10, supply and disposition: https://www.eia.gov/electricity/state/xls/SEP%20Tables%20for%20<ST>.xlsx |
 | `dl/f923/EIA923_Schedules_2_3_4_5_M_12_2024_Final.xlsx` | EIA-923 2024, Page 1, monthly net generation by plant and fuel with each plant's balancing authority: https://www.eia.gov/electricity/data/eia923/ (`f923_2024.zip`) |
 
-Order: `fetch_eia.py`, `states.py` (state totals, plant flags, the adjusted case filled by `states.factor`, bottom-up), `ba_compare.py`
+Order: `fetch_eia.py`, `states.py` (state totals, plant flags, the adjusted case filled by `states.factor`, bottom-up), `pond_basis.py` and
+`states.py` again (pond plants on one basis, below), `ba_compare.py`
 (the same by balancing authority), `imports.py` (net imports, blend with the main balancing authority, ranges).
 `combine.py` writes the package's state table, and `fuels.py` the coal and nuclear table (`tables/state_fuel_water_2024.csv`).
 `verify_table.py` checks `grid_water_2022.csv` against the Siddik et al. dataset. `ba_fuels.py`, after `states.py`,
@@ -43,6 +44,23 @@ Rules, the same for every state:
   consumption, Table 3 withdrawal) for ponds, biomass and solar thermal, which the balance doesn't give. Until Dec 4 every
   factor was Macknick's. Macknick is kept as a reference check on the balance, never fitted to
   (`docs/methods/heat_ledger/reference_check.py`).
+- From Dec 28, 2026 a pond plant's consumption is its forced evaporation plus its reservoir's natural evaporation over the area its
+  heat needs (design 0024's "count all", up to 2.84 acres per MW of average load [A]). `pond_basis.py` runs each reservoir's 2024 on the
+  cooling pond balance (`waterledger_models.ponds`, ERA5 weather at the plant), reads each report as forced-only or total, and writes
+  `pond_basis_2024.csv`: area, heat, forced and natural evaporation, basis and adjusted consumption for every pond plant. `states.py`
+  takes its consumption; the 1,500 gal/MWh and zero-consumption flags don't apply to those plants, and one whose consumption moves is
+  flagged `pond basis: <basis>`. Method and checks: [../methods-log.md](../methods-log.md) (Dec 28, 2026). Inputs beyond the above:
+  EIA-860 2024's plant, generator and 6_2 Cooling files in `dl/eia860/x/`, and ERA5 2024 for each plant's cell, fetched into
+  `era5_pond_2024/` on first use.
+- From Dec 29, 2026 (Andrew) natural evaporation is counted only where the reservoir was built to cool the plant:
+  `pond_reservoirs.csv` gives each pond plant's water body, who built it and for what, its source, and `built_for_cooling`, with
+  [A] on the judgement calls. A plant on a city, water district, Corps, hydro or natural lake is charged its forced evaporation
+  only. Every table keeps the natural part apart, and the parts add back to the total: `pond_basis_2024.csv`
+  (`adjusted_forced_mg`, `adjusted_natural_mg`), states.py's plants (`cons_natural_adj`, and `wd_natural_adj`, the part of the
+  withdrawal floor it lifts), the state table (`consumed_forced_l_per_kwh`, `consumed_natural_l_per_kwh`), the balancing-authority
+  table (`consumed_forced_gal_mwh`, `consumed_natural_gal_mwh`, `withdrawn_forced_gal_mwh`, `withdrawn_natural_gal_mwh`) and the fuel
+  table (`reported_consumed_natural_gal_mwh`). The grid's marginal water uses the forced factors, since a reservoir's natural evaporation
+  doesn't change with the plant's output.
 - A `review` row in `cooling_water_bodies.csv` is a plant flagged for a water body review and not applied: Martin (FL),
   which reports a cooling pond beside its tower.
 - A plant's withdrawal is at least its consumption [A]. A few plants report water consumed with none withdrawn (2024:

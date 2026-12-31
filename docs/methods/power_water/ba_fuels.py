@@ -32,6 +32,10 @@ Method
                            fleet's once-through share, against Palo Verde's 700, cooled by towers on reclaimed water.
                            Generation EIA-930 counts in two BAs is out of the copy's hours (grid930.DOUBLE_COUNTED: AZPS
                            nuclear until Dec 4, 2019, FMPP nuclear, PSEI coal), so those classes are not reported there
+  natural evaporation   from Dec 29, 2026 the table also carries each factor's forced and natural parts: consumed_natural_gal_mwh is
+                           the cooling reservoirs' natural evaporation (states.py's cons_natural_adj, counted only where the reservoir
+                           was built to cool the plant) and withdrawn_natural_gal_mwh the part of the withdrawal it lifts; the _forced
+                           columns are the rest, so forced + natural = the total. The grid's marginal water uses the forced columns
   hydro, wind, storage: 0, and solar without CSP (reservoir evaporation is not counted, as in the state table)
   withdrawal at least consumption, plant by plant [A]: three plants report consumption with no withdrawal (Stanton,
                            FL; Kings Mountain, NC; Ingleside Cogeneration, TX), most likely reclaimed or utility water that
@@ -98,9 +102,12 @@ def plant_months():
         shape = shape.clip(lower=0).reindex(range(1, 13), fill_value=0.0)
         shape = shape / shape.sum()
         wd = max(r.wd_adj, r.cons_adj)      # [A] a plant reporting consumption with no withdrawal took at least that much
+        nat_c = getattr(r, 'cons_natural_adj', 0.0)           # a cooling reservoir's natural evaporation (states.py, Dec 29, 2026)
+        nat_w = getattr(r, 'wd_natural_adj', 0.0)
+        nat_c, nat_w = (0.0 if not x == x else x for x in (nat_c, nat_w))
         for m, s in shape.items():
-            rows.append((r.plant, m, r.cons_adj * s, wd * s, r.wd_saline_adj * s, r.tech))
-    return pd.DataFrame(rows, columns=['plant', 'month', 'cons', 'wd', 'wd_saline', 'tech'])
+            rows.append((r.plant, m, r.cons_adj * s, wd * s, r.wd_saline_adj * s, nat_c * s, nat_w * s, r.tech))
+    return pd.DataFrame(rows, columns=['plant', 'month', *WATER, 'tech'])
 
 
 # (BA, class) -> plants EIA-930 counts in the BA that EIA-923 files under another BA, which gives them up (moved, not counted twice)
@@ -143,7 +150,7 @@ def reported_930(bas):
 
 def monthly(grp, m):
     """The month's water and generation from `grp` (rows by month), basis "month"; else the year's, basis "year"; else None."""
-    cols = ['mwh', 'cons', 'wd', 'wd_saline']
+    cols = ['mwh', *WATER]
     yr = grp[cols].sum()
     row = grp.loc[grp.month == m, cols].sum()
     if row.mwh > 0.25 * yr.mwh / 12 and row.mwh > 0:
@@ -153,6 +160,9 @@ def monthly(grp, m):
     return None, None
 
 
+# each plant's water, MG: consumed, withdrawn, withdrawn saline, and the parts of consumed and withdrawn that are a cooling reservoir's
+# natural evaporation (counted only where the reservoir was built for the plant; Dec 29, 2026), which the grid's marginal water leaves out
+WATER = ['cons', 'wd', 'wd_saline', 'cons_nat', 'wd_nat']
 TECH_CLASS = {'coal': 'coal', 'ngcc': 'gas', 'gas_steam': 'gas', 'nuclear': 'nuclear', 'bio': 'other', 'csp': 'other'}
 
 
@@ -181,22 +191,23 @@ def main():
             sh = pd.Series({TECH_CLASS.get(r.tech, 'other'): 1.0})
         sh = sh / sh.sum()
         for f, s in sh.items():
-            parts.append((r.plant, ba_of.get(r.plant), f, r.month, r.cons * s, r.wd * s, r.wd_saline * s))
-    w = pd.DataFrame(parts, columns=['plant', 'ba', 'fuel', 'month', 'cons', 'wd', 'wd_saline'])
+            parts.append((r.plant, ba_of.get(r.plant), f, r.month, *(getattr(r, k) * s for k in WATER)))
+    w = pd.DataFrame(parts, columns=['plant', 'ba', 'fuel', 'month', *WATER])
     unmatched = w[w.ba.isna()]
     print(f"plant water with no EIA-923 BA: {unmatched.wd.sum():.0f} MG withdrawn of {w.wd.sum():.0f}")
 
-    wm = w.dropna(subset=['ba']).groupby(['ba', 'fuel', 'month'])[['cons', 'wd', 'wd_saline']].sum()
+    wm = w.dropna(subset=['ba']).groupby(['ba', 'fuel', 'month'])[WATER].sum()
     gm = g.dropna(subset=['ba']).groupby(['ba', 'fuel', 'month']).mwh.sum()
     t = pd.concat([gm, wm], axis=1).fillna(0.0).reset_index()
 
     gpm = lambda mg, mwh: mg * 1e6 / mwh
+    factors = lambda src: [gpm(src[k], src.mwh) for k in WATER]      # noqa: E731
     rows = []
-    us = t[t.fuel.isin(THERMAL)].groupby('fuel')[['mwh', 'cons', 'wd', 'wd_saline']].sum()
+    us = t[t.fuel.isin(THERMAL)].groupby('fuel')[['mwh', *WATER]].sum()
     region = regions()
     tr = t.assign(region=t.ba.map(region)).dropna(subset=['region']).groupby(['region', 'fuel', 'month'])[
-        ['mwh', 'cons', 'wd', 'wd_saline']].sum().reset_index()
-    wp = w.groupby(['plant', 'fuel', 'month'])[['cons', 'wd', 'wd_saline']].sum()
+        ['mwh', *WATER]].sum().reset_index()
+    wp = w.groupby(['plant', 'fuel', 'month'])[WATER].sum()
     gp = g.groupby(['plant', 'fuel', 'month']).mwh.sum()
 
     def fallback(ba, fuel, m):
@@ -204,7 +215,7 @@ def main():
         if (ba, fuel) in ATTRIBUTED:
             ids, _ = ATTRIBUTED[(ba, fuel)]
             grp = pd.concat([gp, wp], axis=1).fillna(0.0).reset_index()
-            grp = grp[grp.plant.isin(ids) & (grp.fuel == fuel)].groupby('month')[['mwh', 'cons', 'wd', 'wd_saline']].sum().reset_index()
+            grp = grp[grp.plant.isin(ids) & (grp.fuel == fuel)].groupby('month')[['mwh', *WATER]].sum().reset_index()
             src, basis = monthly(grp, m)
             if src is not None:
                 return src, 'plant', ' '.join(str(i) for i in ids)
@@ -220,7 +231,7 @@ def main():
         if fuel in NO_WATER and grp.cons.sum() == 0 and grp.wd.sum() == 0:
             for m in range(1, 13):
                 mwh = grp.loc[grp.month == m, 'mwh'].sum()
-                rows.append((ba, fuel, m, mwh, 0.0, 0.0, 0.0, 'none', ''))
+                rows.append((ba, fuel, m, mwh, *[0.0] * len(WATER), 'none', ''))
             continue
         for m in range(1, 13):
             mwh = grp.loc[grp.month == m, 'mwh'].sum()
@@ -229,9 +240,9 @@ def main():
             if src is None:
                 src, basis, frm = fallback(ba, fuel, m)
             if src is None or src.mwh <= 0:
-                rows.append((ba, fuel, m, mwh, np.nan, np.nan, np.nan, 'missing', ''))
+                rows.append((ba, fuel, m, mwh, *[np.nan] * len(WATER), 'missing', ''))
                 continue
-            rows.append((ba, fuel, m, mwh, gpm(src.cons, src.mwh), gpm(src.wd, src.mwh), gpm(src.wd_saline, src.mwh), basis, frm))
+            rows.append((ba, fuel, m, mwh, *factors(src), basis, frm))
     # classes EIA-930 reports in a BA that EIA-923 has no generation for at all
     have = set(map(tuple, t[['ba', 'fuel']].drop_duplicates().values))
     for ba, fuel in sorted(in930):
@@ -239,12 +250,18 @@ def main():
             for m in range(1, 13):
                 src, basis, frm = fallback(ba, fuel, m)
                 if src is not None and src.mwh > 0:
-                    rows.append((ba, fuel, m, 0.0, gpm(src.cons, src.mwh), gpm(src.wd, src.mwh), gpm(src.wd_saline, src.mwh), basis, frm))
+                    rows.append((ba, fuel, m, 0.0, *factors(src), basis, frm))
     for fuel, src in us.iterrows():
-        rows.append(('US', fuel, 0, src.mwh, gpm(src.cons, src.mwh), gpm(src.wd, src.mwh), gpm(src.wd_saline, src.mwh), 'us', ''))
+        rows.append(('US', fuel, 0, src.mwh, *factors(src), 'us', ''))
     out = pd.DataFrame(rows, columns=['ba', 'fuel', 'month', 'gen_mwh', 'consumed_gal_mwh', 'withdrawn_gal_mwh',
-                                      'withdrawn_saline_gal_mwh', 'basis', 'basis_from'])
-    out = out.round({'gen_mwh': 0, 'consumed_gal_mwh': 2, 'withdrawn_gal_mwh': 2, 'withdrawn_saline_gal_mwh': 2})
+                                      'withdrawn_saline_gal_mwh', 'consumed_natural_gal_mwh', 'withdrawn_natural_gal_mwh', 'basis', 'basis_from'])
+    out = out.round({'gen_mwh': 0, 'consumed_gal_mwh': 2, 'withdrawn_gal_mwh': 2, 'withdrawn_saline_gal_mwh': 2, 'consumed_natural_gal_mwh': 2,
+                     'withdrawn_natural_gal_mwh': 2})
+    # forced = total - natural on the rounded values, so the two add back to the total exactly
+    for k in ('consumed', 'withdrawn'):
+        out[f'{k}_forced_gal_mwh'] = (out[f'{k}_gal_mwh'] - out[f'{k}_natural_gal_mwh']).round(2)
+    out = out[['ba', 'fuel', 'month', 'gen_mwh', 'consumed_gal_mwh', 'withdrawn_gal_mwh', 'withdrawn_saline_gal_mwh', 'consumed_forced_gal_mwh',
+               'consumed_natural_gal_mwh', 'withdrawn_forced_gal_mwh', 'withdrawn_natural_gal_mwh', 'basis', 'basis_from']]
     out.to_csv(OUT, index=False)
 
     # check: factors x generation give back each BA's plant water

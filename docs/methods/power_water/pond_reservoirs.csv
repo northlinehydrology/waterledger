@@ -1,0 +1,75 @@
+reservoir,water_body,built_for_cooling,built_by,purpose,source,judgement
+AR:flint creek,Lake SWEPCO,True,Southwestern Electric Power Co.,cooling for Flint Creek,EIA-860 6_2 Cooling (RC pond); owner's plant records,
+CO:municipal,Hamilton Reservoir,True,Platte River Power Authority,cooling for Rawhide (fed with Fort Collins effluent),EIA-860 6_2 Cooling (RC pond); owner's plant records,
+CO:south boulder creek,Valmont Reservoir,True,Public Service Co. of Colorado,cooling for Valmont,EIA-860 6_2 Cooling (RC pond),[A] the plant's reservoir; not checked against a dam record
+FL:florida aquifer,Polk cooling reservoir,True,Tampa Electric,cooling for Polk on reclaimed phosphate land,EIA-860 6_2 Cooling (RC pond); owner's site certification,
+FL:little manatee river,Lake Parrish,True,Florida Power & Light,cooling for Manatee,EIA-860 6_2 Cooling (RC pond); owner's site certification,
+FL:miami dade municipal water,Turkey Point cooling canal system,True,Florida Power & Light,cooling for Turkey Point,EIA-860 6_2 Cooling (RC pond); NRC licensing record,
+FL:ponds,Hines cooling ponds,True,Florida Power Corp. (Duke Energy Florida),cooling for Hines on mined phosphate land,EIA-860 6_2 Cooling (RC pond); owner's site certification,
+FL:st johns river,Sanford cooling pond,True,Florida Power & Light,cooling for Sanford,EIA-860 6_2 Cooling (RC pond),[A] the plant's pond; not checked against a dam record
+FL:storm water run off,Midulla cooling reservoir,True,Seminole Electric Cooperative,cooling for Midulla,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+IL:baldwin lake kaskaskia river,Baldwin Lake,True,Illinois Power,cooling for Baldwin,EIA-860 6_2 Cooling (RC pond); IDNR lake page,
+IL:braidwood lake,Braidwood Lake,True,Commonwealth Edison,cooling for Braidwood,EIA-860 6_2 Cooling (RC pond); NRC licensing record,
+IL:illinois river,Powerton Lake,True,Commonwealth Edison,cooling for Powerton,EIA-860 6_2 Cooling (RC pond); IDNR lake page,
+IL:illinois river lake,LaSalle Lake,True,Commonwealth Edison,cooling for LaSalle,EIA-860 6_2 Cooling (RC pond); NRC licensing record,
+IL:lake egypt,Lake Egypt,True,Southern Illinois Power Cooperative,cooling for Marion,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+IL:laws creek sandy creek,Newton Lake,True,Central Illinois Public Service,cooling for Newton,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+IL:salt creek,Clinton Lake,True,Illinois Power,cooling for Clinton,EIA-860 6_2 Cooling (RC pond); NRC licensing record,
+IL:sangchris lake,Sangchris Lake,True,Commonwealth Edison,cooling for Kincaid,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+IN:gibson lake,Gibson Lake,True,Public Service Indiana,cooling for Gibson,EIA-860 6_2 Cooling (RC pond),
+IN:turtle creek,Turtle Creek Reservoir,True,Hoosier Energy,cooling for Merom,EIA-860 6_2 Cooling (RC pond),
+KS:coffey county lake,Coffey County Lake,True,Wolf Creek Nuclear Operating Corp.,cooling for Wolf Creek,EIA-860 6_2 Cooling (RC pond); NRC licensing record,
+KS:la cygne lake,La Cygne Lake,True,Kansas City Power & Light,cooling for La Cygne,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+LA:arsenal hill pond,Arsenal Hill pond,True,Southwestern Electric Power Co.,cooling for Arsenal Hill,EIA-860 6_2 Cooling (RC pond),[A] the plant's pond; not checked against a dam record
+LA:bayou cocodrie,Coughlin cooling pond,True,Central Louisiana Electric (Cleco),cooling for Coughlin,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,[A] not checked against a dam record
+LA:caddo lake,Caddo Lake,False,natural lake (dam by the U.S. Army Corps of Engineers),natural lake; recreation and water supply,USACE Caddo Lake dam; Louisiana DWF,
+LA:rodemacher lake,Rodemacher Lake,True,Central Louisiana Electric (Cleco),cooling for Rodemacher (Brame),EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+MI:municipal,Greenwood cooling pond,True,Detroit Edison,cooling for Greenwood (filled by pipeline),EIA-860 6_2 Cooling (RC pond),
+MI:tittabawasse river,Midland cooling pond,True,Consumers Power,cooling for the Midland nuclear plant; now Midland Cogeneration Venture's,EIA-860 6_2 Cooling (RC pond); NRC licensing record,
+MO:thomas hill lake,Thomas Hill Lake,True,Associated Electric Cooperative,cooling for Thomas Hill,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+MS:municipality,Plant Daniel cooling reservoir,True,Mississippi Power,cooling for Victor J Daniel,EIA-860 6_2 Cooling (RC pond),
+NC:belews lake,Belews Lake,True,Duke Power,cooling for Belews Creek,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+NC:hyco lake,Hyco Lake,True,Carolina Power & Light,cooling for Roxboro,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+NC:lake norman,Lake Norman,True,Duke Power,hydroelectric (Cowans Ford) and cooling for Marshall and McGuire,EIA-860 6_2 Cooling (RC pond); Duke Energy lake pages,[A] joint purpose: built by the plants' owner with their cooling as a design purpose beside hydro
+NC:quaker neck lake,Quaker Neck Lake,True,Carolina Power & Light,cooling for H F Lee,EIA-860 6_2 Cooling (RC pond),
+NC:sutton pond cape fear riv,Sutton Lake,True,Carolina Power & Light,cooling for Sutton,EIA-860 6_2 Cooling (RC pond),
+NC:weatherspoon lake lumber river,Weatherspoon cooling pond,True,Carolina Power & Light,cooling for Weatherspoon,EIA-860 6_2 Cooling (RC pond),
+ND:nelson lake,Nelson Lake,True,Minnkota Power Cooperative,cooling for Milton R Young,EIA-860 6_2 Cooling (RC pond); cooling_water_bodies.csv review,
+NE:sutherland supply canal,Gerald Gentleman cooling pond,True,Nebraska Public Power District,cooling for Gerald Gentleman (the 217-acre pond EIA-860 reports; Sutherland Reservoir is its source),EIA-860 6_2 Cooling (RC pond),[A] the pond EIA-860 reports is the plant's own
+NM:san juan river morgan lake,Morgan Lake,True,Arizona Public Service,cooling for Four Corners,EIA-860 6_2 Cooling (RC pond),
+NV:wells,Fort Churchill cooling ponds,True,Sierra Pacific Power,cooling for Fort Churchill,EIA-860 6_2 Cooling (RC pond),[A] the plant's ponds; not checked against a dam record
+OK:city of lawton treat,Comanche cooling pond,True,Public Service Co. of Oklahoma,cooling for Comanche (fed with Lawton effluent),EIA-860 6_2 Cooling (RC pond),[A] the plant's pond; not checked against a dam record
+OK:sooner lake,Sooner Lake,True,Oklahoma Gas & Electric,cooling for Sooner,EIA-860 6_2 Cooling (RC pond),
+OK:south canadian river wells,Seminole cooling lake,True,Oklahoma Gas & Electric,cooling for Seminole,EIA-860 6_2 Cooling (RC pond),[A] the plant's lake; not checked against a dam record
+SC:lake keowee,Lake Keowee,True,Duke Power,hydroelectric (Keowee) and cooling for Oconee; Greenville water supply,EIA-860 6_2 Cooling (RC pond); Duke Energy lake pages,[A] joint purpose: built by the plant's owner with its cooling as a design purpose beside hydro
+SC:lake robinson,Lake Robinson,True,Carolina Power & Light,cooling for H B Robinson,EIA-860 6_2 Cooling (RC pond),
+SC:monticello,Monticello Reservoir,True,South Carolina Electric & Gas,cooling for V C Summer and the upper pool of Fairfield pumped storage,EIA-860 6_2 Cooling (RC pond); NRC licensing record,[A] joint purpose: built by the plant's owner with its cooling as a design purpose beside pumped storage
+SC:wadmacon creek,Winyah cooling pond,True,Santee Cooper,cooling for Winyah,EIA-860 6_2 Cooling (RC pond),[A] the plant's pond; not checked against a dam record
+SD:big stone lake,Big Stone Unit 1 cooling pond,True,Otter Tail Power,cooling for Big Stone (filled from Big Stone Lake),EIA-860 6_2 Cooling (RC pond); DOE EIS-0377 (Big Stone II),[A] the 350 acres EIA-860 reports are the plant's own pond; Big Stone Lake is its source
+TX:braunig lake,Victor Braunig Lake,True,City Public Service of San Antonio,cooling for Braunig and Von Rosenberg,TWDB reservoir page,
+TX:calaveras lake,Calaveras Lake,True,City Public Service of San Antonio,cooling for Sommers and Spruce,TWDB reservoir page,
+TX:coleto creek,Coleto Creek Reservoir,True,Guadalupe-Blanco River Authority,cooling for Coleto Creek,TWDB reservoir page,
+TX:colorado river,South Texas Project main cooling reservoir,True,STP Nuclear Operating Co.,cooling for South Texas Project,EIA-860 6_2 Cooling (RC pond); NRC licensing record,
+TX:johnson creek,Johnson Creek Reservoir,True,Southwestern Electric Power Co.,cooling for Wilkes,TWDB reservoir page,
+TX:lake arlington,Lake Arlington,False,City of Arlington,municipal water supply,TWDB reservoir page,
+TX:lake bastrop,Lake Bastrop,True,Lower Colorado River Authority,cooling for Sim Gideon (Lost Pines 1 since),TWDB reservoir page,
+TX:lake bryan,Lake Bryan,True,City of Bryan,cooling for Dansby,TWDB reservoir page,
+TX:lake cherokee,Lake Cherokee,False,Cherokee Water Co.,water supply for Longview and condenser cooling sold to Knox Lee,TWDB reservoir page and 2015 volumetric survey,[A] joint purpose: a water supply company's lake; the plant buys its cooling water
+TX:lake conroe,Lewis Creek Reservoir,True,Gulf States Utilities (Entergy Texas),cooling for Lewis Creek (makeup bought from Lake Conroe),TWDB Lewis Creek Reservoir page (1010 acres),the 1000 acres EIA-860 reports are Lewis Creek Reservoir; Lake Conroe is its makeup source
+TX:lake fayette,Fayette County Reservoir (Lake Fayette),True,Lower Colorado River Authority and City of Austin,cooling for Fayette Power Project,TWDB reservoir page,
+TX:lake graham,Lake Graham,False,City of Graham,municipal water supply,TWDB reservoir page,
+TX:lake lavon,Lavon Lake,False,U.S. Army Corps of Engineers,flood control and water supply (North Texas MWD),TWDB reservoir page,
+TX:lake lbj,Lake LBJ,False,Lower Colorado River Authority,hydroelectric (Wirtz Dam) and water supply,TWDB reservoir page,
+TX:lake palo pinto,Lake Palo Pinto,False,Palo Pinto County MWD No. 1,water supply,TWDB regional water plan (Region G),[A] a municipal water district's supply lake; its original purposes not checked in a dam record
+TX:lake ray hubbard,Lake Ray Hubbard,False,City of Dallas,municipal water supply,TWDB reservoir page,
+TX:martin lake,Martin Lake,True,Texas Utilities,cooling for Martin Lake,TWDB reservoir page,
+TX:mountain creek lake,Mountain Creek Lake,True,Dallas Power & Light,cooling for Mountain Creek (built 1937),TWDB reservoir page (2710 acres; 22840 acre-feet); TPWD survey report,
+TX:smithers lake,Smithers Lake,True,Houston Lighting & Power,cooling for W A Parish,TWDB reservoir page,
+TX:squaw creek,Squaw Creek Reservoir,True,Texas Utilities,cooling for Comanche Peak,TWDB reservoir page; NRC licensing record,
+TX:stryker creek,Lake Striker,True,Angelina-Nacogdoches Counties WCID No. 1,industrial water (condenser cooling for Stryker Creek); flood control and recreation,TWDB reservoir page; TPWD survey report,[A] a water district's lake whose only water right is industrial and whose user is the plant
+TX:swauano creek,Welsh Reservoir,True,Southwestern Electric Power Co.,cooling for Welsh,TWDB reservoir page,
+TX:trinidad lake,Trinidad Lake,True,Texas Power & Light,cooling for Trinidad,TWDB reservoir page,[A] not checked against a dam record
+TX:twin oak,Twin Oak Reservoir,True,Texas Utilities (Luminant),cooling for Oak Grove,TWDB reservoir page,
+VA:lake anna,Lake Anna,True,Virginia Electric & Power,cooling for North Anna,EIA-860 6_2 Cooling (RC pond); NRC licensing record,
+WI:wisconsin river,Columbia cooling pond,True,Wisconsin Power & Light,cooling for Columbia,EIA-860 6_2 Cooling (RC pond),
+WV:mt storm lake,Mount Storm Lake,True,Virginia Electric & Power,cooling for Mount Storm,EIA-860 6_2 Cooling (RC pond),

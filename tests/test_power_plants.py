@@ -20,11 +20,18 @@ def _plant(code):
 
 
 def test_north_anna_is_a_reservoir_and_surry_stays_once_through():
-    """North Anna, 16,023,784 MWh at Macknick's nuclear pond medians (ponds keep Macknick's, design 0026): 7,050 gal/MWh is 112,967.7 Mgal withdrawn,
-    not its reported 871,586; 610 gal/MWh is 9,774.5 Mgal consumed. Surry draws from the brackish James River: its 587,686.8 Mgal stands, all of it
-    saline; its zero consumption is filled at the balance's once-through nuclear value, 399.4 gal/MWh (Macknick's 269 until Dec 4, 2026)."""
+    """North Anna, 16,023,784 MWh at Macknick's nuclear pond withdrawal median: 7,050 gal/MWh is 112,967.7 Mgal withdrawn, not its reported 871,586.
+    It reports no consumption, so from Dec 28, 2026 it takes the pond balance's (pond_basis_2024.csv: Lake Anna's forced evaporation from its heat,
+    plus the natural evaporation counted for it), in place of Macknick's 610 gal/MWh (9,774.5 Mgal). Surry draws from the brackish James River: its
+    587,686.8 Mgal stands, all of it saline; its zero consumption is filled at the balance's once-through nuclear value, 399.4 gal/MWh (Macknick's 269
+    until Dec 4, 2026)."""
     na, su = _plant(6168), _plant(3806)
-    assert na["cool"] == "pond" and float(na["wd_adj"]) == pytest.approx(112967.7, abs=0.1) and float(na["cons_adj"]) == pytest.approx(9774.5, abs=0.1)
+    pb = next(r for r in csv.DictReader(open(os.path.join(os.path.dirname(__file__), "..", "docs", "methods", "power_water", "pond_basis_2024.csv"),
+                                             encoding="utf-8")) if r["plant_code"] == "6168")
+    assert pb["basis"] == "filled" and float(pb["adjusted_cons_mg"]) == pytest.approx(float(pb["forced_mg"]) + float(pb["natural_counted_mg"]), abs=0.2)
+    assert na["cool"] == "pond" and float(na["wd_adj"]) == pytest.approx(112967.7, abs=0.1)
+    assert float(na["cons_adj"]) == pytest.approx(float(pb["adjusted_cons_mg"]), abs=0.1)
+    assert 560 <= float(na["cons_adj"]) * 1e6 / 16023784 <= 1000      # a bound: above Macknick's nuclear pond low, below all its heat evaporated (about 760) plus the lake's own
     assert float(na["wd_saline_adj"]) == 0
     assert su["cool"] == "once" and float(su["wd_adj"]) == pytest.approx(587686.8) and float(su["wd_saline_adj"]) == pytest.approx(587686.8)
     assert float(su["cons_adj"]) == pytest.approx(12921543 * 399.4 / 1e6, abs=0.01)
@@ -151,3 +158,14 @@ def test_michigan_utilities_carry_a_balancing_authority():
     for n in ("Indiana Michigan Power Company", "City of Niles", "City of Sturgis", "Midwest Energy Cooperative"):
         assert ba(n) == "PJM"
     assert en.grid_water()["MISO"]["consumed_excl_hydro"] == 1.5699
+
+
+def test_state_consumption_splits_into_forced_and_natural():
+    """The state table's consumption is the plants' own evaporation plus cooling reservoirs' natural evaporation (Dec 29, 2026), adding back."""
+    for r in csv.DictReader(open(en.STATE_TABLE, encoding="utf-8")):
+        if not r["consumed_l_per_kwh"]:
+            continue
+        w = en.state_power_water(r["state"])
+        assert w["consumed_forced"] + w["consumed_natural"] == pytest.approx(w["consumed"], abs=0.0011), r["state"]
+        assert 0 <= w["consumed_natural"] <= w["consumed"], r["state"]
+    assert en.state_power_water("TX")["consumed_natural"] > 0

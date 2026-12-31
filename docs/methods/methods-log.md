@@ -8,6 +8,154 @@ Layer-by-layer notes for the national tier (places, water supply, wastewater, re
 [national-tier-notes.md](national-tier-notes.md); county water use sources are in [water-use-sources.md](water-use-sources.md).
 This log covers decisions that cut across layers, and points there for detail.
 
+## Dec 29, 2026: natural evaporation only for reservoirs built for cooling, and never as marginal (built, not released)
+
+**What it is.** Andrew, Dec 29, on the Dec 28 build: count a reservoir's natural evaporation only where the reservoir was built to cool
+the plant, and keep it out of the marginal grid water. A city or water district's supply lake, a Corps lake, a hydro lake or a natural
+lake would evaporate without the plant. A reservoir's natural evaporation doesn't change with the plant's output either, so it isn't
+marginal.
+
+**Predicted before building.** The 8 plants on lakes not built for cooling are all old gas steam units in Texas and Louisiana, so
+ERCOT's gas factor falls back toward 3.38.1's and its coal and nuclear factors don't move. Texas's state consumption falls a little
+from the first build. ERCOT's marginal falls the most, because natural evaporation is about half of its pond plants' water. Built:
+as predicted.
+
+**How.**
+- **Purpose.** `docs/methods/power_water/pond_reservoirs.csv` has one row per pond plant's water body (74): who built it and for what,
+  a source (TWDB reservoir pages, NRC licensing records, EIA-860 6_2 Cooling, TPWD surveys, owner records), and `built_for_cooling`,
+  with [A] on the judgement calls.
+  - Counted [A]: lakes the plant's owner built for its cooling beside hydro or pumped storage (Lake Norman, Lake Keowee, Monticello).
+    A water district lake whose only water right is industrial and whose user is the plant also counts (Lake Striker).
+  - Not counted:
+    - Lake Ray Hubbard (Dallas), Lake Arlington, Lake Graham and Lake Palo Pinto [A] (city and water district supply lakes);
+    - Lavon Lake (Corps) and Lake LBJ (LCRA hydro);
+    - Lake Cherokee [A] (a water company's supply lake that sells Knox Lee its cooling water);
+    - Caddo Lake (natural).
+- **Lewis Creek.** EIA-860 names Lake Conroe as its source. The 1,000 acres it reports are Entergy's own Lewis Creek Reservoir (TWDB,
+  1,010 acres), filled from Lake Conroe, so it counts.
+- **Big Stone and Gerald Gentleman.** The areas they report are their own ponds, filled from Big Stone Lake and the Sutherland canal
+  [A].
+- **Mountain Creek Lake.** EIA-860 gives no area for it, and it was run as a 155-acre pond, the counted area. It now takes TWDB's 2,710
+  acres and 22,840 acre-feet, and the counted area stays 155. Eight more reservoirs have no EIA-860 area and still take the counted area
+  (Sangchris, Lake Norman, Belews, Thomas Hill, Lake Keowee, Lake Palo Pinto, Lake LBJ, Lake Anna). That is open.
+- **Split.**
+  - Each pond plant's adjusted consumption is forced plus natural (`adjusted_forced_mg`, `adjusted_natural_mg`).
+  - A report kept as reported (unclear, close) is forced up to the model's forced evaporation and natural for the rest, up to the
+    counted natural evaporation [A].
+  - The natural part runs through `states.py` (`cons_natural_adj`, and `wd_natural_adj`, the part of the withdrawal floor it lifts:
+    722 million gallons in all), the state table (`consumed_forced_l_per_kwh` and `consumed_natural_l_per_kwh`, by the natural share of
+    E1), the balancing-authority table (forced and natural consumed and withdrawn, gal/MWh) and the fuel table. Forced plus natural
+    equals the total everywhere, and tests hold it.
+- **Marginal.** `grid930.intensity` returns the hours on the forced factors too. `grid.fit` fits the marginal slope on them where they
+  are given, and checks it against the forced factors' range. The average stays the total, so the table still gives back the fit hours'
+  water. `national.era5.grid_factors` passes them.
+
+**Result.**
+- Plants: 70 keep natural evaporation and 8 lose it: Lake Hubbard 881 to 346 gal/MWh, Handley 1,019 to 461, Graham 1,132 to 524, Knox
+  Lee 823 to 344, Lieberman 786 to 314, Ray Olinger 856 to 319, Thomas C Ferguson 702 to 144 and R W Miller 1,143 to 549. Mountain
+  Creek goes from 1,032 to 1,008.
+- Pond plants' consumption is 293,798 million gallons (213,050 in 3.38.1, 298,349 in the first build), and natural evaporation is
+  146,452 of it. All U.S. plants: 1,045,434 (964,686, 1,049,984). Texas pond plants: 85,956, of which natural is 45,292.
+- ERCOT, generation-weighted for 2024, average (forced): coal 696 (378), gas 196 (165), nuclear 778 (358). In 3.38.1 they were 485, 176
+  and 672, and in the first build 696, 213 and 778.
+- Comanche Peak 612 (326 forced plus 286 natural), STP 951 (392 plus 559), Martin Lake 835 (359 plus 476), W A Parish 611 (291 plus
+  320). These plants are unchanged from the first build.
+- State consumption on 3.38.1: TX +21% (+25% in the first build) and LA +6% (+6%). KS +50%, NC +39%, FL +23%, SC +21%, WI -12% and SD
+  are unchanged from the first build.
+- At 300 MW of flat load on all EIA-930 hours, a proxy for a campus and not a site's p50 (ERCOT, gal/MWh):
+
+  | | Average | Marginal |
+  |---|---|---|
+  | 3.38.1 | 221 | 209 |
+  | First build | 281 | 270 |
+  | Now | 274 | 182 |
+
+  MISO goes from 298 and 278 to 301 and 251.
+
+**Open (Andrew).** The eight reservoirs still without an area, the joint-purpose calls (Lake Norman, Lake Keowee, Monticello, Lake
+Striker, Lake Cherokee), and the Dec 28 items still open (the counted-area rule, the five unclear plants, the shadow pond's wind function).
+
+## Dec 28, 2026: cooling-reservoir plants on one basis, forced plus natural evaporation (built, not released)
+
+**What it is.** Power plants that cool on a pond or reservoir report their 2024 consumption to EIA on two bases. Some report only the
+evaporation their heat adds (Comanche Peak, 326 gal/MWh), others the reservoir's whole evaporation (South Texas Project, 1,031). The
+state and balancing-authority tables (`docs/methods/power_water/states.py`, `ba_fuels.py`) kept each report, and the heat check skips
+ponds, so a state's pond water mixed the two. Design 0024 (Andrew, Nov 26) counts a pond's consumption as all of its evaporation, natural
+included. `docs/methods/power_water/pond_basis.py` now puts every pond-class plant in every state on that basis. Its per-plant table is
+`pond_basis_2024.csv`, which `states.py` reads.
+
+**Predicted before building.** Forced-only reporters on reservoirs built for them (Comanche Peak, the Texas coal reservoirs) rise by
+their reservoir's natural evaporation, and total reporters don't move. So ERCOT's coal and nuclear consumption factors rise, its gas
+factor rises a little (old gas steam units on ponds are a small share of its gas generation), withdrawal doesn't move, and Texas's state
+consumption rises. Built: coal and nuclear rose as predicted, and gas rose more than "a little" (+22%).
+
+**How.**
+- **Reservoir.** Plants are grouped by the water body they cool on: EIA-860's cooling water source, normalized, within a state, with
+  the water-body review's corrections (Thomas C Ferguson is on Lake LBJ). Area and volume come from EIA-860 2024 (6_2, Cooling), the
+  largest a reservoir's plants report, since the same reservoir is listed once per cooling system [A]. 67 of the 78 plants report an
+  area. The rest take the counted area below, at the median depth of the ponds that report both (4.2 m) [A].
+- **Heat.** Condenser heat per MWh net, from thermal.physics' stack and auxiliary shares at the plant's own 2024 heat rate (within
+  0.7-2.5 times the fleet's) or the fleet's. Monthly cooled generation is spread evenly over the month's hours [A]. All of it goes to
+  the reservoir, also at the four plants that report a tower beside the pond [A].
+- **Weather.** ERA5 2024, hourly, at the plant's cell (`waterledger_data.era5.cell`), from Open-Meteo's open copy: temperature, dew
+  point, shortwave, 10 m wind, precipitation, sea-level pressure (stored in Pa) taken to the cell's elevation, and cloud cover. No hour is
+  missing. The copy has no longwave down, so it is the air's: Brutsaert's (1975) clear-sky emissivity, raised with cloud as Crawford
+  and Duchon (1999) do [A].
+- **Pond.** `waterledger_models.ponds.physics.step`, hourly, 2024 run twice with the second pass kept [A]. Its shadow pond (no plant
+  heat) gives the natural evaporation, and forced is the difference. Median forced evaporation is 423 gal/MWh for nuclear, 389 for coal,
+  411 for gas steam and 180 for combined cycles. Natural evaporation runs 42-69 inches a year (median 54).
+- **Counted area.** The pond's natural evaporation is counted over the area its plants' heat needs: 2.84 acres per MW of their average
+  2024 load, up to the reservoir's area. 2.84 is the upper quartile of acres per nameplate MW over the 22 reservoirs whose plants ran at a
+  capacity factor of at least 0.5, the design case [A]. A pond built for a baseload plant is counted whole, as 0024 has it. A city
+  reservoir, a Corps lake, a hydro lake or a natural lake that a plant also cools on is counted only up to that area. So is a pond
+  around a steam plant that rarely runs: Lake Hubbard on Lake Ray Hubbard (22,745 acres, capacity factor 0.21), Lieberman on Caddo Lake
+  (26,800 acres).
+- **Basis.** A plant's report R is placed between the model's forced F and total F + N (N is the natural evaporation of the whole
+  reservoir, the plant's share by heat) on a log scale, x = ln(R/F) / ln((F+N)/F):
+  - forced-only (x ≤ 0.35) adds the counted natural evaporation;
+  - total (x ≥ 0.65) swaps the whole area's natural evaporation for the counted area's;
+  - unclear (between) and close ((F+N)/F < 1.25) are kept as reported;
+  - filled covers a plant that reported none, or more than 1.5 (F + N), and takes the balance, F plus the counted natural evaporation, in
+    place of Macknick et al.'s pond medians (as design 0026 has the balance win for towers);
+  - idle (no cooled generation) is kept.
+
+  The tolerances are [A]. A pond plant's withdrawal is at least its consumption, the consumption uncut by it, because rain and inflow
+  replace a reservoir's evaporation [A].
+
+**Result (78 plants, 447 TWh).**
+- Bases: 28 forced-only, 12 total, 30 filled, 5 unclear (Sanford, Marion, Lee, Wilkes, Fayette Power Project), 3 close (Braidwood,
+  LaSalle, Gerald Gentleman).
+- Pond plants' consumption rises from 213,050 to 298,349 million gallons (+40%), and all U.S. plants' from 964,686 to 1,049,984 (+8.8%).
+  Texas's pond plants rise from 63,295 to 90,420.
+- ERCOT, generation-weighted for 2024: coal 485 to 696 gal/MWh (+43%), gas 176 to 214 (+22%), nuclear 672 to 778 (+16%).
+- Comanche Peak goes from 326 to 612, STP from 1,031 to 951 (its whole 7,000 acres isn't counted), Martin Lake from 359 to 835, W A
+  Parish from 291 to 611.
+- State consumption moves more than 3% in 16 states. The largest are KS +50%, NC +39%, TX +25%, FL +23%, SC +21% and WI -12%
+  (Columbia reports 1,077 gal/MWh, more than 1.5 times its forced plus natural 488, and takes the balance). SD's tiny factor rises
+  from 0.017 to 0.19 L/kWh because Big Stone's consumption is no longer cut to its reported withdrawal.
+- Withdrawal doesn't move outside SD and OK.
+
+**Considered.**
+- *Counting natural evaporation by nameplate* (2.35 acres per MW, the upper quartile of all reservoirs): pond plants +64%, and Texas gas
+  steam from 10,446 to 33,822 million gallons, because idle steam units on city lakes carry whole lakes. Rejected for the average-load
+  rule.
+- *Forced evaporation only* (USGS's measure, Diehl and Harris 2014): consistent and smaller, but against decision 1 of 0024.
+- *Macknick et al.'s pond medians as the fill*: kept as the reference check only.
+
+**Checks.**
+- TWDB's gross lake evaporation for 2024 (quadrangle monthly data, waterdatafortexas.org) at the 24 Texas reservoirs: the shadow pond is
+  a median 1.19 times TWDB's (0.97-1.38). Brady, Graves and Geyer's wind function was fit on heated ponds, so it likely runs high on an
+  unheated surface. The number is reported, not fitted to.
+- Forced evaporation against USGS's pond estimates (Diehl and Harris 2014) is still to do.
+
+**Open (Andrew).**
+- Whether a reservoir's natural evaporation belongs in the marginal grid factor. It doesn't scale with MWh, but `ba_fuel_water` carries
+  one consumption factor per fuel, so the hourly fit treats it as marginal. (Settled Dec 29: it doesn't, and natural evaporation counts
+  only for reservoirs built for cooling.)
+- The counted-area rule and its 2.84 acres per MW.
+- The five unclear plants, kept as reported.
+- Whether the shadow pond should take a lake wind function for natural evaporation.
+
 ## Dec 7, 2026: the hours are on the sun's clock (a correction to Nov 1's "local standard time")
 
 **What it is.** Since Nov 1 every hourly record (ERA5 cells, ISD stations, Open-Meteo points) is fetched in UTC and its hours labelled

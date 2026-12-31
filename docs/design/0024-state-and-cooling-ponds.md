@@ -166,3 +166,26 @@ stored results or the site. Putting it there would follow the standard treatment
 
 A storage pond (no heat: a reservoir between a source and a user, or a tailings pond) should come from the same pieces: the volume, mass
 and makeup rules here without the heat. That is the reason to keep those parts separate from the surface energy balance.
+
+## Part 3: the fleet's pond plants on this basis (Dec 28, 2026; built, not released)
+
+Decision 1 counts all of a pond's evaporation. EIA-923's pond plants don't report that way: many report only their forced evaporation.
+`docs/methods/power_water/pond_basis.py` runs every pond-class plant's reservoir through `ponds.physics.step` for 2024 (ERA5 at the plant,
+the plant's own condenser heat). Each report is read as forced-only or total, and the plant is put on forced plus natural, with natural
+counted over the area its average heat needs (2.84 acres per MW [A]). So a city, Corps, hydro or natural lake isn't charged whole to the
+plant that also cools on it. The power plant tables (`state_power_water_2024.csv`, `ba_fuel_water_2024.csv`) take the result. Method,
+results and open items: `docs/methods/methods-log.md`, Dec 28, 2026. The component itself is unchanged.
+
+Found on the way: the shadow pond's natural evaporation is a median 1.19 times TWDB's gross lake evaporation at 24 Texas reservoirs in
+2024. Brady, Graves and Geyer's function was fit on heated ponds, and a lake function for the shadow pond is an open choice.
+
+**Dec 29, 2026 (Andrew): natural evaporation only for reservoirs built for cooling, and never as marginal.** Decision 1 holds for a pond
+that exists for the plant. A city or water district's supply lake, a Corps lake, a hydro lake or a natural lake would evaporate without
+the plant, so a plant on one is charged its forced evaporation only. `docs/methods/power_water/pond_reservoirs.csv` records each pond
+plant's water body, who built it and for what, with a source, and `built_for_cooling`. The judgement calls are marked [A]. A lake its
+owner built for the plant's cooling beside hydro or pumped storage (Lake Norman, Lake Keowee, Monticello) is counted. 8 of the 78 plants
+lose their natural evaporation (Lake Ray Hubbard, Lake Arlington, Lake Graham, Lavon Lake, Lake LBJ, Lake Palo Pinto, Lake Cherokee and
+Caddo Lake). The tables carry forced and natural evaporation as separate columns that add to the total. A reservoir's natural
+evaporation doesn't change with the plant's output, so the grid's marginal water is fit on the forced factors alone
+(`waterledger_models.grid.fit`'s `consumed_forced`, `withdrawn_forced`), and its average stays forced plus natural.
+
