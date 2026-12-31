@@ -145,3 +145,32 @@ example = "Salt Lake City city, UT"
 attains = "UTAHDWQ"
 agency = "Utah DWQ"
 places = "cities and towns"
+
+[IA]
+name = "Iowa"
+example = "Council Bluffs city, IA"
+attains = "21IOWA"
+agency = "Iowa DNR"
+places = "cities"
+
+[MD]
+name = "Maryland"
+example = "Frederick County, MD"
+attains = "MDE_EASP"
+agency = "Maryland MDE"
+places = "cities, towns and villages"
+
+[NE]
+name = "Nebraska"
+example = "Papillion city, NE"
+attains = "21NEB001"
+agency = "Nebraska NDEE"
+places = "cities and villages"
+subdivisions = "townships"
+
+[NV]
+name = "Nevada"
+example = "Storey County, NV"
+attains = "21NEV1"
+agency = "Nevada NDEP"
+places = "cities"
