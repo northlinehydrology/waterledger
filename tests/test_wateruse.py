@@ -6,6 +6,7 @@ import pytest
 from waterledger_data import wateruse as wu
 
 FIPS_OH = {"Franklin County": "39049", "FRANKLIN": "39049", "Van Wert County": "39161", "VAN WERT": "39161"}
+FIPS_MI = {"Kent County": "26081", "KENT": "26081"}
 FIPS_TX = {"Travis County": "48453", "TRAVIS": "48453"}
 FIPS_VA = {"Loudoun County": "51107", "LOUDOUN": "51107", "Richmond city": "51760", "RICHMOND CITY": "51760",
            "Richmond County": "51159", "RICHMOND": "51159", "Bedford County": "51019", "BEDFORD": "51019"}
@@ -235,7 +236,7 @@ def test_every_golf_row_says_its_basis():
 
 
 def test_michigan_is_a_state_layer():
-    L = wu.state_layer("MI")
+    L = wu.state_layer("MI", fips=FIPS_MI)                 # fips here means no Census request. A network blip failed it on Dec 15 and 25, 2026.
     assert L["basis"]["source"] == "egle2025" and L["basis"]["kind"] == "reported"
     kent = next(v for v in L["counties"].values() if v["name"] == "Kent County")
     assert kent["mgd"]["total"] == pytest.approx(sum(kent["source_values"].values()))
