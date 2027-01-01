@@ -2,6 +2,14 @@
 
 Package changes (code). Changes to the numbers are listed by model version on the Water Ledger methods page.
 
+## 3.39.0 (Jan 1, 2027; model 1.18)
+
+- waterledger-data. **Raw copies in R2 for downloads a source can refuse.** `fetching.save` takes `raw_key`: with the private raw
+  store on (`waterledger_data.r2.from_env`), R2's copy at that key is used before the source is asked, and a fresh download is
+  saved there; a copy that fails its checksum, or a failed upload, warns and goes on. With the store off it is the plain download.
+  EIA's site refuses some machines (403), so the EIA-930 six-month files (`grid930`) use `grid930/files/<name>`; 2019 to 2025 are
+  in `waterledger-raw`. No number changes, and `MODEL_VERSION` stays 1.18.
+
 ## 3.38.1 (Dec 28, 2026; model 1.18)
 
 - waterledger-models. **`CoolingWaterBmi` steps a campus at 0 MW.** A campus closed or not open yet, such as a phase of one that grows,
