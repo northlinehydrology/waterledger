@@ -68,3 +68,26 @@ def test_grid930_files_use_their_raw_key(store, tmp_path, monkeypatch):
     _source(monkeypatch, code=403)
     path = grid930._half_file(2024, "Jan_Jun")
     assert path.endswith("EIA930_BALANCE_2024_Jan_Jun.csv") and open(path, "rb").read() == CSV
+
+
+def test_a_copy_that_fails_its_checksum_falls_back_to_the_source(store, tmp_path, monkeypatch, capsys):
+    src = tmp_path / "copy.csv"
+    src.write_bytes(CSV)
+    store.put("grid930/files/v.csv", str(src))
+    (tmp_path / "r2" / "grid930" / "files" / "v.csv").write_bytes(b"not the file")
+    asked = _source(monkeypatch, body=CSV)
+    out = fetching.save("https://example.org/v.csv", str(tmp_path / "cache" / "v.csv"), raw_key="grid930/files/v.csv")
+    assert "could not download grid930/files/v.csv" in capsys.readouterr().err
+    assert asked == ["https://example.org/v.csv"] and open(out, "rb").read() == CSV
+    assert not any(p.name.endswith(".r2part") for p in (tmp_path / "cache").iterdir())
+
+
+def test_a_failed_upload_keeps_the_download(store, tmp_path, monkeypatch, capsys):
+    _source(monkeypatch, body=CSV)
+
+    def refuse(*a, **k):
+        raise OSError("no room")
+    monkeypatch.setattr(r2.FolderStore, "_put_file", refuse)
+    out = fetching.save("https://example.org/u.csv", str(tmp_path / "cache" / "u.csv"), raw_key="grid930/files/u.csv")
+    assert "could not upload grid930/files/u.csv" in capsys.readouterr().err
+    assert open(out, "rb").read() == CSV
