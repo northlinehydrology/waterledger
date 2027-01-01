@@ -1,6 +1,8 @@
 """Saving a download to the cache: asked again while a service is busy or down, and never left half written, so a cache kept after a failed build holds only whole files.
 
     save(url, path)                     a public source's file, fetched once
+    save(url, path, raw_key=KEY)        the same, with the private raw store (waterledger_data.r2) as a copy: R2's copy is used before
+                                        asking the source, and a fresh download is saved there
     verified(path, sha256, fetch)       a file a manifest names with its checksum (snapshots, methods inputs): the cached copy if it
                                         matches, else fetch(part) writes it and it is checked before it takes the path
 """
@@ -50,12 +52,27 @@ def _usable(data, path):
         raise ValueError(f"a web page instead of the data for {path}")
 
 
-def save(url, path, timeout=300, tries=8, wait=30, check=None):
+def save(url, path, timeout=300, tries=8, wait=30, check=None, raw_key=None):
     """Download `url` to `path`, unless it is already there. Waits between tries double up to 5 minutes, about 20 minutes in all. A 4xx other than 429 won't change, so it isn't asked again.
-    `check(data)` is false for an answer that isn't the data."""
+    `check(data)` is false for an answer that isn't the data. With `raw_key`, and the raw store turned on (waterledger_data.r2.from_env),
+    R2's copy at that key is used before the source is asked (a source that refuses a machine, as EIA does some, then needs no answer),
+    and a file the source gives is saved there; with the store off this is the plain download."""
     if os.path.exists(path):
         return path
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    store = None
+    if raw_key:
+        from waterledger_data import r2
+        store = r2.from_env()
+        if store and store.get(raw_key, path):
+            return path
+    _download(url, path, timeout, tries, wait, check)
+    if store:
+        store.put(raw_key, path)                     # a failure warns and keeps the local file
+    return path
+
+
+def _download(url, path, timeout, tries, wait, check):
     for attempt in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "waterledger"})

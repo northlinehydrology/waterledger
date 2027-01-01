@@ -1,6 +1,7 @@
 """Hourly demand and generation by fuel for every balancing authority in the lower 48: EIA-930, the Hourly Electric Grid
 Monitor (https://www.eia.gov/electricity/gridmonitor/). Read from EIA's six-month balance files, which need no key, and
-kept as one file a balancing authority under <cache>/grid930/ (design 0008, part 1).
+kept as one file a balancing authority under <cache>/grid930/ (design 0008, part 1). With the private raw store on
+(waterledger_data.r2), the six-month files come from R2 first, under grid930/files/: EIA's site refuses some machines (403).
 
 The adjusted columns are used: EIA's own values after its anomaly screening and imputation. Hours are UTC, at the end
 of the hour. Fuel classes: coal, gas, nuclear, oil (all petroleum products), hydro (with pumped storage), solar, wind,
@@ -44,7 +45,7 @@ def fuel_class(header):
 
 def _half_file(year, half):
     path = os.path.join(RAW, "files", f"EIA930_BALANCE_{year}_{half}.csv")
-    return save(URL.format(year=year, half=half), path, timeout=600,
+    return save(URL.format(year=year, half=half), path, timeout=600, raw_key=f"grid930/files/EIA930_BALANCE_{year}_{half}.csv",
                 check=lambda d: d[:40].lstrip(b"\xef\xbb\xbf").startswith(b'"Balancing Authority"'))
 
 
