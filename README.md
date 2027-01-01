@@ -535,6 +535,11 @@ manifest, then `latest.json`. It stops before sending anything if the snapshot h
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2's S3 API, with a token limited to the bucket (`uv sync --extra r2` for boto3) |
 | `WATERLEDGER_R2=off`, or `--no-r2` | nothing: off |
 
+The same store keeps raw copies of downloads whose source can refuse a machine: EIA's site answers some with 403. With it on,
+`waterledger_data.grid930` reads the EIA-930 six-month files from `grid930/files/<name>` in `waterledger-raw` before asking EIA,
+and saves a file EIA sends there; a copy that fails its checksum is passed over for the source. With it off, the files come from
+EIA as before.
+
 ## Contributing and project standards
 
 Corrections, bug reports and proposals are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Contributions follow EPA's
